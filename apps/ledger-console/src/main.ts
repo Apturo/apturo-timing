@@ -27,7 +27,7 @@ const followScheme = () => document.documentElement.classList.toggle('light', li
 followScheme();
 lightQuery.addEventListener('change', followScheme);
 import {
-  type ActionEntry, type ActionInput, type AddPersonResponse, type LiveUploader, type SiteSummary, chanKey, type EventPeople, type EventRole, type Column, ConsoleClient, type Crossing, effectiveColumns, type EventDetail, insertBySeq,
+  type ActionEntry, type ActionInput, type AddPersonResponse, type LiveUploader, type SiteSummary, chanKey, channelColumnId, type EventPeople, type EventRole, type Column, ConsoleClient, type Crossing, effectiveColumns, type EventDetail, insertBySeq,
   atOf, boatsOnCourse, DAY_MICROS, eventGroup, type EventSummary, foldLog, type Invitation, todayIn, fromLedger, lastUndoable, type LiveConflict, liveSetId, newRowsOnly, orderWarnings,
   ON_COURSE_WINDOW_MICROS, parseStartList, type PastedRow, type Replay, replay, type Row, runLabels, setOf, type SheetColumn, type SheetImpulse,
   type SheetState, span, swapped, Timeline, type PersonalKey,
@@ -1412,7 +1412,7 @@ function ungroup() {
   const guess = (ch: string) => (ch === 'C0' ? 'start' : ch === 'C5' ? 'finish' : 'split') as Column['role'];
   const cols: Column[] = [...seen.values()]
     .sort((a, b) => a.uploaderId.localeCompare(b.uploaderId) || a.channel.localeCompare(b.channel, undefined, { numeric: true }))
-    .map((x) => ({ id: `ch:${chanKey(x)}`, name: chLabel(x), role: guess(x.channel), channels: [x], hidden: false }));
+    .map((x) => ({ id: channelColumnId('ch', x), name: chLabel(x), role: guess(x.channel), channels: [x], hidden: false }));
   void send({ type: 'columns', columns: cols }).then((ok) => ok && toast('One column per channel. Press Shed preset to group them again.'));
 }
 
