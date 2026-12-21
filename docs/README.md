@@ -5,6 +5,7 @@
 - [Timing a race with the race sheet and Excel](excel.md): for organisers and timekeepers
 - [Apturo Uploader](../apps/uploader-desktop/README.md): the Mac and Windows app beside each Timy
 - [The command-line uploader](../apps/uploader/README.md): for a Raspberry Pi or a server
+- [Apturo Camera](../apps/uploader-ios/README.md): time a club race with iPhones instead of a Timy
 - [The ledger console](../apps/ledger-console/README.md): everything the race sheet and console can do
 - [AI assistants (MCP)](mcp.md): start lists and results from Claude and other assistants
 
@@ -28,6 +29,7 @@ Each larger piece of work starts as a plan, agreed before it's built. They recor
 - [One shared ledger for everyone](network-plan.md)
 - [An MCP server for start lists and results](mcp-plan.md)
 - [Apturo Uploader as an installable app](uploader-app-plan.md)
+- [A camera uploader for iPhone](camera-uploader-plan.md)
 - [Hosting the Apturo ledger on AWS, and CI/CD](hosting-plan.md) (proposed)
 
 ## The project

@@ -92,3 +92,21 @@ jobs:
           curl -sf localhost:3100/v1/info
           curl -sf -X POST localhost:3100/v1/wake
           curl -sf localhost:3100/ | grep -q '<html'
+
+  uploader-ios:
+    # Apturo Camera (apps/uploader-ios) is Swift: its logic is tested on macOS,
+    # and the app is built for iPhone without signing.
+    name: iPhone camera app
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: xcodebuild -version && swift --version
+      - name: CameraKit tests
+        working-directory: apps/uploader-ios/CameraKit
+        run: swift test
+      - name: Build the app
+        working-directory: apps/uploader-ios
+        run: >-
+          xcodebuild build -project ApturoCamera.xcodeproj -scheme ApturoCamera
+          -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet

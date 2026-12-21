@@ -1,0 +1,78 @@
+# Apturo Camera
+
+An iPhone app that times a race with the phone's camera. Stand one phone on the start line and one on the finish line, each looking along its line. Each phone records a time whenever a competitor's head crosses the line on its screen. It's for club races where nobody owns a Timy. The times are good to a few hundredths of a second.
+
+The phone is an uploader like any other. Its times go to a ledger, onto the race sheet, and into Excel, the same as a Timy's. Pictures never leave the phone. The plan, and the reasons behind it, are in [docs/camera-uploader-plan.md](../../docs/camera-uploader-plan.md).
+
+Status: phase 1 is built, but it **hasn't been tried at a real race yet**. It needs iOS 18 or later, so an iPhone XR or newer.
+
+## Timing a race
+
+1. **Connect.** Choose Apturo (`ledger.apturo.app`) or type a ledger's address, and give the phone a name such as *Finish phone*. On a ledger in network mode, the phone shows a pairing code. Sign in to the console on a computer or another phone, open **Uploaders** and type the code in. On a ledger in local mode, the phone is registered straight away.
+2. **Put the phone on the line.** Use a tripod or a post standing *on* the start or finish line, looking along it across the course, in landscape. If the phone stands behind the line, the time is out by different amounts for competitors on the near and far sides. The **Level** chip shows when the phone is straight.
+3. **Line up:**
+   - Drag the green line onto the finish pole or marker.
+   - Drag the two dashed lines to the top and bottom of where competitors pass (the water, the track), so people on the bank don't count.
+   - Tap the arrow to set the direction of travel.
+   - Yellow circles show the heads the phone can see.
+4. **Lock.** The phone focuses on the line, fixes the exposure with a fast shutter (1/1000 s) and fixes the white balance. From now on, every crossing is a time. **Dim screen** saves the battery while the camera keeps running.
+5. **Tap** records a time by hand, for a crossing the camera missed.
+6. **The list** (the button under the gear) shows each time, with ✓ once the ledger has it, and the pictures from just before and just after the crossing.
+
+In the console, set up the site configuration with one column per phone, for example:
+
+- `Start = Start phone C0 › Start phone C1`
+- `Finish = Finish phone C0 › Finish phone C1`
+
+Tapped times then show in the backup colour. The ready check shows whether both phones are online and whether their clocks agree. Fire to identify works by walking through a line.
+
+Keep the app open while timing: iOS only lets the camera run in an app that's on screen. Bring a power bank. If the phone gets hot, it drops to 60 frames a second by itself and says so.
+
+## What it sends
+
+| Field | Value |
+|---|---|
+| `channel` | `C0` camera line, `C1` Tap, `TEST` test impulse (Settings) |
+| `deviceTime` | time of day on the ledger's clock, `HH:MM:SS.mmm`, in the phone's time zone |
+| `deviceNumber` | the phone's own count of times |
+| `flags` | `camera`, `manual` (Tap) or `test`; plus `unsynced` if the phone hadn't synced its clock with the ledger yet |
+| `raw` | how it was found, e.g. `head n=6 conf=0.82 v=0.91/s y=0.48` |
+
+**Clock.** The phone syncs with the ledger when it starts and every 30 seconds after. It makes a few round trips to `/v1/info` and keeps the quickest. Each time is a camera frame's timestamp turned into ledger time, so a start phone and a finish phone agree to within a few milliseconds on Wi-Fi, or 10–20 ms over 4G. Check-ins report `computerOffsetMs` (the phone's clock minus the ledger's) and `clockOffsetMs` (the correction applied to times). The console adds them up to show how well the phones agree.
+
+**Queue.** Times are written to a journal on the phone before anything else happens. With no signal, they wait there and are sent when the signal comes back, just like the desktop uploader. The key is kept in the Keychain, one per ledger address.
+
+## How it finds a crossing
+
+- **Every frame (120 a second).** The motion check reads the brightness of pixels near the line, inside the zone, and compares them with a background it keeps learning (`MotionGate`). It costs well under a millisecond a frame.
+- **While something moves near the line,** frames are copied (about 40 a second) and Apple's Vision looks for heads in a band around the line. It uses body pose (the centre of the nose, eyes and ears), or the top of an upper-body box when no pose is found. Every frame keeps the timestamp the camera gave it, so the times are exact however long Vision takes.
+- **The crossing.** `HeadTracker` follows each head from frame to frame. `CrossingSolver` fits its path and works out when the centre of the head reached the line, between frames. A crossing only counts if the head was moving the chosen way, came from upstream, was a believable size and was inside the zone. Times within the "ignore after a time" setting (1 s) of the last one don't count.
+- **Settings › Find:**
+  - *Heads*
+  - *Heads, else anything moving* (the default): if no head crossed within half a second, the time is when the front of whatever crossed reached the line, like a beam.
+  - *Anything moving*
+
+## Building
+
+The code is in two parts:
+- `CameraKit/` is a Swift package with everything that isn't the camera or the screens: crossing maths, the motion check, clock sync, the disk queue, the ledger client and the uploader loop.
+- `ApturoCamera/` is the SwiftUI app: the camera (AVFoundation), heads (Vision) and the screens.
+
+```sh
+# The tests, on a Mac
+cd apps/uploader-ios/CameraKit && swift test
+
+# The app, without signing (as CI does)
+cd apps/uploader-ios
+xcodebuild build -project ApturoCamera.xcodeproj -scheme ApturoCamera \
+  -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
+```
+
+To run it on your iPhone:
+1. Open `ApturoCamera.xcodeproj` in Xcode 16 or later.
+2. Choose your team under *Signing & Capabilities*. If `app.apturo.camera` is taken, change the bundle identifier.
+3. Pick your phone and press Run.
+
+The simulator has no camera, so try it on a real phone.
+
+The app is Swift rather than TypeScript, like the rest of the repo, because it has to run the camera at 120 frames a second, copy frames and use the Neural Engine.

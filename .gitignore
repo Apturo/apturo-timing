@@ -13,6 +13,10 @@ coverage/
 apps/uploader-desktop/app/
 apps/uploader-desktop/pack/
 apps/uploader-desktop/release/
+apps/uploader-ios/CameraKit/.build/
+apps/uploader-ios/CameraKit/.swiftpm/
+apps/uploader-ios/**/xcuserdata/
+apps/uploader-ios/**/DerivedData/
 
 # Infrastructure: local settings and CDK output
 infra/apturo.env

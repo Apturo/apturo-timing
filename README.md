@@ -44,6 +44,7 @@ Read [How Apturo Timing fits together](docs/overview.md) for the full picture.
 | [Ledger console](apps/ledger-console): race sheet, events, sites, uploaders, ready check, people | Working |
 | [Apturo Uploader](apps/uploader-desktop) for macOS and Windows: set-up wizard, menu bar or tray icon | Working, unsigned test builds |
 | [Command-line uploader](apps/uploader) for Raspberry Pi and servers | Working |
+| [Apturo Camera](apps/uploader-ios) for iPhone: times a club race with phone cameras, no Timy | Built, not yet tried at a race |
 | [Timy simulator](tools/simulators) for working without hardware | Working |
 | Tested with real ALGE Timys | Next |
 | [Canoe slalom race control](apps/slalom), [penalty entry](apps/penalty-entry), [start clock and GAZ boards](apps/site-agent) | Planned |
