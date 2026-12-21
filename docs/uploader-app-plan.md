@@ -224,7 +224,7 @@ There's one ledger per computer. A second uploader on the same computer uses it 
 
 ## Decided
 
-1. **Apturo's address** is `https://ledger.apturo.app` (not running yet). It's the default, can be changed in Settings, and the **Apturo** button says "Apturo isn't available yet" while it doesn't answer.
+1. **Apturo's address** is `https://ledger.apturo.app` (live since 2026-12-21). It's the default, can be changed in Settings, and the **Apturo** button says "Apturo isn't available yet" while it doesn't answer.
 2. **Signing** waits until later (phase 2). Apturo has an Apple Developer account. Windows signing will be chosen then.
 3. **No push buttons for now.** On a desktop the uploader is always for a Timy.
 4. **Name:** Apturo Uploader.

@@ -162,5 +162,5 @@ Being honest about the state of things:
 
 - **No real hardware yet.** Everything has been built and tested against a simulated Timy. The real Timys, start clock and GAZ boards come next. See [docs/hardware](hardware/README.md).
 - **Reading the ledger as a timing program** needs the ledger's admin token today, which suits a club running its own ledger. Read access scoped to a program on a shared ledger is still to be designed.
-- **The hosted ledger** (`ledger.apturo.app`) isn't running yet.
+- **The hosted ledger** ([`ledger.apturo.app`](https://ledger.apturo.app)) is new (live since December 2026). It sleeps when nobody's using it, so the first visit of the day takes about a minute while it starts; uploaders keep every time meanwhile.
 - **Installers aren't signed**, so macOS and Windows warn the first time you open the uploader app.
