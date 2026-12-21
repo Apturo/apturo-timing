@@ -1,17 +1,23 @@
 import { Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
+import * as budgets from 'aws-cdk-lib/aws-budgets';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
+import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
+import * as cwactions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as ecr from 'aws-cdk-lib/aws-ecr';
 import * as ecs from 'aws-cdk-lib/aws-ecs';
 import * as elbv2 from 'aws-cdk-lib/aws-elasticloadbalancingv2';
 import * as iam from 'aws-cdk-lib/aws-iam';
+import * as sns from 'aws-cdk-lib/aws-sns';
+import * as subs from 'aws-cdk-lib/aws-sns-subscriptions';
 import type { Construct } from 'constructs';
 import type { Settings } from './config.js';
 
 /**
  * What staging and production share: the image repository, the ECS cluster, the
  * load balancer (reached only through CloudFront), the ledger's security group
- * and its way into the database, and the roles GitHub deploys with.
+ * and its way into the database, the roles GitHub deploys with, and the alerts
+ * (an email topic, the database server's memory alarm and a monthly budget).
  */
 export class SharedStack extends Stack {
   readonly vpc: ec2.IVpc;
@@ -20,6 +26,8 @@ export class SharedStack extends Stack {
   readonly listener: elbv2.ApplicationListener;
   readonly tasksSg: ec2.SecurityGroup;
   readonly vpcOrigin: cloudfront.VpcOrigin;
+  /** Alarms from every environment go here (and on to the alert email). */
+  readonly alerts: sns.Topic;
   /** The load balancer's Availability Zones: the ledger must run in these, or it never gets traffic or health checks. */
   readonly zones: string[];
 
@@ -79,6 +87,41 @@ export class SharedStack extends Stack {
       lifecycleRules: [{ maxImageCount: 50, description: 'Keep the last 50 builds' }],
       removalPolicy: RemovalPolicy.RETAIN,
     });
+
+    // ---------- alerts ----------
+    this.alerts = new sns.Topic(this, 'Alerts', { topicName: 'apturo-ledger-alerts', displayName: 'Apturo ledger' });
+    if (s.alertEmail) this.alerts.addSubscription(new subs.EmailSubscription(s.alertEmail));
+    if (s.dbInstance) {
+      // The server is small and shared; the ledger adds a few connections (docs/hosting-plan.md).
+      const memory = new cloudwatch.Alarm(this, 'DatabaseMemory', {
+        alarmName: 'apturo-ledger-database-memory',
+        alarmDescription: `The database server ${s.dbInstance} has had under 50 MB free for 15 minutes. If it keeps happening, move it to a db.t4g.small.`,
+        metric: new cloudwatch.Metric({
+          namespace: 'AWS/RDS', metricName: 'FreeableMemory', dimensionsMap: { DBInstanceIdentifier: s.dbInstance },
+          statistic: 'Minimum', period: Duration.minutes(5),
+        }),
+        threshold: 50 * 1024 * 1024, comparisonOperator: cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
+        evaluationPeriods: 3, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+      });
+      memory.addAlarmAction(new cwactions.SnsAction(this.alerts));
+      memory.addOkAction(new cwactions.SnsAction(this.alerts));
+    }
+    if (s.alertEmail) {
+      // Everything here is tagged Project=apturo-ledger (bin/app.ts). The tag must be turned on
+      // once in Billing → Cost allocation tags before the budget sees any costs.
+      const to = [{ subscriptionType: 'EMAIL', address: s.alertEmail }];
+      new budgets.CfnBudget(this, 'Budget', {
+        budget: {
+          budgetName: 'apturo-ledger', budgetType: 'COST', timeUnit: 'MONTHLY',
+          budgetLimit: { amount: s.budgetUsd, unit: 'USD' },
+          costFilters: { TagKeyValue: ['user:Project$apturo-ledger'] },
+        },
+        notificationsWithSubscribers: [
+          { notification: { notificationType: 'ACTUAL', comparisonOperator: 'GREATER_THAN', threshold: 80, thresholdType: 'PERCENTAGE' }, subscribers: to },
+          { notification: { notificationType: 'FORECASTED', comparisonOperator: 'GREATER_THAN', threshold: 100, thresholdType: 'PERCENTAGE' }, subscribers: to },
+        ],
+      });
+    }
 
     // GitHub Actions deploys with short-lived credentials (OpenID Connect): one role per
     // environment, trusted only for jobs in that GitHub environment of this repository.
