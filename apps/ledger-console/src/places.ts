@@ -6,7 +6,7 @@
  * for finding a club's uploaders; network mode).
  */
 import type { User } from '@apturo-timing/auth/api';
-import { type Fired, type LedgerClient, type NewUploaderKey, TEST_CHANNEL, type UploaderWithKeys } from '@apturo-timing/ledger-client';
+import { type Fired, type Impulse, isTestImpulse, type LedgerClient, type NewUploaderKey, TEST_CHANNEL, type UploaderWithKeys } from '@apturo-timing/ledger-client';
 import {
   type Column, type ConsoleClient, type EventSummary, type LiveUploader, type Organisation, type Role, type SiteConfig, type SiteDetail, type SiteSummary, todayIn,
 } from '@apturo-timing/race-sheet';
@@ -256,13 +256,52 @@ export function initPlaces(ctx: PlacesContext) {
       ${u.organisations.length ? `<div><span class="lab">Organisations</span> ${orgText(u)}</div>` : ''}
     </div><span class="gap" style="flex:1"></span>
     <div class="grp"><button data-pl="clone" data-id="${esc(id)}" title="Your own copy: same name, device and sites, its own key, you as its admin">Clone</button></div></div>
+    ${u.canManage ? '<h2 class="h2">Impulses</h2><div id="plImps"><p class="q">Loading…</p></div>' : ''}
     ${detailsHtml(u, id, net, sites, usedAt, linked)}`;
     const page = location.hash;
+    if (u.canManage) watchImpulses(id, page);
     keepFresh(page, async () => {
       const [fresh] = await Promise.all([ctx.bgLedger.getUploader(id), load(true)]);
       const el = document.getElementById('plUpStatus');
       if (el && location.hash === page) el.innerHTML = upStatusHtml(fresh);
     });
+  }
+
+  /**
+   * An uploader's impulses as they arrive (its admins only), newest first: every 2 s while
+   * its page is open. Background requests, so a page left open doesn't keep the ledger awake.
+   */
+  function watchImpulses(id: string, page: string) {
+    const KEEP = 100;
+    let shown: Impulse[] = [];
+    let after: string | null = null;
+    let first = true;
+    const draw = (fresh: Set<string>) => {
+      const el = document.getElementById('plImps');
+      if (!el) return;
+      el.innerHTML = shown.length ? `<table class="evlist imps"><thead><tr><th>Timy #</th><th>Channel</th><th>Timy time</th><th>Arrived</th><th></th></tr></thead><tbody>
+        ${shown.map((i) => `<tr class="${fresh.has(i.seq) ? 'newimp' : ''}${isTestImpulse(i) ? ' testrow' : ''}">
+          <td>${i.deviceNumber ?? ''}</td><td>${esc(i.channel)}</td><td class="t">${esc(i.deviceTime)}</td>
+          <td title="${esc(new Date(i.receivedAt).toLocaleString())}">${esc(new Date(i.receivedAt).toLocaleTimeString())}</td>
+          <td class="q">${esc(i.flags.join(', '))}</td></tr>`).join('')}
+        </tbody></table>${shown.length >= KEEP ? `<p class="q">The latest ${KEEP}.</p>` : ''}`
+        : '<div class="evlist empty">No impulses yet. Fire a beam, or press <b>Send a test impulse</b> in Apturo Uploader.</div>';
+    };
+    const poll = async () => {
+      if (location.hash !== page) return;
+      try {
+        const r = await ctx.bgLedger.uploaderImpulses(id, after);
+        if (location.hash !== page) return;
+        after = r.nextAfterSeq ?? after;
+        if (r.impulses.length || first) {
+          shown = [...r.impulses].reverse().concat(shown).slice(0, KEEP);
+          draw(first ? new Set() : new Set(r.impulses.map((i) => i.seq)));
+          first = false;
+        }
+      } catch { /* asleep or offline: try again */ }
+      window.setTimeout(() => void poll(), 2000);
+    };
+    void poll();
   }
 
   /** An uploader's status lines: online, last impulse, check-in, device, clock, queue, software. */

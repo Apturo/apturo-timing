@@ -1,12 +1,13 @@
 import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { User } from '@apturo-timing/auth';
 import {
-  type CreateUploaderRequest, type FiredResponse, type NewUploaderKey, ONLINE_WITHIN_MS, type UpdateUploaderRequest, type Uploader,
+  type CreateUploaderRequest, type FiredResponse, type Impulse, type NewUploaderKey, ONLINE_WITHIN_MS, type UpdateUploaderRequest, type Uploader,
   type UploaderKey, type UploaderStatus, type UploaderWithKeys,
 } from '@apturo-timing/ledger-client';
-import { and, asc, eq, gt, inArray, isNull, max, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, max, ne, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { generateKey } from '../auth/keys.js';
+import { toImpulse } from '../impulses/impulses.service.js';
 import { DB, type Db } from '../db/db.module.js';
 import {
   impulses, organisationMembers, organisations, siteUploaders, uploaderAdmins, uploaderKeys, uploaders, uploaderStatus, users,
@@ -40,6 +41,9 @@ const toKey = (k: KeyRow): UploaderKey => ({
 
 /** Operators, scripts and local mode can manage every uploader. */
 const manageAll = (v: Viewer) => v.kind !== 'user' || v.user.role === 'admin';
+
+/** How many impulses an uploader's page starts with. */
+const RECENT = 50;
 
 @Injectable()
 export class UploadersService {
@@ -131,10 +135,32 @@ export class UploadersService {
     };
   }
 
+  /**
+   * An uploader's impulses, for its page in the console: without afterSeq the latest
+   * RECENT (oldest first), otherwise what arrived after it. Only its admins see them.
+   */
+  async impulses(id: string, after: bigint | null): Promise<{ impulses: Impulse[]; nextAfterSeq: string | null }> {
+    await this.row(id);
+    const rows = after === null
+      ? (await this.db.select().from(impulses).where(eq(impulses.uploaderId, id)).orderBy(desc(impulses.seq)).limit(RECENT)).reverse()
+      : await this.db.select().from(impulses).where(and(eq(impulses.uploaderId, id), gt(impulses.seq, after))).orderBy(asc(impulses.seq)).limit(200);
+    return { impulses: rows.map(toImpulse), nextAfterSeq: (rows.at(-1)?.seq ?? after)?.toString() ?? null };
+  }
+
   async one(id: string, viewer: Viewer): Promise<UploaderWithKeys> {
     const [u] = await this.list(viewer, [id]);
     if (!u) throw new NotFoundException('No uploader with that id');
     return u;
+  }
+
+  /** Throws unless the viewer may see this uploader's times: the same people who can change it. */
+  async mustSee(id: string, viewer: Viewer): Promise<void> {
+    try {
+      await this.mustManage(id, viewer);
+    } catch (e) {
+      if (e instanceof ForbiddenException) throw new ForbiddenException("Only this uploader's admins can see its times.");
+      throw e;
+    }
   }
 
   /** Throws unless the viewer can change this uploader (one of its admins, an operator, the token, local mode). */
