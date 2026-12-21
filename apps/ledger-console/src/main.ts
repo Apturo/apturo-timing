@@ -134,14 +134,9 @@ function header(crumbs: string) {
   return `<div class="phead">${crumbs}</div>`;
 }
 
-/** The race sheet's top bar: it fills the width, with no nav beside it. */
+/** The race sheet's header (the nav is in the top bar above it): its breadcrumb, then the title. */
 function wideHeader(crumbs: string) {
-  const who = appMode === 'network' && me
-    ? `<b>${esc(me.displayName)}</b>${me.role === 'admin' ? '<a class="btnlink" href="#/people">People</a>' : ''}<a class="btnlink" href="#/account">Account</a><button id="signout">Sign out</button>`
-    : `<span class="lab">You are</span><b>${esc(actor)}</b><button id="chname" title="Every change is recorded against this name">Change</button>`;
-  const navl = '<a class="btnlink" href="#/sites">Sites</a><a class="btnlink" href="#/uploaders">Uploaders</a>'
-    + (appMode === 'network' ? '<a class="btnlink" href="#/organisations">Organisations</a>' : '');
-  return `<div class="hdr"><div>${crumbs}</div><div class="who">${navl}${who}</div></div>`;
+  return `<div class="rshead">${crumbs}</div>`;
 }
 
 // ---------- mode, name and sign-in ----------
@@ -863,12 +858,12 @@ function closeEvent() {
 }
 
 async function openEvent(id: string) {
-  $('#app').innerHTML = wideHeader('<p class="crumbs"><a href="#/events">Events</a></p><h1>Loading…</h1>');
+  $('#app').innerHTML = wideHeader('<p class="crumbs"><a href="#/">Dashboard</a> › <a href="#/events">Events</a></p><h1>Loading…</h1>');
   let detail: EventDetail, imps: Impulse[];
   try {
     [detail, imps] = await Promise.all([api.get(id), api.impulses(id)]);
   } catch (e) {
-    $('#app').innerHTML = wideHeader('<p class="crumbs"><a href="#/events">Events</a></p><h1>Event</h1>') + `<p class="err">${esc(errText(e))}</p>`;
+    $('#app').innerHTML = wideHeader('<p class="crumbs"><a href="#/">Dashboard</a> › <a href="#/events">Events</a></p><h1>Event</h1>') + `<p class="err">${esc(errText(e))}</p>`;
     return;
   }
   const [uploaders, liveOn] = await Promise.all([
@@ -1062,7 +1057,7 @@ function render() {
   const actV = mode === 'act';
   document.title = `${e.detail.event.name} · ${actV ? 'Beam activity' : V?.name ?? 'Race sheet'}`;
 
-  let h = wideHeader(`<p class="crumbs"><a href="#/events">Events</a> › ${esc(e.detail.event.name)}${e.detail.event.date ? ' · ' + esc(e.detail.event.date) : ''}${zoneNote(e.detail.event.timeZone)}${canLead() && !st.finished ? ' <button id="evDetails" class="linkish" title="Rename, or change the date or time zone">Edit</button>' : ''}${e.detail.event.siteId ? ` · <a href="#/sites/${esc(e.detail.event.siteId)}">${esc(e.detail.event.siteName ?? 'site')}</a>` : ''} <span class="conn${e.connected ? '' : ' bad'}">${e.connected ? '● connected' : e.asleep ? '● the ledger is asleep <button id="wakeLedger" class="linkish" title="Nobody was using it, so it stopped. It takes about a minute to start.">Wake it</button>' : '● reconnecting…'}</span></p>
+  let h = wideHeader(`<p class="crumbs"><a href="#/">Dashboard</a> › <a href="#/events">Events</a> › ${esc(e.detail.event.name)}${e.detail.event.date ? ' · ' + esc(e.detail.event.date) : ''}${zoneNote(e.detail.event.timeZone)}${canLead() && !st.finished ? ' <button id="evDetails" class="linkish" title="Rename, or change the date or time zone">Edit</button>' : ''}${e.detail.event.siteId ? ` · <a href="#/sites/${esc(e.detail.event.siteId)}">${esc(e.detail.event.siteName ?? 'site')}</a>` : ''} <span class="conn${e.connected ? '' : ' bad'}">${e.connected ? '● connected' : e.asleep ? '● the ledger is asleep <button id="wakeLedger" class="linkish" title="Nobody was using it, so it stopped. It takes about a minute to start.">Wake it</button>' : '● reconnecting…'}</span></p>
     <div class="top"><h1>${actV ? 'Beam activity' : 'Race sheet'}</h1><div class="views" role="group" aria-label="View"><button id="vSheet" class="${actV ? '' : 'on'}" aria-pressed="${!actV}">Race sheet</button><button id="vAct" class="${actV ? 'on' : ''}" aria-pressed="${actV}">Beam activity</button></div></div>`);
 
   if (st.finished) h += `<div class="banner"><b>Finished.</b> This event is read-only.<span class="gap"></span>${canLead() ? '<button id="reopen">Reopen for corrections</button>' : '<span class="q">Its lead can reopen it.</span>'}</div>`;
