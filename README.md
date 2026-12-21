@@ -47,7 +47,7 @@ Read [How Apturo Timing fits together](docs/overview.md) for the full picture.
 | [Timy simulator](tools/simulators) for working without hardware | Working |
 | Tested with real ALGE Timys | Next |
 | [Canoe slalom race control](apps/slalom), [penalty entry](apps/penalty-entry), [start clock and GAZ boards](apps/site-agent) | Planned |
-| Hosted ledger at `ledger.apturo.app` | Planned |
+| [Hosted ledger at `ledger.apturo.app`](https://ledger.apturo.app): free, open sign-up; it sleeps when nobody's using it and wakes in about a minute | Working |
 
 The longer-term plan is in the [design document](docs/design.md#roadmap).
 

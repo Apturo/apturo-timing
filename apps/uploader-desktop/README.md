@@ -8,7 +8,7 @@ The uploader as an app for **macOS and Windows**: a set-up wizard with big butto
   1. **Connect your Timy.** Choose USB cable (it lists the serial ports, likely ones first) or network adapter (type its address). The app listens for the Timy's clock and shows how far it is from this computer's. Then "fire a channel" shows each impulse as it arrives. Impulses heard here are kept and uploaded with everything else.
   2. **Name it**, for example "Start box".
   3. **Choose your ledger.**
-     - **Apturo** (`https://ledger.apturo.app`, not running yet) checks the internet connection, and tells "no internet" apart from "Apturo isn't available yet".
+     - **Apturo** (`https://ledger.apturo.app`, the free hosted ledger) checks the internet connection, and tells "no internet" apart from "Apturo isn't available".
      - **Another computer on the local network**: type its address (`192.168.1.10` means port 3100). It checks the ledger's health and says what went wrong if it can't: nothing answered, something that isn't a ledger answered, the ledger's database is down, it timed out, and so on.
      - Both compare this computer's clock with the ledger's.
   4. **Connect it.** A local-mode ledger registers it straight away. Otherwise it shows the pairing code in big letters, with a button that opens the console's Uploaders page with the code filled in.
