@@ -62,6 +62,8 @@ Bib   Name            Start
 2     Sam Jones       10:01:00
 ```
 
+- Only the bib is needed. The name, the start time and a run label are optional.
+- **No start times?** Paste just bibs and names, then press **Start times…** above the sheet: type the first start (10:00) and the gap between boats (1:00, or 0:45), and every boat gets a time. It previews them before applying.
 - With a header row, the columns are worked out from it. Other columns such as Club or Class are ignored.
 - A bib can appear more than once (two runs each). Reruns can be added later with a right-click.
 - Pasting again adds to the list and never touches rows that already have times.
@@ -86,6 +88,7 @@ Every fix is one move, with no "are you sure?" boxes, and everything can be undo
 | A time went missing | Right-click the cell, **Recover time**, and pick it from every time recorded around then |
 | A beam missed and the backup timekeeper radios a time | Right-click the cell, **Key in backup time**, and type it (time of day, or run time) |
 | A competitor is held up and will start later | Drag the grip (⋮⋮) beside their bib to where they now start. Times already on the sheet stay put |
+| The race is held up (a swim, a delay) | Right-click the next boat's bib, **Delay from here…**, and type the minutes: it and everyone after it move back |
 | A boat needs a rerun | Right-click its bib, **Add rerun** |
 
 Times are never deleted. Anything voided or moved can be brought back.
