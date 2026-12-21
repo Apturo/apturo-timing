@@ -15,8 +15,21 @@ const settings = loadSettings({
   APTURO_MAIL_FROM: 'Timing <timing@example.org>', APTURO_GITHUB_REPO: 'Apturo@371644791/apturo-timing@1505019493',
 });
 
+// Like the real VPC: public subnets in four zones (made-up IDs).
+const ZONES = ['us-west-2a', 'us-west-2b', 'us-west-2c', 'us-west-2d'];
+const vpcLookup = {
+  vpcId: 'vpc-12345', vpcCidrBlock: '10.0.0.0/16', ownerAccountId: '123456789012', availabilityZones: [],
+  subnetGroups: [{
+    name: 'Public', type: 'Public',
+    subnets: ZONES.map((availabilityZone, i) => ({ subnetId: `subnet-pub${i}`, cidr: `10.0.${i * 16}.0/20`, availabilityZone, routeTableId: 'rtb-1' })),
+  }],
+};
+
 function synth() {
-  const app = new App({ context: { '@aws-cdk/aws-ecs:removeDefaultDesiredCount': true } });
+  const app = new App({ context: {
+    '@aws-cdk/aws-ecs:removeDefaultDesiredCount': true,
+    'vpc-provider:account=123456789012:filter.vpc-id=vpc-12345:region=us-west-2:returnAsymmetricSubnets=true': vpcLookup,
+  } });
   const shared = new SharedStack(app, 'Shared', settings);
   const staging = new LedgerStack(app, 'Staging', { shared, ledger: settings.envs[0]!, settings, imageTag: 'abc123' });
   return { shared: Template.fromStack(shared), staging: Template.fromStack(staging) };
@@ -24,6 +37,14 @@ function synth() {
 
 describe('the hosted ledger', () => {
   const t = synth();
+
+  it("runs the ledger only in the load balancer's zones, where it gets health checks", () => {
+    const lb = Object.values(t.shared.findResources('AWS::ElasticLoadBalancingV2::LoadBalancer'))[0] as { Properties: { Subnets: { Ref: string }[] } };
+    const lbZones = lb.Properties.Subnets.map((s) => (t.shared.toJSON().Resources[s.Ref].Properties as { AvailabilityZone: string }).AvailabilityZone);
+    expect(lbZones.sort()).toEqual(['us-west-2a', 'us-west-2b']);
+    const svc = Object.values(t.staging.findResources('AWS::ECS::Service'))[0] as { Properties: { NetworkConfiguration: { AwsvpcConfiguration: { Subnets: string[] } } } };
+    expect(svc.Properties.NetworkConfiguration.AwsvpcConfiguration.Subnets.sort()).toEqual(['subnet-pub0', 'subnet-pub1']);
+  });
 
   it("leaves the ledger's running count to the waker and sleeper", () => {
     const svc = Object.values(t.staging.findResources('AWS::ECS::Service'))[0] as { Properties: Record<string, unknown> };

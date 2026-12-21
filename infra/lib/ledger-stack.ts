@@ -104,7 +104,9 @@ export class LedgerStack extends Stack {
       // Public subnets with a public address, to reach ECR, SSM and SES without a NAT gateway.
       // Nothing can connect in except the load balancer (see the security group).
       assignPublicIp: true,
-      vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC },
+      // Only in the load balancer's zones: a task elsewhere is never health-checked, so ECS
+      // stops it after the grace period and tries again (slow wake-ups and deploys).
+      vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC, availabilityZones: shared.zones },
       securityGroups: [shared.tasksSg],
       minHealthyPercent: 100,
       maxHealthyPercent: 200,
