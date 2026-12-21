@@ -143,7 +143,7 @@ export interface Crossing {
 
 export type Placement =
   | { row: string; pinned: boolean }
-  | { tray: 'voided' | 'column off' | 'no row waiting' | 'cleared on device' };
+  | { tray: 'voided' | 'column off' | 'no row waiting' | 'cleared on device' | 'paused' };
 
 export interface Replay {
   rows: Row[];
@@ -157,6 +157,8 @@ export interface Replay {
   next: Map<string, number>;
   /** Rows skipped before the last start. */
   dns: Set<string>;
+  /** Columns paused now: their new times land on no boat until someone resumes them. */
+  held: Set<string>;
   start: SheetColumn | undefined;
   finish: SheetColumn | undefined;
   cell(rowId: string, columnId: string): Crossing | undefined;
@@ -324,9 +326,21 @@ export function replay(state: SheetState, setId: string, impulses: readonly Shee
     return -1;
   };
 
+  // Paused columns (hold): from each hold's afterSeq on, until it's resumed.
+  const hs = [...(set?.holds ?? [])].sort((a, b) => cmpBig(a.afterSeq, b.afterSeq));
+  const held = new Set<string>();
+  let hi = 0;
+  const holdUpTo = (seq: bigint | null) => {
+    for (; hi < hs.length && (seq === null || hs[hi]!.afterSeq < seq); hi++) {
+      if (hs[hi]!.on) held.add(hs[hi]!.pt); else held.delete(hs[hi]!.pt);
+    }
+  };
+
   for (const g of [...G].sort((a, b) => cmpBig(BigInt(a.key), BigInt(b.key)))) {
     while (pi < ptrs.length && ptrs[pi]!.afterSeq < BigInt(g.key)) { over.set(ptrs[pi]!.pt, ptrs[pi]!.row); pi++; }
+    holdUpTo(BigInt(g.key));
     if (placement.has(g.key)) continue;
+    if (held.has(g.column.id)) { placement.set(g.key, { tray: 'paused' }); continue; }
     const i = target(g.column, g.at);
     if (i < 0) { placement.set(g.key, { tray: 'no row waiting' }); continue; }
     cells.set(cellKey(rows[i]!.id, g.column.id), g);
@@ -334,6 +348,7 @@ export function replay(state: SheetState, setId: string, impulses: readonly Shee
     if (g.column.role === 'start') lastStart = Math.max(lastStart, i);
   }
   while (pi < ptrs.length) { over.set(ptrs[pi]!.pt, ptrs[pi]!.row); pi++; }
+  holdUpTo(null);
 
   // The markers must show where the next impulse will really land. It will be no
   // earlier than the most recent arrival in this set, so a boat whose start is
@@ -358,7 +373,7 @@ export function replay(state: SheetState, setId: string, impulses: readonly Shee
   for (const g of G) { const d = floorDiv(g.at, DAY_MICROS); if (first === null || d < first) first = d; }
 
   return {
-    rows, columns, crossings: G, byKey, cells, placement, next, dns, start, finish: finishes[0],
+    rows, columns, crossings: G, byKey, cells, placement, next, dns, held, start, finish: finishes[0],
     cell: (rowId, columnId) => cells.get(cellKey(rowId, columnId)),
     day: (g) => (first === null ? 0 : Number(floorDiv(g.at, DAY_MICROS) - first)),
   };

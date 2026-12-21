@@ -30,7 +30,7 @@ lightQuery.addEventListener('change', followScheme);
 import {
   type ActionEntry, type ActionInput, type AddPersonResponse, type LiveUploader, type SiteSummary, chanKey, channelColumnId, type EventPeople, type EventRole, type Column, ConsoleClient, type Crossing, effectiveColumns, type EventDetail, insertBySeq,
   atOf, boatsOnCourse, DAY_MICROS, eventGroup, type EventSummary, foldLog, type Invitation, todayIn, fromLedger, lastUndoable, type LiveConflict, liveSetId, newRowsOnly, orderWarnings,
-  ON_COURSE_WINDOW_MICROS, parseStartList, type PastedRow, type Replay, delayFrom, moveRowActions, parseClock, parseMinutes, replay, type SchedChange, scheduleFrom, type Row, runLabels, setOf, type SheetColumn, type SheetImpulse,
+  ON_COURSE_WINDOW_MICROS, parseStartList, type PastedRow, nearestTo, probableTime, type Replay, delayFrom, moveRowActions, parseClock, parseMinutes, replay, type SchedChange, scheduleFrom, type Row, runLabels, setOf, type SheetColumn, type SheetImpulse,
   type SheetState, span, swapped, Timeline, type PersonalKey,
 } from '@apturo-timing/race-sheet';
 
@@ -1193,7 +1193,7 @@ function render() {
 
   // Live bar
   h += `<div id="livebar" class="livebar${live ? '' : ' stopped'}">` + (live
-    ? `<span><span class="dot"></span><b>${esc(live.name)} is live.</b> New times land on its sheet.</span><span class="gap"></span>${!actV && e.view !== live.id ? `<button data-set="${esc(live.id)}">Show ${esc(live.name)}</button>` : ''}<button id="stoplive" class="stop">Stop</button>`
+    ? `<span><span class="dot"></span><b>${esc(live.name)} is live.</b> New times land on its sheet.${live.id === e.view && R && R.held.size ? ` <b class="pausednote">Paused: ${R.columns.filter((c) => R.held.has(c.id)).map((c) => esc(c.name)).join(', ')}</b> <span class="q">(click its marked cell to resume)</span>` : ''}</span><span class="gap"></span>${!actV && e.view !== live.id ? `<button data-set="${esc(live.id)}">Show ${esc(live.name)}</button>` : ''}<button id="stoplive" class="stop">Stop</button>`
     : `<span><span class="dot"></span><b>Stopped.</b> Nothing is live: impulses are kept in the ledger but don't go on any sheet.</span><span class="gap"></span>${!actV && V && !st.finished ? `<button id="golive" class="on">Make ${esc(V.name)} live</button>` : ''}`) + '</div>';
 
   const course = live && e.view === live.id && R ? onCourseNote(e, R, live.name) : '';
@@ -1275,7 +1275,8 @@ function sheetTable(R: Replay): string {
         const how = g.hand ? `Keyed in by hand${g.used.note ? ': ' + esc(g.used.note) : ''}` : `From ${esc(chLabel(g.used))} (${g.kind})`;
         h += `<td class="c k-${g.kind}${wc}" ${attrs}${w ? ` data-warn="${wt}"` : ''}>${w ? `<span class="wico" title="${wt}" aria-label="${wt}">!</span>` : ''}<div class="cw"><span class="tm${pinned && !r.locked ? ' pin' : ''}${sel === g.key ? ' sel' : ''}${age < 3 ? ' new' : ''}" style="${age < 3 ? `animation-delay:-${age.toFixed(2)}s` : ''}" draggable="${r.locked || e.state.finished ? 'false' : 'true'}" data-g="${esc(g.key)}" title="${w ? wt + '. ' : ''}${how}${pinned ? ', pinned' : ''}">${g.time.text}${dayTag(R, g)}</span>${r.locked || e.state.finished ? '' : `<button class="vx" data-void="${esc(g.key)}" aria-label="Void ${g.time.text}">×</button>`}</div></td>`;
       } else if (nx || picked) {
-        h += `<td class="c next${wc}" ${attrs}${w ? ` title="${wt}"` : ''}><span class="nx">next ${esc(c.name)}</span>${w ? ' <span class="wtxt">missed?</span>' : ''}</td>`;
+        const paused = nx && R.held.has(c.id);
+        h += `<td class="c next${paused ? ' paused' : ''}${wc}" ${attrs} title="${w ? wt + '. ' : ''}${paused ? `${esc(c.name)} is paused: new times are kept but land on no boat. Click to resume.` : nx ? `The next ${esc(c.name)} time lands here. Click to pause ${esc(c.name)}.` : ''}"><span class="nx">${paused ? `${esc(c.name)} paused` : `next ${esc(c.name)}`}</span>${w ? ' <span class="wtxt">missed?</span>' : ''}</td>`;
       } else {
         h += `<td class="c${wc}" ${attrs}${w ? ` title="${wt}"` : ''}>${w ? '<span class="wtxt">missed?</span>' : c === R.start && dns ? '<span class="q">DNS</span>' : c === R.finish && dnf ? '<span class="q">DNF</span>' : ''}</td>`;
       }
@@ -1304,7 +1305,8 @@ function selBar(R: Replay): string {
   sel = null;
   if (cellSel && rowOf(cellSel.row) && colOf(cellSel.pt)) {
     const r = rowOf(cellSel.row)!, c = colOf(cellSel.pt)!;
-    return `<div class="panel selbar" id="selbar"><span>Next <b>${esc(c.name)}</b> time will land on bib <b>${esc(r.bib)}</b>. Nothing fired? Key in the backup stopwatch time:</span><div class="grp"><input class="key" id="keyin" data-key="keyin" value="${esc(keyText)}" placeholder="10:03:15.45" inputmode="decimal" autocomplete="off" aria-label="Backup time"><button id="keysave" class="on">Save</button><button data-recover="${esc(cellSel.row)}|${esc(cellSel.pt)}">Recover time…</button><button id="desel">Cancel (Esc)</button></div><span class="q">A time of day (10:03:15.45) or a run time (2:15.33 or 135.33).${keyErr ? ` <span class="err">${esc(keyErr)}</span>` : ''}</span></div>`;
+    const paused = R.held.has(c.id) && isLive();
+    return `<div class="panel selbar" id="selbar"><span>${paused ? `<b>${esc(c.name)} is paused</b>: new times are kept but land on no boat. Click the marked cell to resume. Key in a backup time for bib <b>${esc(r.bib)}</b>:` : `Next <b>${esc(c.name)}</b> time will land on bib <b>${esc(r.bib)}</b>. Nothing fired? Key in the backup stopwatch time:`}</span><div class="grp"><input class="key" id="keyin" data-key="keyin" value="${esc(keyText)}" placeholder="10:03:15.45" inputmode="decimal" autocomplete="off" aria-label="Backup time"><button id="keysave" class="on">Save</button><button data-recover="${esc(cellSel.row)}|${esc(cellSel.pt)}">Recover time…</button><button id="desel">Cancel (Esc)</button></div><span class="q">A time of day (10:03:15.45) or a run time (2:15.33 or 135.33).${keyErr ? ` <span class="err">${esc(keyErr)}</span>` : ''}</span></div>`;
   }
   cellSel = null;
   return '';
@@ -1687,19 +1689,28 @@ function openRecover(rowId: string, colId: string, all = false) {
   const gs = R.crossings.filter((g) => g.column.id === colId).sort((a, b) => (a.at < b.at ? -1 : 1));
   $('#recT').textContent = `Recover a time for bib ${r.bib}${r.name ? ` (${r.name})` : ''}, ${c.name}`;
   const cur = R.cell(rowId, colId);
-  $('#recCur').innerHTML = cur ? `In this cell now: <b>${cur.time.text}</b> <span class="q">${cur.hand ? 'keyed in by hand' : `${esc(chLabel(cur.used))} ${cur.kind}`}</span>` : '<span class="q">This cell is empty.</span>';
+  // Where this boat's time most likely is: its nearest time plus the usual gap on the other boats.
+  const p = probableTime(R, rowId, colId);
+  const near = p ? nearestTo(p, gs) : null;
+  const gapText = (us: bigint) => {
+    const s = Number(us < 0n ? -us : us) / 1e6, sign = us < 0n ? '−' : '+';
+    return `${sign} ${s >= 60 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}` : `${s.toFixed(1)} s`}`;
+  };
+  const prob = p ? `<div class="recprob">Probable time ≈ <b>${p.text}</b> <span class="q">(${p.from === 'scheduled start' ? `its scheduled start ${esc(r.sched)}` : `its ${esc(p.from)} time`} ${gapText(p.gap)}, the usual gap on ${p.boats === 1 ? '1 other boat' : `${p.boats} other boats`})</span></div>` : '';
+  $('#recCur').innerHTML = (cur ? `In this cell now: <b>${cur.time.text}</b> <span class="q">${cur.hand ? 'keyed in by hand' : `${esc(chLabel(cur.used))} ${cur.kind}`}</span>` : '<span class="q">This cell is empty.</span>') + prob;
   $('#recP').textContent = `Every time recorded on ${c.channels.map(chLabel).join(' › ')} in this set, oldest first. Each crossing reads in priority order, primary first; the one in use is filled or outlined. Highlighted times fall between the neighbouring boats. Choosing one puts it in this cell: the time already there is voided, or swaps if the chosen time came from another row.`;
   const bibOf = new Map(list.map((x) => [x.id, x.bib]));
   const onRow = (g: Crossing) => { const pl = R.placement.get(g.key)!; return 'row' in pl ? pl.row : null; };
   const isLikely = (g: Crossing) => g.at > lo && g.at < hi && onRow(g) !== rowId;
+  const near2 = (g: Crossing) => g === near;
   // A set live for days can hold thousands of times on a column: list the ones around this boat.
   let shown = gs;
   if (!all && gs.length > 2 * RECOVER_AROUND + 1) {
-    let a = gs.findIndex((g) => onRow(g) === rowId || isLikely(g));
+    let a = gs.findIndex((g) => onRow(g) === rowId || isLikely(g) || near2(g));
     if (a < 0) a = Math.max(0, gs.findIndex((g) => g.at > lo));
     if (a < 0) a = gs.length - 1;
     let b = a;
-    for (let i = a + 1; i < gs.length && i <= a + 4 * RECOVER_AROUND; i++) if (onRow(gs[i]!) === rowId || isLikely(gs[i]!)) b = i;
+    for (let i = a + 1; i < gs.length && i <= a + 4 * RECOVER_AROUND; i++) if (onRow(gs[i]!) === rowId || isLikely(gs[i]!) || near2(gs[i]!)) b = i;
     shown = gs.slice(Math.max(0, a - RECOVER_AROUND), b + RECOVER_AROUND + 1);
   }
   const more = shown.length < gs.length
@@ -1709,7 +1720,7 @@ function openRecover(rowId: string, colId: string, all = false) {
     const on = 'row' in pl ? pl.row : null;
     const likely = isLikely(g);
     const isCur = on === rowId;
-    const status = isCur ? '<span class="curtag">IN THIS CELL NOW</span>' : on ? `on bib ${esc(bibOf.get(on) ?? '?')}` : 'tray' in pl ? (pl.tray === 'voided' ? 'voided' : pl.tray === 'cleared on device' ? 'cleared on the Timy' : 'not on any row') : '';
+    const status = isCur ? '<span class="curtag">IN THIS CELL NOW</span>' : on ? `on bib ${esc(bibOf.get(on) ?? '?')}` : 'tray' in pl ? (pl.tray === 'voided' ? 'voided' : pl.tray === 'cleared on device' ? 'cleared on the Timy' : pl.tray === 'paused' ? 'arrived while paused' : 'not on any row') : '';
     const tag = g.kind === 'primary' ? '' : `<span class="ktag ${g.kind}">${g.kind}</span>`;
     const chans = g.hand ? `<button data-rec="${esc(g.key)}|hand|${esc(rowId)}|${esc(colId)}">Use keyed-in time <b>${g.time.text}</b></button>`
       : c.channels.map((x, ci) => {
@@ -1719,11 +1730,13 @@ function openRecover(rowId: string, colId: string, all = false) {
         const k = chanKey(x);
         return arr + (m ? `<button class="${g.used === m ? 'use' : ''}${lv}" data-rec="${esc(g.key)}|${esc(k)}|${esc(rowId)}|${esc(colId)}" title="${isCur && g.used === m ? 'In use now' : 'Use the ' + kind + ' time'}">${esc(chLabel(x))} ${kind} <b>${m.time.text}</b></button>` : `<span class="miss${lv}">${esc(chLabel(x))} did not fire</span>`);
       }).join('');
-    return `<div class="ri k-${g.kind}${isCur ? ' cur' : ''}${likely ? ' likely' : ''}${g.void ? ' vd' : ''}"><div class="rt"><b>${g.time.text}</b>${tag}<span class="q">${status}</span></div><div class="rc">${chans}</div></div>`;
+    const off = g === near && p ? g.time.micros - p.micros : null;
+    const probTag = off !== null ? `<span class="probtag">closest to probable (${gapText(off)})</span>` : '';
+    return `<div class="ri k-${g.kind}${isCur ? ' cur' : ''}${likely ? ' likely' : ''}${g === near ? ' probable' : ''}${g.void ? ' vd' : ''}"><div class="rt"><b>${g.time.text}</b>${tag}<span class="q">${status}</span>${probTag}</div><div class="rc">${chans}</div></div>`;
   }).join('') + more : '<p class="q">Nothing has been recorded on these channels in this set yet.</p>';
   const d = $<HTMLDialogElement>('#rec');
   if (!d.open) d.showModal();
-  (d.querySelector('.ri.cur') ?? d.querySelector('.ri.likely'))?.scrollIntoView({ block: 'center' });
+  (d.querySelector('.ri.cur') ?? d.querySelector('.ri.probable') ?? d.querySelector('.ri.likely'))?.scrollIntoView({ block: 'center' });
 }
 
 function recover(key: string, ch: string, rowId: string, colId: string) {
@@ -2179,6 +2192,17 @@ document.addEventListener('click', (e) => {
     if (isLocked(rowId)) { toast(LOCKED_MSG); return; }
     if (sel !== null) { moveTo(sel, rowId, colId); return; }
     if (g) { sel = g.key; cellSel = null; render(); return; }
+    // The cell the next time will land in: pause the column, or resume it.
+    const ri = rows().findIndex((x) => x.id === rowId);
+    if (isLive() && R.next.get(colId) === ri) {
+      const c = colOf(colId)!, on = !R.held.has(colId);
+      cellSel = { row: rowId, pt: colId };
+      keyText = keyErr = '';
+      void send({ type: 'hold', setId: ev.view!, pt: colId, on }).then((ok) => ok && toast(on
+        ? `${c.name} paused: its new times are kept but won't land on a boat (Recover time finds them). Click the cell again to resume.`
+        : `${c.name} receiving again: its next time lands on bib ${rows()[ri]!.bib}.`));
+      return;
+    }
     cellSel = { row: rowId, pt: colId };
     keyText = keyErr = '';
     // Show the key-in box straight away (focus is kept across later redraws), then move the marker.

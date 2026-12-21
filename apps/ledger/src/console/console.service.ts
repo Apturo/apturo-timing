@@ -182,7 +182,7 @@ export class ConsoleService {
         // Undoing the set's creation removes the set, so it's a delete too.
         if (parts(target.action).some((a) => a.type === 'set.add')) await this.people.require(id, who, 'lead');
       }
-      if (action.type === 'live' || action.type === 'pointer' || action.type === 'swap') {
+      if (action.type === 'live' || action.type === 'pointer' || action.type === 'hold' || action.type === 'swap') {
         const [m] = await tx.select({ m: max(impulses.seq) }).from(impulses);
         action = { ...action, afterSeq: (m?.m ?? 0n).toString() };
       }

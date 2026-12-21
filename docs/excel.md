@@ -88,7 +88,8 @@ Every fix is one move, with no "are you sure?" boxes, and everything can be undo
 | A splash or a bird broke the beam | Right-click the time, **Void** |
 | A boat didn't start | Click the next boat's start cell; the skipped one shows DNS |
 | Times are on the wrong boat, or a boat overtook | Drag the time to the right row (two times swap) |
-| A time went missing | Right-click the cell, **Recover time**, and pick it from every time recorded around then |
+| A time went missing | Right-click the cell, **Recover time**, and pick it from every time recorded around then. It shows a **probable time** and marks the closest one |
+| Times are firing that shouldn't land on the next boat (beam testing, a hold-up) | Click the marked next cell to **pause** that column; click it again to resume. Times that arrive while paused are kept for Recover time |
 | A beam missed and the backup timekeeper radios a time | Right-click the cell, **Key in backup time**, and type it (time of day, or run time) |
 | A competitor is held up and will start later | Drag the grip (⋮⋮) beside their bib to where they now start. Times already on the sheet stay put |
 | The race is held up (a swim, a delay) | Right-click the next boat's bib, **Delay from here…**, and type the minutes: it and everyone after it move back |

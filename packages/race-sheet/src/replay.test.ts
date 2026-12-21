@@ -4,6 +4,7 @@ import type { Action, Column, LogEntry } from './actions.js';
 import { boatsOnCourse, elapsed, insertBySeq, orderWarnings, replay, type SheetImpulse, Timeline } from './replay.js';
 import { foldLog, lastUndoable } from './state.js';
 import { moveRowActions } from './move-row.js';
+import { nearestTo, probableTime } from './probable.js';
 import { newRowsOnly, parseStartList, runLabels } from './start-list.js';
 
 const SRC = 'timy-a';
@@ -377,6 +378,59 @@ describe('moving a boat in the start order', () => {
     const r = s.r();
     expect(foldLog(s.log).sets[0]!.rows.map((x) => x.bib)).toEqual(['11', '12', '13']);
     expect([t(r, 'r11', 'start'), t(r, 'r12', 'start'), t(r, 'r13', 'start')]).toEqual(['10:00:00.0', '10:01:00.0', null]);
+  });
+});
+
+describe('pausing a column', () => {
+  it("keeps a paused column's new times off every boat until it's resumed", () => {
+    const s = heats(['11', '12', '13']);
+    s.fire('C0', '10:00:00.0');
+    s.act({ type: 'hold', setId: 's1', pt: 'start', on: true, afterSeq: s.last });
+    const spl = s.fire('C0', '10:00:30.0'); // a splash at the start while paused
+    s.fire('C5', '10:01:30.0'); // other columns still receive
+    let r = s.r();
+    expect(r.held.has('start')).toBe(true);
+    expect(r.placement.get(spl)).toEqual({ tray: 'paused' });
+    expect([t(r, 'r11', 'start'), t(r, 'r12', 'start'), t(r, 'r11', 'finish')]).toEqual(['10:00:00.0', null, '10:01:30.0']);
+    expect(r.next.get('start')).toBe(1); // the marker still shows where it will land
+    s.act({ type: 'hold', setId: 's1', pt: 'start', on: false, afterSeq: s.last });
+    s.fire('C0', '10:01:00.0');
+    r = s.r();
+    expect(r.held.size).toBe(0);
+    expect(t(r, 'r12', 'start')).toBe('10:01:00.0');
+    expect(r.placement.get(spl)).toEqual({ tray: 'paused' }); // stays off: Recover time can place it
+  });
+  it('is undone like anything else', () => {
+    const s = heats(['11', '12']);
+    const h = s.act({ type: 'hold', setId: 's1', pt: 'start', on: true, afterSeq: s.last });
+    s.act({ type: 'undo', target: h.seq });
+    s.fire('C0', '10:00:00.0');
+    expect(t(s.r(), 'r11', 'start')).toBe('10:00:00.0');
+  });
+});
+
+describe('probable time, for Recover time', () => {
+  it("adds the usual gap from the boat's nearest time", () => {
+    const s = heats(['11', '12', '13', '14']);
+    s.fire('C0', '10:00:00.0'); s.fire('C3', '10:00:20.0');
+    s.fire('C0', '10:01:00.0'); s.fire('C3', '10:01:22.0');
+    s.fire('C0', '10:02:00.0'); s.fire('C3', '10:02:21.0');
+    s.fire('C0', '10:03:00.0'); // bib 14 started; its split never fired
+    const p = probableTime(s.r(), 'r14', 'split1')!;
+    expect(p).toMatchObject({ text: '10:03:21.0', from: 'Start', boats: 3 });
+    expect(p.gap).toBe(21_000_000n);
+  });
+  it('works back from a later time, and from the scheduled start when a boat has no times', () => {
+    const s = new Sheet();
+    s.act({ type: 'columns', columns: COLUMNS });
+    s.act({ type: 'set.add', setId: 's1', name: 'Heats', rows: [['11', '10:00:00'], ['12', '10:01:00'], ['13', '10:02:00']].map(([b, t0]) => ({ id: 'r' + b, bib: b!, name: '', sched: t0!, label: '' })) });
+    s.act({ type: 'live', setId: 's1', afterSeq: s.last });
+    s.fire('C0', '10:00:02.0'); s.fire('C0', '10:01:04.0');
+    expect(probableTime(s.r(), 'r13', 'start')).toMatchObject({ text: '10:02:03.0', from: 'scheduled start', boats: 2 });
+    expect(probableTime(s.r(), 'r11', 'finish')).toBeNull(); // nobody has finished: nothing to go on
+    // The nearest crossing to it.
+    const r = s.r();
+    expect(nearestTo(probableTime(r, 'r13', 'start')!, r.crossings)?.time.text).toBe('10:01:04.0');
   });
 });
 

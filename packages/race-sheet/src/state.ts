@@ -19,11 +19,19 @@ export interface Pointer {
   afterSeq: bigint;
 }
 
+/** From afterSeq on, a column is paused (on) or receiving again. */
+export interface Hold {
+  pt: string;
+  on: boolean;
+  afterSeq: bigint;
+}
+
 export interface RunSet {
   id: string;
   name: string;
   rows: Row[];
   pointers: Pointer[];
+  holds: Hold[];
 }
 
 export interface Swap {
@@ -146,7 +154,7 @@ function apply(s: SheetState, a: Action): void {
   const set = 'setId' in a && a.setId ? s.sets.find((x) => x.id === a.setId) : undefined;
   switch (a.type) {
     case 'set.add':
-      if (!s.sets.some((x) => x.id === a.setId)) s.sets.push({ id: a.setId, name: a.name, rows: a.rows.map(newRow), pointers: [] });
+      if (!s.sets.some((x) => x.id === a.setId)) s.sets.push({ id: a.setId, name: a.name, rows: a.rows.map(newRow), pointers: [], holds: [] });
       return;
     case 'set.rename':
       if (set) set.name = a.name;
@@ -201,6 +209,9 @@ function apply(s: SheetState, a: Action): void {
       return;
     case 'pointer':
       set?.pointers.push({ pt: a.pt, row: a.row, afterSeq: BigInt(a.afterSeq) });
+      return;
+    case 'hold':
+      set?.holds.push({ pt: a.pt, on: a.on, afterSeq: BigInt(a.afterSeq) });
       return;
     case 'pin':
       for (const q of a.seqs) { s.pins.set(q, a.row); s.voids.delete(q); }
