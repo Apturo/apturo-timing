@@ -108,6 +108,10 @@ describe('a race', () => {
     await c.act(id, { type: 'live', setId: 'heats' });
     const [p] = await c.act(id, { type: 'pointer', setId: 'heats', pt: 'start', row: 'r12', afterSeq: '999999' });
     expect(BigInt(p!.action.type === 'pointer' ? p!.action.afterSeq : 0)).toBeLessThan(999999n);
+    // Pausing a column is stamped the same way, and has to be sent on its own.
+    const [h] = await c.act(id, { type: 'hold', setId: 'heats', pt: 'start', on: true, afterSeq: '999999' });
+    expect(BigInt(h!.action.type === 'hold' ? h!.action.afterSeq : 0)).toBeLessThan(999999n);
+    await c.act(id, { type: 'hold', setId: 'heats', pt: 'start', on: false });
     await fire(timyA, 'C0', '11:00:00.0000');
     const r = await sheet(id);
     expect(r.cell('r12', 'start')?.time.text).toBe('11:00:00.0000');

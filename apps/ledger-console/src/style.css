@@ -400,3 +400,11 @@ td.bibc{position:relative}
 td.bibc.due::after{content:"";position:absolute;right:6px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:var(--ok,#1f9d55)}
 td.bibc.due-go::after{animation:duepulse 1s ease-in-out infinite}
 @keyframes duepulse{50%{transform:scale(1.6);opacity:.55}}
+/* A paused column's marker: its new times land on no boat until it's clicked again. */
+td.next.paused{box-shadow:inset 0 0 0 2px var(--ambi,#b7791f);background:var(--amb,rgba(183,121,31,.15))!important}
+td.next.paused .nx{color:var(--ambi,#b7791f)}
+.pausednote{color:var(--ambi,#b7791f);margin-left:6px}
+/* Recover time: the probable time, and the crossing closest to it. */
+.recprob{margin-top:6px}
+.ri.probable{box-shadow:0 0 0 2px var(--ok,#1f9d55)}
+.probtag{margin-left:8px;font-size:12px;font-weight:600;color:var(--ok,#1f9d55)}

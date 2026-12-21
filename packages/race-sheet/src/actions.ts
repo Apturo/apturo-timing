@@ -85,6 +85,8 @@ const BaseActionShape = z.discriminatedUnion('type', [
   z.object({ type: z.literal('live'), setId: SetId.nullable(), afterSeq: z.string().regex(/^\d+$/).default('0') }),
   /** "The next impulse on this column goes on this row." afterSeq is stamped by the server. */
   z.object({ type: z.literal('pointer'), setId: SetId, pt: Id, row: Id, afterSeq: z.string().regex(/^\d+$/).default('0') }),
+  /** Pause a column (on) or resume it: while paused, its new times land on no boat (Recover time finds them). Stamped like a pointer. */
+  z.object({ type: z.literal('hold'), setId: SetId, pt: Id, on: z.boolean(), afterSeq: z.string().regex(/^\d+$/).default('0') }),
   /** Put a crossing (all its impulses) on a row and keep it there. Also un-voids it. */
   z.object({ type: z.literal('pin'), seqs: Seqs, row: Id }),
   z.object({ type: z.literal('unpin'), seqs: Seqs }),
@@ -119,13 +121,13 @@ const BaseAction = z.preprocess(legacyAction, BaseActionShape) as unknown as typ
 type BaseAction = z.output<typeof BaseAction>;
 
 /** Not allowed inside `many`: they are stamped or checked by the server one at a time. */
-const SOLO = new Set(['live', 'pointer', 'status', 'undo', 'swap']);
+const SOLO = new Set(['live', 'pointer', 'hold', 'status', 'undo', 'swap']);
 
 /** Several changes made as one step, so one undo reverses them all (e.g. a move that swaps two times). */
 const Many = z.object({
   type: z.literal('many'),
   actions: z.array(BaseAction).min(1).max(5000)
-    .refine((list) => list.every((a) => !SOLO.has(a.type)), 'live, pointer, status, swap and undo must be sent on their own'),
+    .refine((list) => list.every((a) => !SOLO.has(a.type)), 'live, pointer, hold, status, swap and undo must be sent on their own'),
 });
 
 export const Action = z.union([BaseAction, Many]);
