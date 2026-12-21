@@ -68,6 +68,9 @@ Bib   Name            Start
 - A bib can appear more than once (two runs each). Reruns can be added later with a right-click.
 - Pasting again adds to the list and never touches rows that already have times.
 
+
+**Start countdown.** When the live set's boats have start times, the bib of the boat that's due gets a small green dot from 30 seconds before its start, so a radio call ("15 is about to go") is easy to check. With **Countdown beeps** on (the toolbar), you hear a beep each second for the last 5 seconds and a long one at the start, like a start clock. Turn it off if you'd rather not; the dot still shows.
+
 ### 4. Make it live
 
 Press **Make live**. New times now go to this set. Only one set is live at a time. When the next round starts, make that set live. The red **Stop** button stops times going to any set, which is useful if a beam starts firing on its own. The times are still kept.
