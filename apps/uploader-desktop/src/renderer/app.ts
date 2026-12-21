@@ -3,7 +3,7 @@
  * TypeScript with no framework. Everything goes through `window.apturo`,
  * the small bridge the preload script provides.
  */
-import { APTURO_PROMO, type AppView, type Bridge, type FeedEntry, type LedgerCheck, type LedgerKind, type ProbeEvent, type SerialPortChoice, type UploaderView } from '../shared/types.js';
+import { APTURO_PROMO, type AppView, testDelayReason, type Bridge, type FeedEntry, type LedgerCheck, type LedgerKind, type ProbeEvent, type SerialPortChoice, type UploaderView } from '../shared/types.js';
 
 declare global {
   interface Window { apturo: Bridge }
@@ -960,7 +960,7 @@ async function sendTest(): Promise<void> {
       id, at,
       timer: setTimeout(() => {
         const u = state?.uploaders.find((x) => x.settings.id === liveId);
-        const why = u?.problems[0] ?? (u?.stats?.pairingCode ? `Type pairing code ${u.stats.pairingCode} into the console first.` : 'The ledger hasn\'t answered yet. A ledger that has been asleep takes about a minute to start.');
+        const why = testDelayReason(u);
         testMsg(`<span class="amber"><b>Not there yet.</b></span> ${esc(why)} It's kept here and sent as soon as the ledger answers.`);
       }, TEST_SLOW_MS),
     };

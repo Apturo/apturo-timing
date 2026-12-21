@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assess, type Timing, worst } from '../src/main/health.js';
-import type { EngineStats, UploaderSettings } from '../src/shared/types.js';
+import { type EngineStats, testDelayReason, type UploaderSettings } from '../src/shared/types.js';
 
 const settings: UploaderSettings = {
   id: 'u1', name: 'Shed Timy', timy: 'tcp://127.0.0.1:4100', ledgerUrl: 'http://shed:3100', ledgerKind: 'network',
@@ -75,5 +75,22 @@ describe('assess', () => {
     expect(worst(['green', 'amber', 'grey'])).toBe('amber');
     expect(worst(['green', 'red'])).toBe('red');
     expect(worst([])).toBe('grey');
+  });
+});
+
+describe('why a test impulse is late', () => {
+  const timyGone = { timyLostSince: now - 60_000 };
+  it("never blames the Timy: a test is made on this computer", () => {
+    const a = assess(settings, 'running', stats({ timyConnected: false }), timing(timyGone));
+    expect(a.codes).toEqual(['timy']);
+    expect(testDelayReason(a)).toMatch(/ledger hasn't answered yet.*asleep/);
+  });
+  it('gives the ledger problem when there is one, even behind a Timy problem', () => {
+    const a = assess(settings, 'running', stats({ timyConnected: false, lastLedgerContact: new Date(now - 300_000).toISOString(), lastError: 'HTTP 503', queued: 1 }), timing(timyGone));
+    expect(a.codes[0]).toBe('timy');
+    expect(testDelayReason(a)).toMatch(/^Can't reach the ledger \(HTTP 503\)/);
+  });
+  it('asks for the pairing code first', () => {
+    expect(testDelayReason(assess(settings, 'running', stats({ pairingCode: 'K7P4QX' }), timing()))).toMatch(/pairing code K7P4QX/);
   });
 });
