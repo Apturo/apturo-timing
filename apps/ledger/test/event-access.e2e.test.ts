@@ -132,6 +132,24 @@ describe('event access', () => {
     expect((await ada.call('GET', '/v1/impulses')).status).toBe(200);
   });
 
+  it('lets only the lead delete a set, on its own, in a batch or by undoing its creation', async () => {
+    const act = (who: typeof lee, action: unknown) => who.call('POST', `/v1/console/events/${eventId}/actions`, { action });
+    const add = await act(max, { type: 'set.add', setId: 'semis', name: 'Semi-finals', rows: [] });
+    expect(add.status).toBe(200);
+    const addSeq = add.json.entries[0].seq;
+    const del = await act(max, { type: 'set.delete', setId: 'semis' });
+    expect(del.status).toBe(403);
+    expect(del.json.message).toMatch(/Only the event lead/);
+    expect((await act(max, { type: 'many', actions: [{ type: 'set.rename', setId: 'semis', name: 'Semis' }, { type: 'set.delete', setId: 'semis' }] })).status).toBe(403);
+    expect((await act(max, { type: 'undo', target: addSeq })).status).toBe(403);
+    // Officials can still undo everything else, and leads can delete.
+    expect((await act(max, { type: 'set.rename', setId: 'semis', name: 'Semis' })).status).toBe(200);
+    expect((await act(lee, { type: 'set.delete', setId: 'semis' })).status).toBe(200);
+    // Nothing refused was recorded: the log has the add, the rename and the lead's delete.
+    const log = (await lee.call('GET', `/v1/console/events/${eventId}`)).json.actions as { actor: string; action: { type: string; setId?: string } }[];
+    expect(log.filter((x) => x.action.setId === 'semis').map((x) => `${x.actor} ${x.action.type}`)).toEqual(['Max set.add', 'Max set.rename', 'Lee set.delete']);
+  });
+
   it('invites someone new by email; they join the event when they make an account', async () => {
     const r = (await lee.call('POST', `/v1/console/events/${eventId}/people`, { email: 'new@example.org', role: 'official' })).json;
     expect(r).toMatchObject({ added: null, invited: { email: 'new@example.org', url: null, emailed: true }, emailed: true });
