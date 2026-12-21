@@ -1154,8 +1154,7 @@ const nowAt = () => {
 };
 /** "+1d" after a time on the set's second day, and so on. */
 const dayTag = (R: Replay, g: Crossing) => { const d = R.day(g); return d > 0 ? `<span class="dtag" title="Day ${d + 1} of this set">+${d}d</span>` : ''; };
-const pinsFor = (list: Row[]) => {
-  const R = ev!.R!;
+const pinsFor = (list: Row[], R: Replay = ev!.R!) => {
   const out: { seqs: string[]; row: string }[] = [];
   for (const r of list) for (const c of R.columns) { const g = R.cell(r.id, c.id); if (g) out.push({ seqs: g.imps.map((m) => m.seq), row: r.id }); }
   return out;
@@ -1276,9 +1275,9 @@ function sheetTable(R: Replay): string {
         h += `<td class="c k-${g.kind}${wc}" ${attrs}${w ? ` data-warn="${wt}"` : ''}>${w ? `<span class="wico" title="${wt}" aria-label="${wt}">!</span>` : ''}<div class="cw"><span class="tm${pinned && !r.locked ? ' pin' : ''}${sel === g.key ? ' sel' : ''}${age < 3 ? ' new' : ''}" style="${age < 3 ? `animation-delay:-${age.toFixed(2)}s` : ''}" draggable="${r.locked || e.state.finished ? 'false' : 'true'}" data-g="${esc(g.key)}" title="${w ? wt + '. ' : ''}${how}${pinned ? ', pinned' : ''}">${g.time.text}${dayTag(R, g)}</span>${r.locked || e.state.finished ? '' : `<button class="vx" data-void="${esc(g.key)}" aria-label="Void ${g.time.text}">×</button>`}</div></td>`;
       } else if (nx || picked) {
         const paused = nx && R.held.has(c.id), clr = !nx && R.cleared(r.id, c.id);
-        h += `<td class="c next${paused ? ' paused' : ''}${clr ? ' cleared' : ''}${wc}" ${attrs} title="${w ? wt + '. ' : ''}${paused ? `${esc(c.name)} is paused: new times are kept but land on no boat. Click to resume.` : nx ? `The next ${esc(c.name)} time lands here. Click to pause ${esc(c.name)}.` : clr ? 'Cleared: no automatic time lands here. Key in the right time below.' : ''}"><span class="nx">${paused ? `${esc(c.name)} paused` : clr ? 'cleared: key in below' : `next ${esc(c.name)}`}</span>${w ? ' <span class="wtxt">missed?</span>' : ''}</td>`;
+        h += `<td class="c next${paused ? ' paused' : ''}${clr ? ' cleared' : ''}${wc}" ${attrs} title="${w ? wt + '. ' : ''}${paused ? `${esc(c.name)} is paused: new times are kept but land on no boat. Click to resume.` : nx ? `The next ${esc(c.name)} time lands here. Click to pause ${esc(c.name)}.` : clr ? 'Cleared: no automatic time lands here. Key in the right time below.' : ''}"><span class="nx">${paused ? `${esc(c.name)} paused` : clr ? 'cleared: key in below' : `next ${esc(c.name)}`}</span>${w && !clr ? ' <span class="wtxt">missed?</span>' : ''}</td>`;
       } else {
-        const clr = R.cleared(r.id, c.id);
+        const clr = R.cleared(r.id, c.id) && !e.state.finished;
         h += `<td class="c${wc}${clr ? ' cleared' : ''}" ${attrs}${w || clr ? ` title="${clr ? 'Cleared: no automatic time lands here. Click to key in a time, or right-click for Recover time.' : ''}${w ? (clr ? ' ' : '') + wt : ''}"` : ''}>${w ? '<span class="wtxt">missed?</span>' : clr ? '<span class="clr">cleared</span>' : c === R.start && dns ? '<span class="q">DNS</span>' : c === R.finish && dnf ? '<span class="q">DNF</span>' : ''}</td>`;
       }
     }
@@ -1295,6 +1294,8 @@ function sheetTable(R: Replay): string {
 }
 
 function selBar(R: Replay): string {
+  // A finished event is read-only: nothing stays selected and there's nothing to key in.
+  if (ev!.state.finished) { sel = null; cellSel = null; return ''; }
   const sg = sel !== null ? R.byKey.get(sel) : undefined;
   if (sg) {
     cellSel = null;
@@ -1635,6 +1636,23 @@ function voidKey(key: string) {
     document.getElementById('keyin')?.focus();
     toast(`${g.time.text} cleared. Key in the right time, or Recover time to pick one. Nothing else moved.`);
   });
+}
+
+/** Finish the event: lock every row in every set (pinning its times), then make it read-only. */
+async function finishEvent() {
+  const e = ev!;
+  const locks: ActionInput[] = [];
+  for (const st of e.state.sets) {
+    const open = st.rows.filter((r) => !r.locked);
+    if (!open.length) continue;
+    const R = replay(e.state, st.id, e.imps);
+    for (let i = 0; i < open.length; i += 500) {
+      const part = open.slice(i, i + 500);
+      locks.push({ type: 'rows.lock', setId: st.id, rowIds: part.map((r) => r.id), copied: false, pins: pinsFor(part, R) });
+    }
+  }
+  if (locks.length && !(await send(locks.length === 1 ? locks[0]! : { type: 'many', actions: locks } as ActionInput))) return;
+  await send({ type: 'status', finished: true });
 }
 
 /** A false time (a splash, a bird): void it and let the later automatic times move up a boat. */
@@ -2150,9 +2168,9 @@ document.addEventListener('click', (e) => {
       case 'readyT': sessionStorage.setItem('console.ready.' + ev.id, readyShown(ev) ? '0' : '1'); if (readyShown(ev)) void refreshUploaders(ev); render(); return;
       case 'readyHide': sessionStorage.setItem('console.ready.' + ev.id, '0'); render(); return;
       case 'finishEv':
-        ask('Finish this event?', '<p>The event becomes read-only and any live set stops. You can reopen it later for corrections; both are recorded in the history.</p>', 'Finish event', () => void send({ type: 'status', finished: true }));
+        ask('Finish this event?', '<p>The event becomes read-only, any live set stops and every row in every set is locked, so its times stay where they are. You can reopen it later for corrections (unlock the rows you need to change); both are recorded in the history.</p>', 'Finish event', () => void finishEvent());
         return;
-      case 'reopen': void send({ type: 'status', finished: false }).then((ok) => ok && toast('Reopened for corrections')); return;
+      case 'reopen': void send({ type: 'status', finished: false }).then((ok) => ok && toast('Reopened for corrections. Rows stay locked: unlock the ones you need to change.')); return;
       case 'paste': {
         const st = viewSet();
         if (!st) return;
