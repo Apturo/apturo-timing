@@ -315,7 +315,8 @@ function ledgerStep(w: Wizard): string {
 
 function checkHtml(w: Wizard): string {
   if (w.checking) {
-    return `<div class="status"><div class="head"><span class="spin"></span> ${w.ledgerKind === 'apturo' ? 'Checking the internet connection to Apturo…' : 'Checking the ledger…'}</div></div>`;
+    return `<div class="status"><div class="head"><span class="spin"></span> ${w.ledgerKind === 'apturo' ? 'Checking the internet connection to Apturo…' : 'Checking the ledger…'}</div>
+      ${w.ledgerKind === 'apturo' ? '<ul><li>If nobody has used it for a while, it takes about a minute to start.</li></ul>' : ''}</div>`;
   }
   const c = w.check;
   if (!c) return '';

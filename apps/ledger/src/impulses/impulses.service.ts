@@ -1,4 +1,5 @@
 import { BadRequestException, Inject, Injectable, Optional } from '@nestjs/common';
+import { Activity } from '../common/activity.js';
 import { Metrics } from '../common/metrics.js';
 import { parseTimeOfDay } from '@apturo-timing/exact-time';
 import type { Impulse, ImpulseInput, ListImpulsesQuery, PostImpulsesResponse } from '@apturo-timing/ledger-client';
@@ -46,7 +47,11 @@ function sameImpulse(a: ImpulseRow, b: NewImpulseRow): boolean {
 
 @Injectable()
 export class ImpulsesService {
-  constructor(@Inject(DB) private readonly db: Db, @Optional() private readonly metrics?: Metrics) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Optional() private readonly metrics?: Metrics,
+    @Optional() private readonly activity?: Activity,
+  ) {}
 
   /**
    * Store a batch in order, in one transaction. Each impulse gets the next
@@ -97,6 +102,7 @@ export class ImpulsesService {
       return out;
     });
     for (const r of results) this.metrics?.inc('ledger_impulses_received_total', { status: r.status });
+    if (results.some((r) => r.status === 'created')) this.activity?.impulse();
     return { results };
   }
 

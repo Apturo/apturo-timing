@@ -51,6 +51,10 @@ export interface CheckOptions {
   fetch?: typeof fetch;
   resolve?: (host: string) => Promise<unknown>;
   networkUp?: () => boolean;
+  /** How long to wait for a sleeping ledger to start (hosted ledgers stop when idle). */
+  wakeWaitMs?: number;
+  /** How often to look while it's starting. */
+  wakePollMs?: number;
 }
 
 /**
@@ -67,6 +71,7 @@ export async function checkLedger(kind: LedgerKind, address: string, opts: Check
 
   const get = (path: string) => doFetch(url + path, { signal: AbortSignal.timeout(timeoutMs), headers: { accept: 'application/json' } });
   const sent = Date.now();
+  let woke = false;
   let health: Response;
   try {
     health = await get('/health');
@@ -109,7 +114,22 @@ export async function checkLedger(kind: LedgerKind, address: string, opts: Check
   }
 
   const notLedger = () => fail(url, 'not-a-ledger', 'Something answered, but it isn\'t an Apturo ledger.', ['Check the address and port number.']);
-  const healthBody = (await health.json().catch(() => null)) as { ok?: boolean } | null;
+  let healthBody = (await health.json().catch(() => null)) as { ok?: boolean } | null;
+  if ([502, 503, 504].includes(health.status) && healthBody?.ok !== false) {
+    // A proxy answering for a ledger that isn't running: a hosted ledger that's asleep. Ask it to start, and wait.
+    woke = true;
+    await doFetch(url + '/v1/wake', { method: 'POST', signal: AbortSignal.timeout(timeoutMs) }).catch(() => null);
+    const until = Date.now() + (opts.wakeWaitMs ?? 150_000);
+    for (;;) {
+      await new Promise((r) => setTimeout(r, opts.wakePollMs ?? 3000));
+      health = await get('/health').catch(() => health);
+      if (![502, 503, 504].includes(health.status) || Date.now() > until) break;
+    }
+    healthBody = (await health.clone().json().catch(() => null)) as { ok?: boolean } | null;
+    if ([502, 503, 504].includes(health.status) && healthBody?.ok !== false) {
+      return fail(url, 'asleep', 'The ledger was asleep and hasn\'t started yet.', ['Wait a minute, then try again.', 'If it still doesn\'t start, tell whoever runs the ledger.']);
+    }
+  }
   if (health.status === 503 && healthBody?.ok === false) {
     return fail(url, 'database', 'The ledger answered, but its database isn\'t working.', ['Whoever runs the ledger needs to check it.']);
   }
@@ -133,7 +153,8 @@ export async function checkLedger(kind: LedgerKind, address: string, opts: Check
     url,
     siteName: info.siteName ?? 'Ledger',
     mode: info.mode,
-    roundTripMs: back - sent,
+    // After waking, time just the last request.
+    roundTripMs: back - (woke ? asked : sent),
     // The ledger read its clock about halfway through the request.
     clockOffsetMs: Number.isFinite(serverTime) ? Math.round((asked + back) / 2 - serverTime) : null,
   };

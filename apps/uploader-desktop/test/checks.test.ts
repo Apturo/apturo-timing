@@ -70,6 +70,38 @@ describe('checkLedger', () => {
     await new Promise<void>((r) => other?.close(() => r()));
   });
 
+  it('wakes a sleeping hosted ledger and waits for it', async () => {
+    let asleep = true;
+    let wakes = 0;
+    const lb = http.createServer((req, res) => {
+      if (req.method === 'POST' && req.url === '/v1/wake') { wakes++; setTimeout(() => { asleep = false; }, 200); res.writeHead(202).end('{}'); return; }
+      if (asleep) { res.writeHead(503, { 'content-type': 'text/html' }).end('<html>503 Service Temporarily Unavailable</html>'); return; }
+      const t = new URL(ledger.url);
+      req.pipe(http.request({ host: t.hostname, port: t.port, path: req.url, method: req.method, headers: req.headers }, (r) => { res.writeHead(r.statusCode!, r.headers); r.pipe(res); }));
+    });
+    await new Promise<void>((r) => lb.listen(0, '127.0.0.1', () => r()));
+    const url = `http://127.0.0.1:${(lb.address() as net.AddressInfo).port}`;
+    try {
+      const r = await checkLedger('network', url, { wakePollMs: 100 });
+      expect(r).toMatchObject({ ok: true, siteName: 'Mangahao timing' });
+      expect(wakes).toBe(1);
+    } finally {
+      lb.closeAllConnections();
+      await new Promise<void>((r) => lb.close(() => r()));
+    }
+  });
+
+  it('says so when a sleeping ledger doesn\'t start', async () => {
+    const lb = http.createServer((req, res) => { res.writeHead(req.url === '/v1/wake' ? 202 : 503, { 'content-type': 'text/html' }).end('<html>503</html>'); });
+    await new Promise<void>((r) => lb.listen(0, '127.0.0.1', () => r()));
+    try {
+      const r = await checkLedger('network', `http://127.0.0.1:${(lb.address() as net.AddressInfo).port}`, { wakePollMs: 20, wakeWaitMs: 100 });
+      expect(r).toMatchObject({ ok: false, problem: 'asleep' });
+    } finally {
+      await new Promise<void>((r) => lb.close(() => r()));
+    }
+  });
+
   it('says what it found, how fast, and how the clocks compare', async () => {
     const r = await checkLedger('network', ledger.url);
     expect(r).toMatchObject({ ok: true, siteName: 'Mangahao timing', mode: 'local', url: ledger.url });

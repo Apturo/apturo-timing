@@ -21,6 +21,8 @@ It is built from the clickable mock-up in [`mockups/race-sheet.html`](../../mock
 
 ## Running it
 
+The page can also be served on its own, from any static host, as Apturo's hosted ledger does: the ledger runs with `LEDGER_CONSOLE_DIR=none`, and the page's files sit in front of the same address. Then, if the ledger is asleep (hosted ledgers stop when nobody's using them), the page shows **Starting the ledger** and wakes it. A race sheet left open when it goes to sleep says **the ledger is asleep** with a **Wake it** button, and reconnects when it's back. It doesn't wake the ledger by itself, so an open page can't keep it running. Refreshes the page makes on its own (statuses on the Uploaders page and the ready check) are marked so they don't count as someone using the ledger.
+
 The ledger serves the built page at `/`, so one program on the course laptop gives both:
 
 ```sh

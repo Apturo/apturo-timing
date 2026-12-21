@@ -24,6 +24,8 @@ Keep Postgres listening on localhost only (the default).
 
 ## 2. The ledger
 
+There's also a Docker image (see [the ledger's README](../apps/ledger/README.md#running-it)). This guide runs it directly.
+
 Run it as its own user, from a checkout of the repo:
 
 ```sh

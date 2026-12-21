@@ -1,4 +1,5 @@
 import { promises as fs } from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -217,5 +218,57 @@ it('shows a pairing code on a network-mode ledger, queues meanwhile, and deliver
     await until(async () => (await op.listImpulses({ uploaderId: up.id })).impulses.some((g) => g.deviceTime === f.time));
   } finally {
     await net.close();
+  }
+});
+
+/**
+ * Plays a hosted ledger that's asleep: everything gets a load balancer's 503 page
+ * until someone asks it to wake, then (after a moment) it passes requests through.
+ */
+function sleepingLedger(target: string) {
+  let asleep = true;
+  const wakes: number[] = [];
+  const server = http.createServer((req, res) => {
+    if (req.method === 'POST' && req.url === '/v1/wake') {
+      wakes.push(Date.now());
+      setTimeout(() => { asleep = false; }, 300);
+      res.writeHead(202, { 'content-type': 'application/json' }).end('{"waking":true}');
+      return;
+    }
+    if (asleep) { res.writeHead(503, { 'content-type': 'text/html' }).end('<html><body>503 Service Temporarily Unavailable</body></html>'); return; }
+    const t = new URL(target);
+    const up = http.request({ host: t.hostname, port: t.port, path: req.url, method: req.method, headers: req.headers }, (r) => {
+      res.writeHead(r.statusCode ?? 502, r.headers);
+      r.pipe(res);
+    });
+    req.pipe(up);
+  });
+  return {
+    wakes,
+    listen: () => new Promise<string>((r) => server.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${(server.address() as net.AddressInfo).port}`))),
+    close: () => new Promise<void>((r) => { server.closeAllConnections(); server.close(() => r()); }),
+  };
+}
+
+it('wakes a sleeping ledger when it has impulses to deliver, and only once a minute', async () => {
+  const sleeper = sleepingLedger(ledger.url);
+  const url = await sleeper.listen();
+  try {
+    const before = (await ledgerImpulses()).length;
+    const logs: string[] = [];
+    const u = await startUploader({ LEDGER_URL: url, CHECKIN_EVERY_SECONDS: '0' }, (m) => logs.push(m));
+    await until(() => u.stats.timyConnected);
+    // Nothing to deliver: no reason to wake it.
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(sleeper.wakes).toHaveLength(0);
+
+    const fired = sim.fire(0);
+    await until(async () => (await ledgerImpulses()).length === before + 1, 20_000);
+    expect((await ledgerImpulses()).at(-1)!.deviceTime).toBe(fired.time);
+    expect(sleeper.wakes).toHaveLength(1);
+    expect(logs.some((l) => /asleep/.test(l))).toBe(true);
+    expect(logs.some((l) => /HTTP 503/.test(l))).toBe(true);
+  } finally {
+    await sleeper.close();
   }
 });

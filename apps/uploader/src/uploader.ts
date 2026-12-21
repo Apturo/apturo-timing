@@ -11,6 +11,8 @@ import { TimyLink } from './timy-link.js';
 
 /** Sent with each check-in. */
 export const SOFTWARE = 'apturo-uploader 0.1.0';
+/** How often an uploader with impulses waiting may ask a sleeping ledger to start. */
+export const WAKE_EVERY_MS = 60_000;
 
 export interface UploaderStats {
   /** The code to type into the console, while waiting for someone to (network mode). */
@@ -142,6 +144,7 @@ export class Uploader {
         }
       } catch (e) {
         const msg = e instanceof LedgerError ? `HTTP ${e.status}` : (e as Error).message;
+        this.wakeIfAsleep(e);
         if (this.stats.lastError !== msg) this.log(`Can't reach the ledger to get a key (${msg}); retrying`);
         this.stats.lastError = msg;
         await this.sleep(backoff);
@@ -283,6 +286,21 @@ export class Uploader {
     }
   }
 
+  private lastWakeAt = 0;
+
+  /**
+   * Hosted ledgers stop when idle and start again when asked. If the ledger
+   * doesn't answer (no connection, or a proxy saying it's unavailable), ask it to
+   * start, at most once a minute. Harmless where ledgers never sleep.
+   */
+  private wakeIfAsleep(e: unknown): void {
+    const asleep = !(e instanceof LedgerError) || [502, 503, 504].includes(e.status);
+    if (!asleep || Date.now() - this.lastWakeAt < WAKE_EVERY_MS) return;
+    if (this.lastWakeAt === 0) this.log('Asking the ledger to start, in case it is asleep');
+    this.lastWakeAt = Date.now();
+    void new LedgerClient({ baseUrl: this.config.LEDGER_URL }).wake().catch(() => { /* it may not be reachable at all */ });
+  }
+
   private async deliverLoop(): Promise<void> {
     let backoff = 1000;
     while (this.running) {
@@ -319,6 +337,7 @@ export class Uploader {
           ? e.status === 401 ? 'the ledger refused the uploader key (401)' : `HTTP ${e.status}`
           : (e as Error).message;
         if (e instanceof LedgerError && e.status === 401) this.stats.keyRefused = true;
+        this.wakeIfAsleep(e);
         if (this.stats.lastError !== msg) this.log(`Can't deliver to the ledger (${msg}); retrying`);
         this.stats.lastError = msg;
         await this.sleep(backoff);

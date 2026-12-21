@@ -107,6 +107,7 @@ export type LedgerProblem =
   | 'tls'
   | 'not-a-ledger'
   | 'database'
+  | 'asleep'
   | 'bad-address'
   | 'other';
 

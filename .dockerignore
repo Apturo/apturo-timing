@@ -1,0 +1,8 @@
+.git
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+apps/uploader-desktop/app
+apps/uploader-desktop/pack
+apps/uploader-desktop/release
+mockups

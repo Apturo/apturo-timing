@@ -45,6 +45,17 @@ const watchedFetch: typeof fetch = async (...a) => {
 };
 const api = new ConsoleClient({ baseUrl: location.origin, token, actor: actor || undefined, fetch: watchedFetch });
 const ledger = new LedgerClient({ baseUrl: location.origin, token, fetch: watchedFetch });
+/**
+ * For refreshes nobody asked for (status kept fresh on screen). They say so, so a page
+ * left open doesn't count as someone using the ledger: hosted ledgers sleep when idle.
+ */
+const backgroundFetch: typeof fetch = (input, init) => {
+  const headers = new Headers(init?.headers);
+  headers.set('x-apturo-background', '1');
+  return watchedFetch(input, { ...init, headers });
+};
+const bgApi = new ConsoleClient({ baseUrl: location.origin, token, actor: actor || undefined, fetch: backgroundFetch });
+const bgLedger = new LedgerClient({ baseUrl: location.origin, token, fetch: backgroundFetch });
 
 let toastT: number | undefined;
 function toast(msg: string) {
@@ -115,7 +126,45 @@ let sessionId: string | null = null;
 /** Can anyone make an account from the sign-in page (network mode)? */
 let signupOpen = false;
 const auth = new AuthClient();
-const modeReady = auth.me().then((m) => {
+// ---------- a sleeping ledger ----------
+// A hosted ledger stops when nobody's using it, and its page is served separately so it
+// still loads. A load balancer then answers for it (502–504, not JSON) until it's started.
+
+/** Whether the ledger isn't running: no answer, or a proxy answering for it. */
+async function ledgerAsleep(): Promise<boolean> {
+  try {
+    const r = await fetch(`${location.origin}/health`, { cache: 'no-store' });
+    return [502, 503, 504].includes(r.status) && !(r.headers.get('content-type') ?? '').includes('json');
+  } catch {
+    return true;
+  }
+}
+
+let lastWake = 0;
+/** Ask it to start; at most once a minute. */
+function wakeLedger(): void {
+  if (Date.now() - lastWake < 60_000) return;
+  lastWake = Date.now();
+  void ledger.wake().catch(() => { /* it may not be reachable at all */ });
+}
+
+/** At start-up: if the ledger is asleep, wake it and say so until it answers. */
+async function ledgerAwake(): Promise<void> {
+  if (!(await ledgerAsleep())) return;
+  const began = Date.now();
+  for (;;) {
+    wakeLedger();
+    const slow = Date.now() - began > 180_000;
+    $('#app').innerHTML = `<div class="starting"><h1><span class="spin"></span> Starting the ledger</h1>
+      <p>Nobody has used it for a while, so it went to sleep. It takes about a minute to start.</p>
+      <p class="q">Uploaders keep every time while it starts, so nothing is lost.</p>
+      ${slow ? '<p class="err">This is taking longer than usual. Keep this page open; it carries on trying. If it still doesn\'t start, tell whoever runs the ledger.</p>' : ''}</div>`;
+    await new Promise((res) => setTimeout(res, 3000));
+    if (!(await ledgerAsleep())) return;
+  }
+}
+
+const modeReady = ledgerAwake().then(() => auth.me()).then((m) => {
   appMode = m.mode;
   signupOpen = m.signup === 'open';
   me = m.user;
@@ -150,6 +199,7 @@ function setActor(name: string, remember = true) {
   actor = name;
   if (remember) localStorage.setItem('console.actor', actor);
   api.actor = actor;
+  bgApi.actor = actor;
 }
 
 const noPasskeys = () => browserSupportsWebAuthn() ? '' : '<p class="err">This browser can\'t use passkeys. Use an up-to-date Chrome, Safari, Edge or Firefox.</p>';
@@ -498,7 +548,7 @@ async function showAudit(more = false) {
 }
 
 // ---------- sites and uploaders (places.ts) ----------
-const places = initPlaces({ $, esc, toast, errText, ask, copy, header, api, ledger, me: () => me, mode: () => appMode });
+const places = initPlaces({ $, esc, toast, errText, ask, copy, header, api, ledger, bgApi, bgLedger, me: () => me, mode: () => appMode });
 
 // ---------- routing ----------
 async function route() {
@@ -690,6 +740,8 @@ interface Ev {
   R: Replay | null;
   abort: AbortController;
   connected: boolean;
+  /** The ledger went to sleep while this was open (nobody was using it). */
+  asleep?: boolean;
   uploaders: UploaderWithKeys[];
   /** Uploaders live on events right now (for "also live on …"). */
   liveOn: LiveUploader[];
@@ -758,6 +810,16 @@ async function follow(e: Ev) {
       }
     }
     if (e.abort.signal.aborted) return;
+    // Asleep: wait quietly without waking it (an open page mustn't keep it running for ever). An uploader
+    // with times to deliver, or the Wake button, starts it again, and then this reconnects.
+    if (await ledgerAsleep()) {
+      e.connected = false;
+      e.asleep = true;
+      queueRender();
+      while (!e.abort.signal.aborted && (await ledgerAsleep())) await new Promise((r) => setTimeout(r, 10_000));
+      e.asleep = false;
+      continue;
+    }
     // Check access before reconnecting: a stream closed because you were taken off the event looks like a dropped connection.
     try { await api.get(e.id); } catch (x) {
       if (x instanceof LedgerError && (x.status === 403 || x.status === 404) && !e.abort.signal.aborted) {
@@ -888,7 +950,7 @@ function render() {
   const actV = mode === 'act';
   document.title = `${e.detail.event.name} · ${actV ? 'Beam activity' : V?.name ?? 'Race sheet'}`;
 
-  let h = header(`<p class="crumbs"><a href="#/">Events</a> › ${esc(e.detail.event.name)}${e.detail.event.date ? ' · ' + esc(e.detail.event.date) : ''}${zoneNote(e.detail.event.timeZone)}${canLead() && !st.finished ? ' <button id="evDetails" class="linkish" title="Rename, or change the date or time zone">Edit</button>' : ''}${e.detail.event.siteId ? ` · <a href="#/sites/${esc(e.detail.event.siteId)}">${esc(e.detail.event.siteName ?? 'site')}</a>` : ''} <span class="conn${e.connected ? '' : ' bad'}">${e.connected ? '● connected' : '● reconnecting…'}</span></p>
+  let h = header(`<p class="crumbs"><a href="#/">Events</a> › ${esc(e.detail.event.name)}${e.detail.event.date ? ' · ' + esc(e.detail.event.date) : ''}${zoneNote(e.detail.event.timeZone)}${canLead() && !st.finished ? ' <button id="evDetails" class="linkish" title="Rename, or change the date or time zone">Edit</button>' : ''}${e.detail.event.siteId ? ` · <a href="#/sites/${esc(e.detail.event.siteId)}">${esc(e.detail.event.siteName ?? 'site')}</a>` : ''} <span class="conn${e.connected ? '' : ' bad'}">${e.connected ? '● connected' : e.asleep ? '● the ledger is asleep <button id="wakeLedger" class="linkish" title="Nobody was using it, so it stopped. It takes about a minute to start.">Wake it</button>' : '● reconnecting…'}</span></p>
     <div class="top"><h1>${actV ? 'Beam activity' : 'Race sheet'}</h1><div class="views" role="group" aria-label="View"><button id="vSheet" class="${actV ? '' : 'on'}" aria-pressed="${!actV}">Race sheet</button><button id="vAct" class="${actV ? 'on' : ''}" aria-pressed="${actV}">Beam activity</button></div></div>`);
 
   if (st.finished) h += `<div class="banner"><b>Finished.</b> This event is read-only.<span class="gap"></span>${canLead() ? '<button id="reopen">Reopen for corrections</button>' : '<span class="q">Its lead can reopen it.</span>'}</div>`;
@@ -1143,7 +1205,7 @@ function readyHtml(e: Ev): string {
 /** Keep uploader statuses fresh while the ready check is showing. */
 async function refreshUploaders(e: Ev) {
   try {
-    const [u, l] = await Promise.all([ledger.listUploaders(), api.liveUploaders().catch(() => e.liveOn)]);
+    const [u, l] = await Promise.all([bgLedger.listUploaders(), bgApi.liveUploaders().catch(() => e.liveOn)]);
     if (ev !== e) return;
     e.uploaders = u; e.liveOn = l;
     queueRender();
@@ -1510,7 +1572,7 @@ function pickIdentify() {
   const dlg = $<HTMLDialogElement>('#ask');
   $('#pickIdHelp').hidden = false;
   $<HTMLButtonElement>('#pickIdentify').disabled = true;
-  watchFired(ledger, (f) => {
+  watchFired(bgLedger, (f) => {
     const list = dlg.querySelector('.srcs');
     if (!list) return;
     let row = list.querySelector<HTMLElement>(`label[data-up="${CSS.escape(f.uploaderId)}"]`);
@@ -1770,6 +1832,7 @@ document.addEventListener('click', (e) => {
       case 'timys': void chooseTimys(); return;
       case 'swap': void swapDlg(); return;
       case 'evDetails': detailsDlg(); return;
+      case 'wakeLedger': lastWake = 0; wakeLedger(); toast('Starting the ledger. This takes about a minute.'); return;
       case 'readyT': sessionStorage.setItem('console.ready.' + ev.id, readyShown(ev) ? '0' : '1'); if (readyShown(ev)) void refreshUploaders(ev); render(); return;
       case 'readyHide': sessionStorage.setItem('console.ready.' + ev.id, '0'); render(); return;
       case 'finishEv':
