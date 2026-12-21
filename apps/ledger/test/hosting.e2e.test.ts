@@ -73,3 +73,32 @@ describe('activity and waking (for hosting that stops an idle ledger)', () => {
     expect((await bare().info()).activity).toMatchObject({ liveSets: 0 });
   });
 });
+
+describe('a small database server (DATABASE_POOL_MAX)', () => {
+  let t: TestLedger;
+  beforeAll(async () => { t = await startTestLedger({ DATABASE_POOL_MAX: '3' }); });
+  afterAll(async () => t?.close());
+
+  it('works with 3 connections, two of them held for live updates', async () => {
+    const created = await t.admin().createUploader({ name: 'Timy' });
+    const timy = new LedgerClient({ baseUrl: t.url, token: created.key.key });
+    const c = new ConsoleClient({ baseUrl: t.url, actor: 'Sam' });
+    const id = (await c.create({ name: 'Busy race', date: '2026-12-21' })).event.id;
+    const got: string[] = [];
+    const abort = new AbortController();
+    const following = c.stream(id, { impulse: (i) => got.push(i.seq), action: () => {} }, { signal: abort.signal }).catch(() => {});
+    await c.act(id, { type: 'uploaders', uploaderIds: [created.uploader.id] });
+    // Many at once: they queue for the one free connection rather than failing.
+    const results = await Promise.all([
+      ...Array.from({ length: 10 }, (_, i) => timy.postImpulses({ impulses: [impulse({ deviceTime: `10:00:0${i}.000` })] })),
+      ...Array.from({ length: 10 }, () => new LedgerClient({ baseUrl: t.url }).info()),
+    ]);
+    expect(results).toHaveLength(20);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(got.length).toBe(10);
+    const { rows } = await t.sql(`select count(*)::int as n from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()`);
+    expect(rows[0].n).toBeLessThanOrEqual(3);
+    abort.abort();
+    await following;
+  });
+});

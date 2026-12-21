@@ -1,6 +1,6 @@
 # Plan: hosting the Apturo ledger on AWS, and CI/CD
 
-Status: agreed (2026-12-21). **Phase 1 (the app changes) built 2026-12-21.** The RDS backup change below is done. Phases 2–4 aren't built yet.
+Status: agreed (2026-12-21). **Phase 1 (the app changes) built 2026-12-21.** **Phase 2: the infrastructure (`infra/`) built, and staging deployed by hand 2026-12-21** at https://ledger-staging.apturo.app. It wakes from sleep in about 35 seconds. The GitHub deploy workflow (merge → staging) is still to do. Phases 3–4 aren't built yet. The RDS backup change below is done.
 
 ## The idea
 
@@ -80,7 +80,7 @@ Anyone could call `/v1/wake` over and over. That costs at most what an always-on
 - The ledger's container gets its own security group. The **only change to anything existing** is one inbound rule on the RDS security group, letting that group in on port 5432.
 - **Backups:** the server's automatic backups are kept **7 days** (raised from 1 day on 2026-12-21). Separately, a nightly `pg_dump` of `apturo_ledger` goes to S3, kept 90 days, so one race can be checked or restored without restoring the whole server.
 - **Postgres 17:** the ledger is built on 18, but its full test suite passes on Postgres 17 (checked 2026-12-21). CI gains a second test run on 17 so it stays that way.
-- The server is small (`db.t4g.micro`: 1 GB of memory, burstable processor). The ledger's load is a few rows a minute, so its login is limited to 10 connections.
+- The server is small (`db.t4g.micro`: 1 GB of memory, burstable processor), and its free memory dipped to 66 MB in the two weeks to 2026-12-21 (CPU averaged 4% and connections peaked at 18). Each connection costs memory, so the hosted ledger uses at most 4 (`DATABASE_POOL_MAX`, two held for live updates), and its login allows 10 so a deploy's overlap fits. While it's asleep it uses none. Phase 3 adds an alarm on the server's free memory; if the ledger and coachcam together run it low, the fix is a `db.t4g.small` (2 GB, about US$12 a month more, with a few minutes' restart).
 - The risk is sharing: heavy work on the Apturo server could slow the ledger on a race day, and maintenance on that server stops both. The ledger's load is tiny: a few rows a minute.
 
 ## Changes to the code

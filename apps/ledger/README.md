@@ -31,6 +31,7 @@ Migrations run at start-up unless `LEDGER_MIGRATE=false` (then run `pnpm --filte
 | Setting | Default | |
 | --- | --- | --- |
 | `DATABASE_URL` | required | Postgres connection string |
+| `DATABASE_POOL_MAX` | `10` | Most Postgres connections at once (at least 3: two are held for live updates). Lower it on a small server shared with other apps |
 | `PORT` | `3100` | |
 | `LEDGER_MODE` | `local` | `local`: at the course; anyone who can reach it on the LAN can use the console after typing their name. `network`: on the internet; people sign in with passkeys (see [docs/security-plan.md](../../docs/security-plan.md)) |
 | `PUBLIC_URL` | | Network mode, required: the address people use, e.g. `https://timing.example.org`. Passkeys are tied to its host name. Plain http only for `localhost` |

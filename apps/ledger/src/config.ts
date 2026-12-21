@@ -16,6 +16,11 @@ import { z } from 'zod';
 const Schema = z
   .object({
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+    /**
+     * Most connections to Postgres at once. Two are held for live updates (LISTEN), so at
+     * least 3. Lower it on a small database server shared with other apps.
+     */
+    DATABASE_POOL_MAX: z.coerce.number().int().min(3).max(100).default(10),
     PORT: z.coerce.number().int().min(0).max(65535).default(3100),
     /** Defaults to 0.0.0.0 in local mode and 127.0.0.1 in network mode. */
     HOST: z.string().optional(),
