@@ -8,6 +8,20 @@ export const CROSSING_WINDOW_MICROS = 1_000_000n;
 
 export const chanKey = (c: ChannelRef): string => `${c.uploaderId}/${c.channel}`;
 
+/**
+ * A column id for one channel, the same every time and within the ids rule (1 to 64 letters,
+ * digits, - or _), so a column the sheet made by itself can be saved when someone edits it.
+ * prefix: "auto" for those, "ch" for One column per channel.
+ */
+export function channelColumnId(prefix: string, c: ChannelRef): string {
+  const id = `${prefix}-${c.uploaderId}-${c.channel}`;
+  if (id.length <= 64) return id;
+  // Too long for the rule (long ids from some other client): a short hash keeps it unique.
+  let h = 0x811c9dc5;
+  for (const ch of chanKey(c)) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+  return `${prefix}-${h.toString(16).padStart(8, '0')}-${c.channel}`.slice(0, 64);
+}
+
 export const DAY_MICROS = 86_400_000_000n;
 
 /**
@@ -187,7 +201,7 @@ export function effectiveColumns(state: SheetState, impulses: readonly SheetImpu
   }
   const extra = [...seen.values()].sort((a, b) => a.channel.localeCompare(b.channel, undefined, { numeric: true }) || a.uploaderId.localeCompare(b.uploaderId));
   for (const ref of extra) {
-    cols.push({ id: `auto:${chanKey(ref)}`, name: ref.channel, role: 'ignored', channels: [ref], hidden: false, auto: true });
+    cols.push({ id: channelColumnId('auto', ref), name: ref.channel, role: 'ignored', channels: [ref], hidden: false, auto: true });
   }
   return cols;
 }
