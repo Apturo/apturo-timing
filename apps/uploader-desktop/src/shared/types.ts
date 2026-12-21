@@ -195,3 +195,16 @@ export interface Bridge {
   showDataFolder(): Promise<void>;
   closeWindow(): Promise<void>;
 }
+
+/** Problems that can hold up a test impulse: it's made on this computer, so the Timy never matters. */
+const HOLDS_UP_A_TEST: ProblemCode[] = ['restarting', 'key', 'pairing', 'ledger', 'disk'];
+
+/**
+ * Why a test impulse hasn't reached the ledger yet, in plain words: the first problem on the
+ * way to the ledger, or (none found) that the ledger hasn't answered, which is usually it
+ * starting after a sleep.
+ */
+export function testDelayReason(u: Pick<UploaderView, 'problems' | 'codes'> | undefined): string {
+  const i = u ? u.codes.findIndex((c) => HOLDS_UP_A_TEST.includes(c)) : -1;
+  return i >= 0 ? u!.problems[i]! : 'The ledger hasn\'t answered yet. A ledger that has been asleep takes about a minute to start.';
+}
