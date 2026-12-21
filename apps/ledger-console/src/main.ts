@@ -110,10 +110,42 @@ function textDialog(title: string, text: string, para: string, ok?: (v: string) 
   if (!ok) $<HTMLTextAreaElement>('#dlgX').select();
 }
 
+/**
+ * Deleting a set is serious (its start list and every time on it come off the sheet), so the
+ * lead types "delete" to confirm. Only leads see the button; the ledger refuses anyone else.
+ */
+const DELETE_WORD = 'delete';
+function deleteSet() {
+  const st = viewSet();
+  if (!st || !ev) return;
+  const R = replay(ev.state, st.id, ev.imps);
+  const timed = st.rows.filter((r) => R.columns.some((c) => R.cell(r.id, c.id))).length;
+  const rows = st.rows.length;
+  ask(`Delete ${st.name}?`,
+    `<p>This takes <b>${esc(st.name)}</b> off the race sheet: its start list of ${rows} ${rows === 1 ? 'row' : 'rows'}${timed ? `, <b>including ${timed} with times</b>` : ''}.</p>
+     <p class="q">The impulses stay in the ledger, and Undo brings the set back while it's the last change you made.</p>
+     <label class="lab" for="delWord">Type <b>${DELETE_WORD}</b> to confirm</label>
+     <input id="delWord" autocomplete="off" spellcheck="false" style="display:block;width:100%;margin-top:6px">`,
+    `Delete ${st.name}`,
+    () => void send({ type: 'set.delete', setId: st.id }).then((ok) => ok && toast(`${st.name} deleted. Undo brings it back.`)));
+  const okBtn = $<HTMLButtonElement>('#askOk');
+  okBtn.className = 'danger';
+  okBtn.disabled = true;
+  const input = $<HTMLInputElement>('#delWord');
+  const matches = () => input.value.trim().toLowerCase() === DELETE_WORD;
+  input.oninput = () => { okBtn.disabled = !matches(); };
+  // Enter would press the form's first button (Cancel); make it delete once the word is typed.
+  input.onkeydown = (k) => { if (k.key === 'Enter') { k.preventDefault(); if (matches()) $<HTMLDialogElement>('#ask').close('ok'); } };
+  input.focus();
+}
+
 function ask(title: string, html: string, okLabel: string, ok: () => void) {
   $('#askT').textContent = title;
   $('#askB').innerHTML = html;
   $('#askOk').textContent = okLabel;
+  const okBtn = $<HTMLButtonElement>('#askOk');
+  okBtn.className = 'on';
+  okBtn.disabled = false;
   const d = $<HTMLDialogElement>('#ask');
   d.returnValue = '';
   d.onclose = () => { if (d.returnValue === 'ok') ok(); };
@@ -1086,7 +1118,7 @@ function render() {
     return;
   }
 
-  h += `<div class="sets" id="sets">${st.sets.map((s) => `<button class="tab${s.id === e.view ? ' view' : ''}" data-set="${esc(s.id)}">${s.id === live?.id ? '<span class="dot" title="Live: new times go here"></span>' : ''}${esc(s.name)} <span class="q">${s.rows.length}</span></button>`).join('')}<button id="newset">+ New set</button><span class="gap"></span>${V && live && e.view !== live.id ? `<button id="golive">Make ${esc(V.name)} live</button>` : ''}${V ? `<button id="renameset">Rename</button>${e.view !== live?.id ? '<button id="delset">Delete set</button>' : ''}` : ''}</div>`;
+  h += `<div class="sets" id="sets">${st.sets.map((s) => `<button class="tab${s.id === e.view ? ' view' : ''}" data-set="${esc(s.id)}">${s.id === live?.id ? '<span class="dot" title="Live: new times go here"></span>' : ''}${esc(s.name)} <span class="q">${s.rows.length}</span></button>`).join('')}<button id="newset">+ New set</button><span class="gap"></span>${V && live && e.view !== live.id ? `<button id="golive">Make ${esc(V.name)} live</button>` : ''}${V ? `<button id="renameset">Rename</button>${e.view !== live?.id && canLead() ? '<button id="delset">Delete set…</button>' : ''}` : ''}</div>`;
 
   if (!V || !R) {
     h += `<div class="sheet empty">No sets yet. Press <b>+ New set</b> and paste a start list from Excel.</div>`;
@@ -1999,7 +2031,7 @@ document.addEventListener('click', (e) => {
         return;
       }
       case 'renameset': { const st = viewSet(); if (st) setDialog(`Rename ${st.name}`, st.name, (name) => void send({ type: 'set.rename', setId: st.id, name }), { nameOnly: true }); return; }
-      case 'delset': { const st = viewSet(); if (st) void send({ type: 'set.delete', setId: st.id }).then((ok) => ok && toast(`${st.name} deleted. Undo brings it back.`)); return; }
+      case 'delset': deleteSet(); return;
       case 'copyall': copyAll(); return;
       case 'autohide': showHidden = false; void send({ type: 'settings', autoHide: !ev.state.autoHide }); return;
       case 'showhid': showHidden = !showHidden; render(); return;
