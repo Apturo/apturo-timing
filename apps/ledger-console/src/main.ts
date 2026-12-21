@@ -28,9 +28,9 @@ const followScheme = () => document.documentElement.classList.toggle('light', li
 followScheme();
 lightQuery.addEventListener('change', followScheme);
 import {
-  type ActionEntry, type ActionInput, type AddPersonResponse, type LiveUploader, type SiteSummary, chanKey, type EventPeople, type EventRole, type Column, ConsoleClient, type Crossing, effectiveColumns, type EventDetail, insertBySeq,
+  type ActionEntry, type ActionInput, type AddPersonResponse, type LiveUploader, type SiteSummary, chanKey, channelColumnId, type EventPeople, type EventRole, type Column, ConsoleClient, type Crossing, effectiveColumns, type EventDetail, insertBySeq,
   atOf, boatsOnCourse, DAY_MICROS, eventGroup, type EventSummary, foldLog, type Invitation, todayIn, fromLedger, lastUndoable, type LiveConflict, liveSetId, newRowsOnly, orderWarnings,
-  ON_COURSE_WINDOW_MICROS, parseStartList, type PastedRow, type Replay, replay, type Row, runLabels, setOf, type SheetColumn, type SheetImpulse,
+  ON_COURSE_WINDOW_MICROS, parseStartList, type PastedRow, type Replay, moveRowActions, replay, type Row, runLabels, setOf, type SheetColumn, type SheetImpulse,
   type SheetState, span, swapped, Timeline, type PersonalKey,
 } from '@apturo-timing/race-sheet';
 
@@ -111,10 +111,42 @@ function textDialog(title: string, text: string, para: string, ok?: (v: string) 
   if (!ok) $<HTMLTextAreaElement>('#dlgX').select();
 }
 
+/**
+ * Deleting a set is serious (its start list and every time on it come off the sheet), so the
+ * lead types "delete" to confirm. Only leads see the button; the ledger refuses anyone else.
+ */
+const DELETE_WORD = 'delete';
+function deleteSet() {
+  const st = viewSet();
+  if (!st || !ev) return;
+  const R = replay(ev.state, st.id, ev.imps);
+  const timed = st.rows.filter((r) => R.columns.some((c) => R.cell(r.id, c.id))).length;
+  const rows = st.rows.length;
+  ask(`Delete ${st.name}?`,
+    `<p>This takes <b>${esc(st.name)}</b> off the race sheet: its start list of ${rows} ${rows === 1 ? 'row' : 'rows'}${timed ? `, <b>including ${timed} with times</b>` : ''}.</p>
+     <p class="q">The impulses stay in the ledger, and Undo brings the set back while it's the last change you made.</p>
+     <label class="lab" for="delWord">Type <b>${DELETE_WORD}</b> to confirm</label>
+     <input id="delWord" autocomplete="off" spellcheck="false" style="display:block;width:100%;margin-top:6px">`,
+    `Delete ${st.name}`,
+    () => void send({ type: 'set.delete', setId: st.id }).then((ok) => ok && toast(`${st.name} deleted. Undo brings it back.`)));
+  const okBtn = $<HTMLButtonElement>('#askOk');
+  okBtn.className = 'danger';
+  okBtn.disabled = true;
+  const input = $<HTMLInputElement>('#delWord');
+  const matches = () => input.value.trim().toLowerCase() === DELETE_WORD;
+  input.oninput = () => { okBtn.disabled = !matches(); };
+  // Enter would press the form's first button (Cancel); make it delete once the word is typed.
+  input.onkeydown = (k) => { if (k.key === 'Enter') { k.preventDefault(); if (matches()) $<HTMLDialogElement>('#ask').close('ok'); } };
+  input.focus();
+}
+
 function ask(title: string, html: string, okLabel: string, ok: () => void) {
   $('#askT').textContent = title;
   $('#askB').innerHTML = html;
   $('#askOk').textContent = okLabel;
+  const okBtn = $<HTMLButtonElement>('#askOk');
+  okBtn.className = 'on';
+  okBtn.disabled = false;
   const d = $<HTMLDialogElement>('#ask');
   d.returnValue = '';
   d.onclose = () => { if (d.returnValue === 'ok') ok(); };
@@ -135,14 +167,9 @@ function header(crumbs: string) {
   return `<div class="phead">${crumbs}</div>`;
 }
 
-/** The race sheet's top bar: it fills the width, with no nav beside it. */
+/** The race sheet's header (the nav is in the top bar above it): its breadcrumb, then the title. */
 function wideHeader(crumbs: string) {
-  const who = appMode === 'network' && me
-    ? `<b>${esc(me.displayName)}</b>${me.role === 'admin' ? '<a class="btnlink" href="#/people">People</a>' : ''}<a class="btnlink" href="#/account">Account</a><button id="signout">Sign out</button>`
-    : `<span class="lab">You are</span><b>${esc(actor)}</b><button id="chname" title="Every change is recorded against this name">Change</button>`;
-  const navl = '<a class="btnlink" href="#/sites">Sites</a><a class="btnlink" href="#/uploaders">Uploaders</a>'
-    + (appMode === 'network' ? '<a class="btnlink" href="#/organisations">Organisations</a>' : '');
-  return `<div class="hdr"><div>${crumbs}</div><div class="who">${navl}${who}</div></div>`;
+  return `<div class="rshead">${crumbs}</div>`;
 }
 
 // ---------- mode, name and sign-in ----------
@@ -864,12 +891,12 @@ function closeEvent() {
 }
 
 async function openEvent(id: string) {
-  $('#app').innerHTML = wideHeader('<p class="crumbs"><a href="#/events">Events</a></p><h1>Loading…</h1>');
+  $('#app').innerHTML = wideHeader('<p class="crumbs"><a href="#/">Dashboard</a> › <a href="#/events">Events</a></p><h1>Loading…</h1>');
   let detail: EventDetail, imps: Impulse[];
   try {
     [detail, imps] = await Promise.all([api.get(id), api.impulses(id)]);
   } catch (e) {
-    $('#app').innerHTML = wideHeader('<p class="crumbs"><a href="#/events">Events</a></p><h1>Event</h1>') + `<p class="err">${esc(errText(e))}</p>`;
+    $('#app').innerHTML = wideHeader('<p class="crumbs"><a href="#/">Dashboard</a> › <a href="#/events">Events</a></p><h1>Event</h1>') + `<p class="err">${esc(errText(e))}</p>`;
     return;
   }
   const [uploaders, liveOn] = await Promise.all([
@@ -1064,7 +1091,7 @@ function render() {
   dueBoats = st.finished || !live ? [] : waitingWithTimes(e, live.id, live.id === e.view && R ? R : null);
   document.title = `${e.detail.event.name} · ${actV ? 'Beam activity' : V?.name ?? 'Race sheet'}`;
 
-  let h = wideHeader(`<p class="crumbs"><a href="#/events">Events</a> › ${esc(e.detail.event.name)}${e.detail.event.date ? ' · ' + esc(e.detail.event.date) : ''}${zoneNote(e.detail.event.timeZone)}${canLead() && !st.finished ? ' <button id="evDetails" class="linkish" title="Rename, or change the date or time zone">Edit</button>' : ''}${e.detail.event.siteId ? ` · <a href="#/sites/${esc(e.detail.event.siteId)}">${esc(e.detail.event.siteName ?? 'site')}</a>` : ''} <span class="conn${e.connected ? '' : ' bad'}">${e.connected ? '● connected' : e.asleep ? '● the ledger is asleep <button id="wakeLedger" class="linkish" title="Nobody was using it, so it stopped. It takes about a minute to start.">Wake it</button>' : '● reconnecting…'}</span></p>
+  let h = wideHeader(`<p class="crumbs"><a href="#/">Dashboard</a> › <a href="#/events">Events</a> › ${esc(e.detail.event.name)}${e.detail.event.date ? ' · ' + esc(e.detail.event.date) : ''}${zoneNote(e.detail.event.timeZone)}${canLead() && !st.finished ? ' <button id="evDetails" class="linkish" title="Rename, or change the date or time zone">Edit</button>' : ''}${e.detail.event.siteId ? ` · <a href="#/sites/${esc(e.detail.event.siteId)}">${esc(e.detail.event.siteName ?? 'site')}</a>` : ''} <span class="conn${e.connected ? '' : ' bad'}">${e.connected ? '● connected' : e.asleep ? '● the ledger is asleep <button id="wakeLedger" class="linkish" title="Nobody was using it, so it stopped. It takes about a minute to start.">Wake it</button>' : '● reconnecting…'}</span></p>
     <div class="top"><h1>${actV ? 'Beam activity' : 'Race sheet'}</h1><div class="views" role="group" aria-label="View"><button id="vSheet" class="${actV ? '' : 'on'}" aria-pressed="${!actV}">Race sheet</button><button id="vAct" class="${actV ? 'on' : ''}" aria-pressed="${actV}">Beam activity</button></div></div>`);
 
   if (st.finished) h += `<div class="banner"><b>Finished.</b> This event is read-only.<span class="gap"></span>${canLead() ? '<button id="reopen">Reopen for corrections</button>' : '<span class="q">Its lead can reopen it.</span>'}</div>`;
@@ -1094,7 +1121,7 @@ function render() {
     return;
   }
 
-  h += `<div class="sets" id="sets">${st.sets.map((s) => `<button class="tab${s.id === e.view ? ' view' : ''}" data-set="${esc(s.id)}">${s.id === live?.id ? '<span class="dot" title="Live: new times go here"></span>' : ''}${esc(s.name)} <span class="q">${s.rows.length}</span></button>`).join('')}<button id="newset">+ New set</button><span class="gap"></span>${V && live && e.view !== live.id ? `<button id="golive">Make ${esc(V.name)} live</button>` : ''}${V ? `<button id="renameset">Rename</button>${e.view !== live?.id ? '<button id="delset">Delete set</button>' : ''}` : ''}</div>`;
+  h += `<div class="sets" id="sets">${st.sets.map((s) => `<button class="tab${s.id === e.view ? ' view' : ''}" data-set="${esc(s.id)}">${s.id === live?.id ? '<span class="dot" title="Live: new times go here"></span>' : ''}${esc(s.name)} <span class="q">${s.rows.length}</span></button>`).join('')}<button id="newset">+ New set</button><span class="gap"></span>${V && live && e.view !== live.id ? `<button id="golive">Make ${esc(V.name)} live</button>` : ''}${V ? `<button id="renameset">Rename</button>${e.view !== live?.id && canLead() ? '<button id="delset">Delete set…</button>' : ''}` : ''}</div>`;
 
   if (!V || !R) {
     h += `<div class="sheet empty">No sets yet. Press <b>+ New set</b> and paste a start list from Excel.</div>`;
@@ -1146,7 +1173,7 @@ function sheetTable(R: Replay): string {
     const dns = r.status === 'DNS' || R.dns.has(r.id), dnf = r.status === 'DNF';
     const course = !!s && !!R.finish && !f && !r.status;
     const L = r.locked || e.state.finished ? ' disabled' : '';
-    h += `<tr class="${course ? 'course' : dns || dnf ? 'out' : ''}${r.locked ? ' locked' : ''}"><td class="bibc" data-row="${esc(r.id)}"><input class="bib" data-key="bib-${esc(r.id)}" data-bib="${esc(r.id)}" value="${esc(r.bib)}" aria-label="Bib"${L}></td>${hasNames ? `<td class="nmc"><input class="pname" data-key="pn-${esc(r.id)}" data-pname="${esc(r.id)}" value="${esc(r.name)}" title="${esc(r.name)}" aria-label="Name"${e.state.finished ? ' disabled' : ''}></td>` : ''}${hasRuns ? `<td class="runc"><input class="runl" data-key="run-${esc(r.id)}" data-runl="${esc(r.id)}" value="${esc(r.label)}" placeholder="${esc(r.label ? '' : runPh(r.id))}" aria-label="Run label" title="Type a label such as Rerun; leave blank for automatic numbering"${L}></td>` : ''}<td class="stc"><select data-status="${esc(r.id)}" aria-label="Status"${L}><option value=""${r.status ? '' : ' selected'}>–</option><option${r.status === 'DNS' ? ' selected' : ''}>DNS</option><option${r.status === 'DNF' ? ' selected' : ''}>DNF</option></select></td><td class="sch"><input class="schi" data-key="sch-${esc(r.id)}" data-sch="${esc(r.id)}" value="${esc(r.sched)}" placeholder="–" inputmode="numeric" aria-label="Scheduled start" title="Scheduled start time, for example 10:02:00"${L}></td>`;
+    h += `<tr data-rid="${esc(r.id)}" class="${course ? 'course' : dns || dnf ? 'out' : ''}${r.locked ? ' locked' : ''}"><td class="bibc" data-row="${esc(r.id)}">${r.locked || e.state.finished ? '<span class="rgrip off"></span>' : `<span class="rgrip" draggable="true" data-rowgrip="${esc(r.id)}" title="Drag to move this boat in the start order (times already on the sheet stay with their boats)" aria-hidden="true">⋮⋮</span>`}<input class="bib" data-key="bib-${esc(r.id)}" data-bib="${esc(r.id)}" value="${esc(r.bib)}" aria-label="Bib"${L}></td>${hasNames ? `<td class="nmc"><input class="pname" data-key="pn-${esc(r.id)}" data-pname="${esc(r.id)}" value="${esc(r.name)}" title="${esc(r.name)}" aria-label="Name"${e.state.finished ? ' disabled' : ''}></td>` : ''}${hasRuns ? `<td class="runc"><input class="runl" data-key="run-${esc(r.id)}" data-runl="${esc(r.id)}" value="${esc(r.label)}" placeholder="${esc(r.label ? '' : runPh(r.id))}" aria-label="Run label" title="Type a label such as Rerun; leave blank for automatic numbering"${L}></td>` : ''}<td class="stc"><select data-status="${esc(r.id)}" aria-label="Status"${L}><option value=""${r.status ? '' : ' selected'}>–</option><option${r.status === 'DNS' ? ' selected' : ''}>DNS</option><option${r.status === 'DNF' ? ' selected' : ''}>DNF</option></select></td><td class="sch"><input class="schi" data-key="sch-${esc(r.id)}" data-sch="${esc(r.id)}" value="${esc(r.sched)}" placeholder="–" inputmode="numeric" aria-label="Scheduled start" title="Scheduled start time, for example 10:02:00"${L}></td>`;
     const W = orderWarnings(R, r, vis);
     for (const c of vis) {
       const w = W.get(c.id), wc = w ? (w.kind === 'missed' ? ' wmiss' : ' wbad') : '', wt = w ? esc(w.messages.join('. ')) : '';
@@ -1451,7 +1478,7 @@ function ungroup() {
   const guess = (ch: string) => (ch === 'C0' ? 'start' : ch === 'C5' ? 'finish' : 'split') as Column['role'];
   const cols: Column[] = [...seen.values()]
     .sort((a, b) => a.uploaderId.localeCompare(b.uploaderId) || a.channel.localeCompare(b.channel, undefined, { numeric: true }))
-    .map((x) => ({ id: `ch:${chanKey(x)}`, name: chLabel(x), role: guess(x.channel), channels: [x], hidden: false }));
+    .map((x) => ({ id: channelColumnId('ch', x), name: chLabel(x), role: guess(x.channel), channels: [x], hidden: false }));
   void send({ type: 'columns', columns: cols }).then((ok) => ok && toast('One column per channel. Press Shed preset to group them again.'));
 }
 
@@ -1941,7 +1968,7 @@ document.addEventListener('click', (e) => {
     if (d.unlock) { const r = rowOf(d.unlock); if (r) void send({ type: 'row.unlock', setId: ev.view!, rowId: r.id }).then((ok) => ok && toast(`Bib ${r.bib} unlocked. Its times stay where they are.`)); return; }
     if (d.lock) { const r = rowOf(d.lock); if (r) void send({ type: 'rows.lock', setId: ev.view!, rowIds: [r.id], copied: false, pins: pinsFor([r]) }).then((ok) => ok && toast(`Bib ${r.bib} locked`)); return; }
     if (d.rerun) { addRerun(d.rerun); return; }
-    if (d.rowmv) { const [rid, dd] = d.rowmv.split('|'); void send({ type: 'row.move', setId: ev.view!, rowId: rid!, delta: Number(dd) }); return; }
+    if (d.rowmv) { const [rid, dd] = d.rowmv.split('|'); moveRow(rid!, Number(dd)); return; }
     if (d.rowdel) { const r = rowOf(d.rowdel); if (!r) return; if (r.locked) { toast(LOCKED_MSG); return; } void send({ type: 'rows.remove', setId: ev.view!, rowIds: [r.id] }).then((ok) => ok && toast(`Row for bib ${r.bib} removed. Undo brings it back.`)); return; }
     if (d.recover) { const [rw, pd] = d.recover.split('|'); openRecover(rw!, pd!); return; }
     if (d.rec) { const [k, ch, rw, pd] = d.rec.split('|'); recover(k!, ch!, rw!, pd!); return; }
@@ -2038,7 +2065,7 @@ document.addEventListener('click', (e) => {
         return;
       }
       case 'renameset': { const st = viewSet(); if (st) setDialog(`Rename ${st.name}`, st.name, (name) => void send({ type: 'set.rename', setId: st.id, name }), { nameOnly: true }); return; }
-      case 'delset': { const st = viewSet(); if (st) void send({ type: 'set.delete', setId: st.id }).then((ok) => ok && toast(`${st.name} deleted. Undo brings it back.`)); return; }
+      case 'delset': deleteSet(); return;
       case 'copyall': copyAll(); return;
       case 'autohide': showHidden = false; void send({ type: 'settings', autoHide: !ev.state.autoHide }); return;
       case 'showhid': showHidden = !showHidden; render(); return;
@@ -2136,24 +2163,86 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && (sel !== null || cellSel)) { sel = null; cellSel = null; keyText = keyErr = ''; render(); }
 });
 
-// Drag and drop: times between cells, columns by their grip.
-let drag: { col?: string; g?: string } | null = null;
+/**
+ * Move a boat in the start order (a held-up competitor going later, say). Times already on the
+ * sheet stay with their boats; only times still to come follow the new order. One undo.
+ */
+function moveRow(rowId: string, delta: number) {
+  const e = ev!, set = viewSet();
+  if (!set || !delta) return;
+  if (isLocked(rowId)) { toast(LOCKED_MSG); return; }
+  const i = set.rows.findIndex((r) => r.id === rowId);
+  if (i < 0) return;
+  const j = Math.max(0, Math.min(set.rows.length - 1, i + delta));
+  if (j === i) return;
+  const acts = moveRowActions(e.log, e.imps, set.id, rowId, j - i);
+  const bib = set.rows[i]!.bib;
+  const rest = set.rows.filter((r) => r.id !== rowId);
+  const where = j === 0 ? 'now first' : `now after bib ${rest[j - 1]!.bib}`;
+  void send(acts.length === 1 ? acts[0]! : { type: 'many', actions: acts as never })
+    .then((ok) => ok && toast(`Bib ${bib} moved: ${where}.${acts.length > 1 ? ' Times already on the sheet stayed with their boats.' : ''}`));
+}
+
+// Drag and drop: times between cells, columns by their grip, rows (boats) by theirs.
+let drag: { col?: string; g?: string; row?: string } | null = null;
+/** Where a dragged row would go: before or after the row under the pointer. */
+const rowDrop = (e: DragEvent): { tr: HTMLElement; after: boolean } | null => {
+  const tr = (e.target as HTMLElement).closest?.<HTMLElement>('tr[data-rid]');
+  if (!tr) return null;
+  const r = tr.getBoundingClientRect();
+  return { tr, after: e.clientY > r.top + r.height / 2 };
+};
+const clearRowDrop = () => document.querySelectorAll('.rdrop-before,.rdrop-after').forEach((x) => x.classList.remove('rdrop-before', 'rdrop-after'));
 document.addEventListener('dragstart', (e) => {
   const t = e.target as HTMLElement;
+  const rg = t.closest?.<HTMLElement>('[data-rowgrip]');
+  if (rg) {
+    drag = { row: rg.dataset.rowgrip! };
+    if (e.dataTransfer) {
+      e.dataTransfer.setData('text/plain', JSON.stringify(drag));
+      e.dataTransfer.effectAllowed = 'move';
+      const tr = rg.closest('tr');
+      if (tr) e.dataTransfer.setDragImage(tr, 20, 20);
+    }
+    return;
+  }
   const g = t.closest?.<HTMLElement>('[data-col]'), s = t.closest?.<HTMLElement>('[data-g]');
   drag = g ? { col: g.dataset.col! } : s ? { g: s.dataset.g! } : null;
   if (drag && e.dataTransfer) { e.dataTransfer.setData('text/plain', JSON.stringify(drag)); e.dataTransfer.effectAllowed = 'move'; }
 });
 const dropTarget = (e: DragEvent) => drag && (drag.col ? (e.target as HTMLElement).closest<HTMLElement>('th.ch') : (e.target as HTMLElement).closest<HTMLElement>('td.c'));
 document.addEventListener('dragover', (e) => {
+  if (drag?.row) {
+    const d = rowDrop(e);
+    clearRowDrop();
+    if (!d) return;
+    e.preventDefault();
+    d.tr.classList.add(d.after ? 'rdrop-after' : 'rdrop-before');
+    return;
+  }
   const t = dropTarget(e);
   if (!t) return;
   e.preventDefault();
   document.querySelectorAll('.over').forEach((x) => x !== t && x.classList.remove('over'));
   if (!t.matches('td')) t.classList.add('over');
 });
-document.addEventListener('dragend', () => { drag = null; document.querySelectorAll('.over').forEach((x) => x.classList.remove('over')); });
+document.addEventListener('dragend', () => { drag = null; clearRowDrop(); document.querySelectorAll('.over').forEach((x) => x.classList.remove('over')); });
 document.addEventListener('drop', (e) => {
+  if (drag?.row) {
+    const d = rowDrop(e), from = drag.row;
+    drag = null;
+    clearRowDrop();
+    if (!d) return;
+    e.preventDefault();
+    if (ev?.state.finished) { toast(FINISHED_MSG); return; }
+    const rows = viewSet()?.rows ?? [];
+    const i = rows.findIndex((r) => r.id === from), t = rows.findIndex((r) => r.id === d.tr.dataset.rid);
+    if (i < 0 || t < 0) return;
+    // Its new place in the list once it has been taken out of its old one.
+    const j = d.after ? (t >= i ? t : t + 1) : (t > i ? t - 1 : t);
+    moveRow(from, j - i);
+    return;
+  }
   const t = dropTarget(e);
   if (!t || !drag) return;
   e.preventDefault();

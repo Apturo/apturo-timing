@@ -162,6 +162,9 @@ export class ConsoleService {
    */
   async act(id: string, actor: Actor, action: Action, who: Who = { kind: 'everyone' }): Promise<{ entries: ActionEntry[]; alsoFeeding: OtherLiveEvent[] }> {
     const alsoFeeding: OtherLiveEvent[] = [];
+    const parts = (a: Action): Action[] => (a.type === 'many' ? a.actions : [a]);
+    // Deleting a set takes its start list and times off the sheet: only the event's lead can.
+    if (parts(action).some((a) => a.type === 'set.delete')) await this.people.require(id, who, 'lead');
     const entries = await this.db.transaction(async (tx) => {
       const e = await this.event(tx, id, true);
       const log = await this.log(tx, id);
@@ -176,6 +179,8 @@ export class ConsoleService {
         const target = log.find((x) => x.seq === want);
         if (!target) throw new BadRequestException('Nothing to undo with that id in this event');
         if (!isUndoable(target.action)) throw new BadRequestException(`A "${target.action.type}" action can't be undone`);
+        // Undoing the set's creation removes the set, so it's a delete too.
+        if (parts(target.action).some((a) => a.type === 'set.add')) await this.people.require(id, who, 'lead');
       }
       if (action.type === 'live' || action.type === 'pointer' || action.type === 'swap') {
         const [m] = await tx.select({ m: max(impulses.seq) }).from(impulses);
