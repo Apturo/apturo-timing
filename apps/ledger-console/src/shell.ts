@@ -51,7 +51,11 @@ function section(hash: string, dashboard: boolean): string {
 /** "Warren Cheetham" → "WC". */
 export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?';
 
-export function navHtml(s: NavState, hash = location.hash): string {
+/**
+ * The nav. compact: the top bar and its drop-down menu at every width (the race sheet, which
+ * needs the whole width for its columns); otherwise a sidebar from 1024 px up.
+ */
+export function navHtml(s: NavState, hash = location.hash, compact = false): string {
   const on = section(hash, s.dashboard);
   const link = (key: string, href: string, label: string, icon: string, extra = '') =>
     `<a href="${href}" class="${on === key ? ACTIVE : IDLE}"${on === key ? ' aria-current="page"' : ''}>${icon}<span class="flex-1">${label}</span>${extra}</a>`;
@@ -74,13 +78,14 @@ export function navHtml(s: NavState, hash = location.hash): string {
       </div>`;
   const home = s.dashboard ? '#/' : '#/';
   const mark = (size: string) => `<span class="font-display ${size} font-semibold tracking-tight text-ink">Apturo</span><span class="text-sm font-medium text-muted">Ledger</span>`;
-  return `<div class="relative w-full bg-ground font-sans text-ink lg:sticky lg:top-0 lg:h-screen">
-  <header class="flex h-14 items-center justify-between border-b border-line px-4 lg:hidden">
+  const lg = (cls: string) => (compact ? '' : cls);
+  return `<div class="relative w-full bg-ground font-sans text-ink ${lg('lg:sticky lg:top-0 lg:h-screen')}">
+  <header class="flex h-14 items-center justify-between border-b border-line px-4 ${lg('lg:hidden')}">
     <a href="${home}" class="flex items-baseline gap-1.5 no-underline">${mark('text-lg')}</a>
     <button type="button" data-menu-toggle aria-label="Open menu" aria-expanded="false" aria-controls="sidebar" class="flex size-11 items-center justify-center rounded-md border-0 bg-transparent text-ink hover:bg-raised">${ICON.menu}</button>
   </header>
-  <aside id="sidebar" class="hidden flex-col bg-ground lg:static lg:flex lg:h-full">
-    <a href="${home}" class="hidden h-16 items-baseline gap-1.5 px-5 pt-6 no-underline lg:flex">${mark('text-xl')}</a>
+  <aside id="sidebar" class="hidden flex-col bg-ground ${lg('lg:static lg:flex lg:h-full')}"${compact ? ' data-compact="1"' : ''}>
+    ${compact ? '' : `<a href="${home}" class="hidden h-16 items-baseline gap-1.5 px-5 pt-6 no-underline lg:flex">${mark('text-xl')}</a>`}
     <nav aria-label="Main" class="flex flex-col gap-6 px-3 py-4">
       ${s.dashboard ? `<div class="flex flex-col gap-0.5">${link('dashboard', '#/', 'Dashboard', ICON.dashboard)}</div>` : ''}
       ${group('Timing', link('events', s.dashboard ? '#/events' : '#/', 'Events', ICON.events) + link('sites', '#/sites', 'Sites', ICON.sites) + link('uploaders', '#/uploaders', 'Uploaders', ICON.uploaders, badge))}
@@ -101,6 +106,8 @@ function setMenu(open: boolean) {
   panel.classList.toggle('hidden', !open);
   panel.classList.toggle('flex', open);
   for (const c of ['absolute', 'inset-x-0', 'top-14', 'z-40', 'border-b', 'border-line', 'shadow-pop']) panel.classList.toggle(c, open);
+  // Over the race sheet on a wide screen: a menu at the right, not a band across the page.
+  if (panel.dataset.compact) for (const c of ['sm:left-auto', 'sm:right-4', 'sm:w-72', 'sm:rounded-lg', 'sm:border']) panel.classList.toggle(c, open);
 }
 
 document.addEventListener('click', (e) => {
@@ -119,8 +126,11 @@ export function layout(kind: Layout, s?: NavState): void {
   const app = document.getElementById('app')!;
   document.body.dataset.layout = kind;
   if (s) last = s;
-  nav.hidden = kind !== 'nav';
-  if (kind === 'nav' && last) nav.innerHTML = navHtml(last);
+  nav.hidden = kind === 'bare';
+  // The race sheet: the top bar above it at every width, so its columns get the whole width.
+  document.getElementById('shell')!.classList.toggle('lg:flex-row', kind !== 'wide');
+  nav.className = kind === 'wide' ? 'shrink-0' : 'shrink-0 lg:w-64 lg:border-r lg:border-line';
+  if (kind !== 'bare' && last) nav.innerHTML = navHtml(last, location.hash, kind === 'wide');
   main.className = kind === 'wide' ? 'min-w-0 flex-1' : 'min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-8';
   app.className = kind === 'wide' ? 'wrap' : kind === 'bare' ? 'mx-auto max-w-[560px]' : 'mx-auto max-w-[1200px]';
 }
@@ -130,7 +140,7 @@ export function setProblems(n: number): void {
   if (!last || last.problems === n) return;
   last = { ...last, problems: n };
   const nav = document.getElementById('nav');
-  if (nav && !nav.hidden) nav.innerHTML = navHtml(last);
+  if (nav && !nav.hidden) nav.innerHTML = navHtml(last, location.hash, document.body.dataset.layout === 'wide');
 }
 
 /**
