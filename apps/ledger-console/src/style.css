@@ -301,3 +301,5 @@ a.promo.card{display:flex;gap:14px;align-items:center;max-width:34em;margin-top:
 a.promo.card b{color:var(--ink);font-weight:500}
 .gate p.promo.line{text-align:center}
 a.promo.card{text-align:left;margin-left:auto;margin-right:auto}
+/* "Starting the ledger" over the page when it went to sleep while the page was open */
+.waking{position:fixed;inset:0;z-index:50;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(2px);overflow:auto}

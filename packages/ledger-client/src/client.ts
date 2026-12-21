@@ -26,7 +26,8 @@ export class LedgerClient {
 
   constructor(private readonly opts: LedgerClientOptions) {
     this.base = opts.baseUrl.replace(/\/+$/, '');
-    this.f = opts.fetch ?? fetch;
+    // Not plain `fetch`: browsers refuse it called as this.f() ("Illegal invocation").
+    this.f = opts.fetch ?? ((...a) => fetch(...a));
   }
 
   private headers(extra: Record<string, string> = {}): Record<string, string> {
