@@ -55,6 +55,13 @@ export async function startTestLedger(env: Record<string, string> = {}): Promise
       await pool.end();
       const c = new pg.Client({ connectionString: ADMIN_URL });
       await c.connect();
+      // pool.end() returns before its connections have finished closing. Dropping with FORCE
+      // while one still is kills it, and its client reports that as an unhandled error.
+      for (let i = 0; i < 50; i++) {
+        const r = await c.query('SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1', [dbName]);
+        if (r.rows[0].n === 0) break;
+        await new Promise((ok) => setTimeout(ok, 100));
+      }
       await c.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
       await c.end();
     },

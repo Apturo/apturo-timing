@@ -78,6 +78,8 @@ export class LedgerStack extends Stack {
         DATABASE_POOL_MAX: '4',
         // The deploy workflow checks /v1/info reports this before calling a deploy done.
         LEDGER_RELEASE: props.imageTag,
+        // A quiet link to Apturo in emails and on the sign-in and events pages.
+        PROMOTION: 'apturo',
         MAIL_TRANSPORT: 'ses',
         MAIL_FROM: s.mailFrom,
         AWS_SES_REGION: s.region,
@@ -208,7 +210,9 @@ export class LedgerStack extends Stack {
       },
     });
     new s3deploy.BucketDeployment(this, 'ConsoleFiles', {
-      sources: [s3deploy.Source.asset(CONSOLE_DIR)],
+      // site.json: settings the console reads even while the ledger sleeps. Apturo's
+      // hosting carries a quiet link to Apturo (ledger-client's promotion.ts).
+      sources: [s3deploy.Source.asset(CONSOLE_DIR), s3deploy.Source.jsonData('site.json', { promotion: 'apturo' })],
       destinationBucket: bucket,
       distribution,
       distributionPaths: ['/*'],

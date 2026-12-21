@@ -5,6 +5,22 @@
 
 export const APTURO_URL = 'https://ledger.apturo.app';
 
+/**
+ * Apturo Uploader is Apturo's app: a quiet link to Apturo's coaching marketplace on the
+ * "All set" step, at the foot of Settings and in the tray menu. The same line and mark as
+ * the hosted console (ledger-client's promotion.ts; copied because the window can't load
+ * packages).
+ */
+export const APTURO_PROMO = {
+  line: 'Free timing from Apturo, the coaching marketplace for every sport',
+  link: (content: string) => `https://apturo.app/?utm_source=apturo-timing&utm_medium=uploader&utm_content=${encodeURIComponent(content)}`,
+  mark: (size: number) => `<svg class="apturo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="-110 -110 220 220" width="${size}" height="${size}" aria-hidden="true" focusable="false"><g fill="currentColor">`
+    + '<path d="M 0 -100 A 100 100 0 0 1 86.6 -50 L 32.9 -19 Z"/><path d="M 86.6 50 A 100 100 0 0 1 0 100 L 0 38 Z"/>'
+    + '<path d="M 0 100 A 100 100 0 0 1 -86.6 50 L -32.9 19 Z"/><path d="M -86.6 50 A 100 100 0 0 1 -86.6 -50 L -32.9 -19 Z"/>'
+    + '<path d="M -86.6 -50 A 100 100 0 0 1 0 -100 L 0 -38 Z"/><path d="M 86.6 -50 A 100 100 0 0 1 86.6 50 L 32.9 19 Z"/>'
+    + '<circle cx="0" cy="0" r="15"/></g></svg>',
+} as const;
+
 /** One uploader: a Timy and the ledger it sends to. */
 export interface UploaderSettings {
   id: string;

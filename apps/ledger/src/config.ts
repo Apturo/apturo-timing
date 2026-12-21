@@ -1,5 +1,6 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { APTURO, apturoLink, PROMOTIONS } from '@apturo-timing/ledger-client';
 import { MAIL_TRANSPORTS, type MailConfig } from '@apturo-timing/mail';
 import { z } from 'zod';
 
@@ -45,6 +46,8 @@ const Schema = z
     SITE_NAME: z.string().min(1).max(80).default('Race timing'),
     /** Which build this is (e.g. its commit), shown in /v1/info so a deploy can check it's running. */
     LEDGER_RELEASE: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).optional(),
+    /** apturo: a quiet link to Apturo in emails and on the console's sign-in and events pages (Apturo's hosting). */
+    PROMOTION: z.enum(PROMOTIONS).default('none'),
     /**
      * How invites and recovery links are emailed: log (development: written to
      * the log and saved in MAIL_LOG_DIR), ses (Amazon SES) or smtp (SMTP_URL).
@@ -133,5 +136,6 @@ export function mailConfig(c: LedgerConfig): MailConfig {
     logDir: c.MAIL_LOG_DIR,
     ...(c.AWS_SES_REGION ? { ses: { region: c.AWS_SES_REGION, accessKeyId: c.AWS_SES_ACCESS_KEY_ID, secretAccessKey: c.AWS_SES_SECRET_ACCESS_KEY } } : {}),
     ...(c.SMTP_URL ? { smtpUrl: c.SMTP_URL } : {}),
+    ...(c.PROMOTION === 'apturo' ? { promotion: { line: APTURO.line, url: apturoLink('email') } } : {}),
   };
 }

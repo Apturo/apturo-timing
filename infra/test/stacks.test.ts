@@ -42,6 +42,7 @@ describe('the hosted ledger', () => {
           { Name: 'LEDGER_CONSOLE_DIR', Value: 'none' },
           { Name: 'DATABASE_POOL_MAX', Value: '4' },
           { Name: 'LEDGER_RELEASE', Value: 'abc123' },
+          { Name: 'PROMOTION', Value: 'apturo' },
         ]),
         Secrets: [Match.objectLike({ Name: 'DATABASE_URL' })],
       })],

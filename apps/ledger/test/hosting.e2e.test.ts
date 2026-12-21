@@ -36,6 +36,12 @@ describe('activity and waking (for hosting that stops an idle ledger)', () => {
   beforeAll(async () => { t = await startTestLedger(); });
   afterAll(async () => t?.close());
 
+  it('shows no promotion unless told to (Apturo\'s hosting turns it on)', async () => {
+    expect((await bare().info()).promotion).toBeNull();
+    const r = await startTestLedger({ PROMOTION: 'apturo' });
+    try { expect((await new LedgerClient({ baseUrl: r.url }).info()).promotion).toBe('apturo'); } finally { await r.close(); }
+  });
+
   it('says which release is running, when told', async () => {
     expect((await bare().info()).release).toBeNull();
     const r = await startTestLedger({ LEDGER_RELEASE: '753a3cc0f00d' });

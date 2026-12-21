@@ -50,6 +50,8 @@ Without `-c imageTag`, the app has only the shared stack, so CDK would drop the 
 
 `APTURO_GITHUB_REPO` is the repository as GitHub's OIDC tokens name it. This repository uses immutable subjects, so it's `Apturo@371644791/apturo-timing@1505019493` (owner and repository with their ids), which a repository created later under the same name can't match.
 
+Apturo's hosting turns on Apturo's quiet link (`PROMOTION=apturo` on the ledger, and `site.json` beside the console so the "Starting" screen has it while the ledger sleeps).
+
 A deploy never changes how many containers are running: the waker and sleeper own that. A new task definition is used the next time the ledger starts. The deploy workflow wakes it to run new migrations straight away.
 
 The first time an environment starts with no accounts, the ledger writes a one-time setup link to its log (`/apturo-ledger/<env>` in CloudWatch). Open it to create the first admin.

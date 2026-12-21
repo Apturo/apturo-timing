@@ -14,6 +14,7 @@ export class InfoController {
       mode: c.LEDGER_MODE,
       siteName: c.SITE_NAME,
       release: c.LEDGER_RELEASE ?? null,
+      promotion: c.PROMOTION === 'none' ? null : c.PROMOTION,
       signup: c.LEDGER_MODE === 'network' ? c.SIGNUP : 'invite',
       // For clock checks by apps setting up an uploader.
       serverTime: new Date().toISOString(),
