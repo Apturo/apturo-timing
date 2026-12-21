@@ -109,6 +109,27 @@ describe('check-in and status', () => {
     expect(bad.status).toBe(400);
   });
 
+  it("lets an uploader's admins clear old missed impulses; gaps noticed later still show", async () => {
+    const r = await ada.call('POST', '/v1/uploaders', { name: 'Old gaps' });
+    const id = r.json.uploader.id;
+    const c = keyed(r.json.key.key);
+    const old = { from: 4019, to: 4024, noticedAt: new Date(Date.now() - 12 * 3600_000).toISOString() };
+    await c.checkIn({ deviceConnected: true, missed: [old] });
+    // Not its admin: refused.
+    expect((await bea.call('POST', `/v1/uploaders/${id}/missed/clear`, {})).status).toBe(403);
+    const cleared = await ada.call('POST', `/v1/uploaders/${id}/missed/clear`, {});
+    expect(cleared.status).toBe(200);
+    expect(cleared.json.status.missed).toEqual([]);
+    expect(cleared.json.status.missedCleared).toMatchObject({ by: 'Ada' });
+    // The uploader keeps reporting the old gap for 12 hours: it stays cleared. A new one shows.
+    const fresh = { from: 1, to: 3, noticedAt: new Date(Date.now() + 1000).toISOString() };
+    await c.checkIn({ deviceConnected: true, missed: [old, fresh] });
+    expect((await bea.call('GET', `/v1/uploaders/${id}`)).json.status.missed).toEqual([fresh]);
+    // Recorded in the audit log.
+    const audit = await t.sql(`select kind from auth.audit where subject = $1`, [id]);
+    expect(audit.rows.map((x: { kind: string }) => x.kind)).toContain('uploader.missed.cleared');
+  });
+
   it('needs a working key', async () => {
     expect(await status(keyed('ldg_000000000000_' + 'x'.repeat(32)).checkIn({}))).toBe(401);
   });

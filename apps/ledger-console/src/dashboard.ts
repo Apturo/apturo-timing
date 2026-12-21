@@ -7,7 +7,7 @@
 import type { User } from '@apturo-timing/auth/api';
 import type { LedgerClient, UploaderWithKeys } from '@apturo-timing/ledger-client';
 import { type ConsoleClient, type EventSummary, eventGroup, type Invitation, type LiveUploader, type SiteSummary } from '@apturo-timing/race-sheet';
-import { ago, clockText, isOnline, plural } from './places.js';
+import { ago, clearMissedBtn, clockText, isOnline, plural } from './places.js';
 import { esc, ICON, range, statusTags, tag } from './ui.js';
 
 export interface DashboardContext {
@@ -157,7 +157,7 @@ export function initDashboard(ctx: DashboardContext) {
     const needs = issues.length ? section('Needs attention', `<div class="flex flex-col gap-2">${issues.map((x) => `<div class="flex flex-col gap-3 rounded-md bg-raised p-3 sm:flex-row sm:items-center">
         <span class="hidden size-2 shrink-0 rounded-full ${x.serious ? 'bg-danger' : 'bg-shop'} sm:block" aria-hidden="true"></span>
         <div class="min-w-0 flex-1"><p class="m-0 text-sm font-semibold">${x.title}</p><p class="m-0 text-[13px] text-muted">${x.detail}</p></div>
-        <a href="${x.href}" class="btn btn-secondary h-9 no-underline">${x.action}</a></div>`).join('')}</div>`,
+        <div class="flex gap-2">${x.extra ?? ''}<a href="${x.href}" class="btn btn-secondary h-9 no-underline">${x.action}</a></div></div>`).join('')}</div>`,
       tag(issues.some((x) => x.serious) ? 'bg-danger-soft text-danger' : 'bg-shop-soft text-shop', plural(issues.length, 'issue'))) : '';
 
     const soon = section('Coming up', upcoming.length
@@ -193,7 +193,7 @@ export function initDashboard(ctx: DashboardContext) {
     return isOnline(u) ? 1 : 2;
   };
 
-  interface Issue { title: string; detail: string; href: string; action: string; serious: boolean }
+  interface Issue { title: string; detail: string; href: string; action: string; serious: boolean; extra?: string }
 
   function attention(d: Data, ups: UploaderWithKeys[], unfinished: EventSummary[], liveOn: (id: string) => LiveUploader | null): Issue[] {
     const out: Issue[] = [];
@@ -207,9 +207,12 @@ export function initDashboard(ctx: DashboardContext) {
       if (live && !isOnline(u)) {
         out.push({ title: `${esc(u.name)} is offline but live on ${esc(live.eventName)}`, detail: esc(`Its times can't reach the race sheet. Last checked in ${s ? ago(s.checkedInAt) : 'never'}.`), href: `#/events/${esc(live.eventId)}`, action: 'Open race sheet', serious: true });
       }
-      for (const g of s?.missed ?? []) {
-        const n = g.to - g.from + 1;
-        out.push({ title: `${esc(u.name)} missed impulses ${range(g)}`, detail: esc(`${plural(n, 'impulse')} the Timy fired never reached the uploader (${ago(g.noticedAt)}). Find them in the Timy's memory or printout.`), href: at, action: 'Open uploader', serious: true });
+      // One item per uploader, however many gaps, with one Clear for them all.
+      const gaps = s?.missed ?? [];
+      if (gaps.length) {
+        const n = gaps.reduce((t, g) => t + g.to - g.from + 1, 0);
+        const when = gaps.map((g) => ago(g.noticedAt)).join(', ');
+        out.push({ title: `${esc(u.name)} missed impulses ${gaps.map(range).join(', ')}`, detail: esc(`${plural(n, 'impulse')} the Timy fired never reached the uploader (${when}). Find them in the Timy's memory or printout, or clear the warning if they don't matter.`), href: at, action: 'Open uploader', serious: true, extra: clearMissedBtn(u, esc, 'btn btn-secondary h-9') });
       }
       const off = s?.online ? s.clockOffsetMs : null;
       if (off !== null && off !== undefined && Math.abs(off) > CLOCK_OFF_MS) {

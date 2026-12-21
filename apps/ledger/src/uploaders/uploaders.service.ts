@@ -32,7 +32,10 @@ const toStatus = (r: StatusRow, now = Date.now()): UploaderStatus => ({
   clockOffsetMs: r.clockOffsetMs === null ? null : r.clockOffsetMs + (r.computerOffsetMs ?? 0),
   queued: r.queued,
   software: r.software,
-  missed: r.missed ?? [],
+  // Gaps noticed before someone cleared the warnings are left out. noticedAt is on the uploader
+  // computer's clock, so it's put on the ledger's (that computer's offset) before comparing.
+  missed: (r.missed ?? []).filter((m) => !r.missedClearedAt || Date.parse(m.noticedAt) - (r.computerOffsetMs ?? 0) > r.missedClearedAt.getTime()),
+  missedCleared: r.missedClearedAt ? { at: r.missedClearedAt.toISOString(), by: r.missedClearedBy } : null,
 });
 
 const toKey = (k: KeyRow): UploaderKey => ({
@@ -178,6 +181,13 @@ export class UploadersService {
     const r = await this.row(id);
     if (r.kind === 'manual') throw new ConflictException("The race sheet's own uploader can't be changed");
     if (Object.keys(patch).length) await this.db.update(uploaders).set(patch).where(eq(uploaders.id, id));
+  }
+
+  /** Clear the missed-impulse warnings: gaps noticed up to now stop showing; new ones still do. */
+  async clearMissed(id: string, by: string | null): Promise<boolean> {
+    const r = await this.db.update(uploaderStatus).set({ missedClearedAt: new Date(), missedClearedBy: by })
+      .where(eq(uploaderStatus.uploaderId, id)).returning({ id: uploaderStatus.uploaderId });
+    return r.length > 0;
   }
 
   async addAdmin(id: string, user: User): Promise<void> {

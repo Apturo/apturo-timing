@@ -5,7 +5,7 @@ import { AuthService } from '@apturo-timing/auth';
 import {
   AddUploaderAdminRequest, ClaimPairingRequest, CreateUploaderRequest, type FiredResponse, SeqString, UpdateUploaderRequest,
 } from '@apturo-timing/ledger-client';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { AccessGuard, type AuthedRequest } from '../auth/guards.js';
 import { LEDGER_CONFIG, type LedgerConfig } from '../config.js';
 import { Limits } from '../common/limits.js';
@@ -15,6 +15,9 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { DB, type Db } from '../db/db.module.js';
 import { PairingService } from './pairing.service.js';
 import { UploadersService, type Viewer } from './uploaders.service.js';
+
+/** Local mode has no accounts, so the console sends the name the person typed. */
+const ClearMissedRequest = z.object({ actor: z.string().trim().min(1).max(60).optional() });
 
 /**
  * Uploaders: one per device. Anyone signed in can register one (and becomes
@@ -99,6 +102,18 @@ export class UploadersController {
   }
 
   /** Make your own copy (new key, you as admin). Anyone can clone any uploader. */
+  /** Clear the missed-impulse warnings (old gaps nobody cares about any more). Its admins only. */
+  @Post(':id/missed/clear')
+  @HttpCode(200)
+  async clearMissed(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(ClearMissedRequest)) body: z.output<typeof ClearMissedRequest>) {
+    await this.uploaders.mustManage(id, this.viewer(req));
+    const by = req.user?.displayName ?? body.actor ?? null;
+    if (await this.uploaders.clearMissed(id, by)) {
+      await this.auth.audit.record({ kind: 'uploader.missed.cleared', subject: id, detail: { uploaderId: id, by } });
+    }
+    return this.uploaders.one(id, this.viewer(req));
+  }
+
   @Post(':id/clone')
   async clone(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     await this.limits.check('uploaders', req.user);
