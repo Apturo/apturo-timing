@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Action, Column, LogEntry } from './actions.js';
 import { boatsOnCourse, elapsed, insertBySeq, orderWarnings, replay, type SheetImpulse, Timeline } from './replay.js';
 import { foldLog, lastUndoable } from './state.js';
+import { moveRowActions } from './move-row.js';
 import { newRowsOnly, parseStartList, runLabels } from './start-list.js';
 
 const SRC = 'timy-a';
@@ -334,6 +335,51 @@ describe('start lists', () => {
   });
 });
 
+describe('moving a boat in the start order', () => {
+  const move = (s: Sheet, row: string, delta: number) => {
+    const acts = moveRowActions(s.log, s.imps, 's1', row, delta);
+    s.act(acts.length === 1 ? acts[0]! : { type: 'many', actions: acts as never });
+    return acts;
+  };
+
+  it('lets a held-up boat go later: the next start goes to the boat behind it', () => {
+    const s = heats(['11', '12', '13']);
+    s.fire('C0', '10:00:00.0');
+    const acts = move(s, 'r12', 1);
+    expect(acts).toEqual([{ type: 'row.move', setId: 's1', rowId: 'r12', delta: 1 }]); // no times to keep
+    s.fire('C0', '10:01:00.0');
+    s.fire('C0', '10:02:00.0');
+    const r = s.r();
+    expect([t(r, 'r11', 'start'), t(r, 'r13', 'start'), t(r, 'r12', 'start')]).toEqual(['10:00:00.0', '10:01:00.0', '10:02:00.0']);
+  });
+
+  it('keeps every time already on the sheet with its boat', () => {
+    const s = heats(['11', '12', '13', '30']);
+    s.fire('C0', '10:00:00.0');
+    s.fire('C0', '10:01:00.0');
+    s.fire('C5', '10:01:30.0');
+    // Bib 30 dragged to the top, above boats that have started and finished.
+    move(s, 'r30', -3);
+    const r = s.r();
+    expect([t(r, 'r11', 'start'), t(r, 'r12', 'start'), t(r, 'r11', 'finish'), t(r, 'r30', 'start')]).toEqual(['10:00:00.0', '10:01:00.0', '10:01:30.0', null]);
+    // The next start goes to the first boat without one, which is now bib 30.
+    s.fire('C0', '10:02:00.0');
+    expect(t(s.r(), 'r30', 'start')).toBe('10:02:00.0');
+  });
+
+  it('is one step: one undo puts the order and the times back', () => {
+    const s = heats(['11', '12', '13']);
+    s.fire('C0', '10:00:00.0');
+    s.fire('C0', '10:01:00.0');
+    move(s, 'r13', -2);
+    expect(foldLog(s.log).sets[0]!.rows.map((x) => x.bib)).toEqual(['13', '11', '12']);
+    s.act({ type: 'undo', target: s.last });
+    const r = s.r();
+    expect(foldLog(s.log).sets[0]!.rows.map((x) => x.bib)).toEqual(['11', '12', '13']);
+    expect([t(r, 'r11', 'start'), t(r, 'r12', 'start'), t(r, 'r13', 'start')]).toEqual(['10:00:00.0', '10:01:00.0', null]);
+  });
+});
+
 describe('action ids', () => {
   it('takes the ids the console makes, and refuses anything that could break out of the page', async () => {
     const { Action, chanKey } = await import('./index.js');
@@ -344,6 +390,27 @@ describe('action ids', () => {
     expect(Action.safeParse({ type: 'set.add', setId: '"><svg onload=x>', name: 'x', rows: [] }).success).toBe(false);
     expect(Action.safeParse({ type: 'pin', seqs: ['1'], row: 'a"b' }).success).toBe(false);
     expect(Action.safeParse({ type: 'choose', key: '1', channel: '<b>/C1' }).success).toBe(false);
+  });
+});
+
+describe('columns the sheet makes by itself', () => {
+  it('can be saved: hiding one sends every column, and the ledger takes their ids', async () => {
+    const { Action, effectiveColumns, channelColumnId } = await import('./index.js');
+    const uuid = '59b46f36-fc3a-4ac2-a440-34e18c4afc2b';
+    const s = new Sheet();
+    s.imps.push({ seq: '1', uploaderId: uuid, channel: 'C3', time: parseTimeOfDay('10:00:00.1234'), flags: [] });
+    s.imps.push({ seq: '2', uploaderId: uuid, channel: 'TEST', time: parseTimeOfDay('10:00:01.000'), flags: ['test'] });
+    const cols = effectiveColumns(foldLog(s.log), s.imps).map(({ auto: _a, ...c }) => c);
+    expect(cols.length).toBeGreaterThan(0);
+    cols[0]!.hidden = true;
+    expect(Action.safeParse({ type: 'columns', columns: cols }).success).toBe(true);
+    // One column per channel's ids too, and a channel key too long for the rule still fits.
+    expect(Action.safeParse({ type: 'columns', columns: [{ id: channelColumnId('ch', { uploaderId: uuid, channel: 'C0' }), name: 'C0', role: 'start', channels: [{ uploaderId: uuid, channel: 'C0' }], hidden: false }] }).success).toBe(true);
+    const long = channelColumnId('auto', { uploaderId: 'u'.repeat(64), channel: 'C'.repeat(64) });
+    expect(long).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+    expect(long).not.toBe(channelColumnId('auto', { uploaderId: 'v'.repeat(64), channel: 'C'.repeat(64) }));
+    // The same channel always gets the same id.
+    expect(channelColumnId('auto', { uploaderId: uuid, channel: 'C3' })).toBe(channelColumnId('auto', { uploaderId: uuid, channel: 'C3' }));
   });
 });
 

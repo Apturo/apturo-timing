@@ -5,4 +5,5 @@ export * from './start-list.js';
 export * from './api.js';
 export * from './client.js';
 export * from './event-list.js';
+export * from './move-row.js';
 export * from './schedule.js';

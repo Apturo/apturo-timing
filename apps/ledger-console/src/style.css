@@ -32,6 +32,13 @@ th.ch.over{box-shadow:inset 3px 0 0 var(--acc)}
 .hd2{margin-top:4px;font-weight:400;font-size:13px;color:var(--q)}
 .grip{cursor:grab;padding:4px 6px;border-radius:6px;color:var(--q);user-select:none;font-size:13px;letter-spacing:-2px}
 .grip:hover{background:var(--btn);color:var(--ink)}
+/* Dragging a boat to another place in the start order. */
+td.bibc{white-space:nowrap}
+.rgrip{display:inline-block;width:18px;cursor:grab;color:var(--q);user-select:none;font-size:13px;letter-spacing:-2px;opacity:.35;vertical-align:middle}
+.rgrip.off{cursor:default}
+tr:hover .rgrip:not(.off){opacity:1}
+tr.rdrop-before > td{box-shadow:inset 0 3px 0 var(--acc)}
+tr.rdrop-after > td{box-shadow:inset 0 -3px 0 var(--acc)}
 input.nm{font-weight:600;border:1px solid transparent;background:transparent;border-radius:6px;padding:3px 5px;width:100%;min-width:70px}
 input.nm:hover,input.nm:focus{border-color:var(--line);background:var(--bg)}
 th button,td button{min-height:28px;padding:2px 8px;font-size:13px}
@@ -300,6 +307,87 @@ a.promo.card b{color:var(--ink);font-weight:500}
 a.promo.card{text-align:left;margin-left:auto;margin-right:auto}
 /* "Starting the ledger" over the page when it went to sleep while the page was open */
 .waking{position:fixed;inset:0;z-index:50;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(2px);overflow:auto}
+
+/* ---------------------------------------------------------------------------------------------
+   The design system's look for the race sheet and the pages not redone yet (2026-12-22): the
+   shared classes above (panels, buttons, the live bar, the ready check, set tabs, tables,
+   dialogs) restyled with the design's tokens, so every page reads as one app. The race sheet's
+   own meanings stay: backup amber, button violet, keyed-in pink, the pink next-time markers.
+   --------------------------------------------------------------------------------------------- */
+:root{--line:var(--ap-line-100);--q:var(--ap-ink-muted);--warn:var(--ap-danger);--ok:var(--ap-success);--okbg:var(--ap-success-soft)}
+h1{font:600 28px/1.15 var(--font-display);letter-spacing:-.02em}
+button{min-height:36px;padding:0 14px;border-radius:var(--radius-md);background:var(--ap-bg-200);border:1px solid var(--ap-line-200);color:var(--ap-ink);font-size:14px;font-weight:600}
+button:hover{border-color:var(--ap-ink-subtle)}
+button:disabled{opacity:.45;cursor:default}
+button:disabled:hover{border-color:var(--ap-line-200)}
+button.on{background:var(--ap-action);color:var(--ap-action-ink);border-color:var(--ap-action)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--ap-focus);outline-offset:2px}
+th button,td button{min-height:28px;padding:0 8px;font-size:13px;border-radius:var(--radius-sm)}
+select{min-height:32px;background:var(--ap-bg-000);border:1px solid var(--ap-line-200);border-radius:var(--radius-sm);padding:0 6px;color:var(--ap-ink)}
+.panel input:not([type=checkbox]):not([type=radio]),.panel select,.form input:not([type=checkbox]):not([type=radio]),.form select,.gatef input{min-height:36px;border:1px solid var(--ap-line-200);border-radius:var(--radius-md);background:var(--ap-bg-000);padding:0 10px;font-size:14px}
+.panel select,.form select{padding:0 8px}
+.lab{color:var(--ap-ink-muted);font-size:12px;font-weight:500}
+.q{color:var(--ap-ink-muted)}
+.err,.warnt{color:var(--ap-danger)}
+.h2{font:600 20px/26px var(--font-display);letter-spacing:-.01em;margin:24px 0 10px}
+.panel,.sheet,.banner,.livebar,.ready,.evlist{border-radius:var(--radius-lg);border-color:var(--ap-line-100);background:var(--ap-bg-100)}
+.panel{padding:12px 16px;gap:10px 20px;margin-bottom:12px}
+.clock{font:600 20px var(--font-mono);letter-spacing:-.01em}
+/* The page header: breadcrumb, then the title and the Race sheet | Beam activity switch. */
+.rshead{display:flex;flex-direction:column;gap:4px;margin:0 0 16px}
+.rshead .crumbs{margin:0;font-size:12px;color:var(--ap-ink-muted)}
+.rshead .crumbs a{color:inherit;text-decoration:none}.rshead .crumbs a:hover{text-decoration:underline}
+.rshead .top h1{margin:0}
+.views{border:0;border-radius:var(--radius-md);padding:4px;gap:4px;background:var(--ap-bg-200)}
+.views button{min-height:32px;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--ap-ink-muted);font-weight:500}
+.views button:hover{color:var(--ap-ink)}
+.views button.on{background:var(--ap-bg-300);color:var(--ap-ink)}
+.conn{color:var(--ap-ink-muted)}.conn.bad{color:var(--ap-danger)}
+/* Live or stopped: always said in words, with the colour beside them. */
+.livebar{padding:10px 12px 10px 16px;margin:0 0 12px}
+.livebar:not(.stopped){border-color:color-mix(in srgb,var(--ap-success) 45%,transparent);background:var(--ap-success-soft)}
+.livebar .dot{background:var(--ap-success)}
+.livebar.stopped{border-color:color-mix(in srgb,var(--ap-shop) 45%,transparent);background:var(--ap-shop-soft)}
+.livebar.stopped .dot{background:var(--ap-shop)}
+button.stop{background:var(--ap-danger);border-color:var(--ap-danger);color:var(--ap-bg-000);font-weight:700}
+button.stop:hover{filter:brightness(1.08);background:var(--ap-danger)}
+.banner{padding:10px 16px;margin:0 0 12px}
+.banner.oncourse{border-color:color-mix(in srgb,var(--ap-shop) 45%,transparent);background:var(--ap-shop-soft)}
+.ready{border-left:4px solid var(--ap-shop);padding:12px 16px;margin-bottom:12px}
+.ready.go{border-left-color:var(--ap-success)}
+.ready li.no{background:var(--ap-shop-soft);border-radius:var(--radius-sm)}
+.ready li.no::before{color:var(--ap-shop)}
+/* Set tabs: the one you're looking at is raised; the live one has a green dot. */
+.sets{gap:6px;margin:0 0 12px}
+.sets .tab{border-radius:var(--radius-md);background:transparent;border-color:transparent;color:var(--ap-ink-muted)}
+.sets .tab:hover{color:var(--ap-ink);border-color:var(--ap-line-200)}
+.sets .tab.view{background:var(--ap-bg-200);border-color:var(--ap-line-200);color:var(--ap-ink)}
+.sets .dot{background:var(--ap-success)}
+/* Tables: the design's data-table header row. */
+.evlist th,.sheet thead th{background:var(--ap-bg-100)}
+.evlist thead th{font-size:11px;line-height:16px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ap-ink-subtle)}
+.evlist td,.evlist th{padding:12px 16px}
+.evlist tr:hover td{background:var(--ap-bg-200)}
+th,td{border-bottom-color:var(--ap-line-100)}
+tr.course td{background:var(--ap-bg-200)}
+.legend{color:var(--ap-ink-muted);font-size:12px;margin:10px 2px}
+/* Tags (the old "pill"): the design's pill label, coloured only beside a word. */
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 8px;border:0;border-radius:999px;font-size:12px;font-weight:500;background:var(--ap-bg-300);color:var(--ap-ink)}
+.pill.live,.pill.ok{background:var(--ap-success-soft);color:var(--ap-success)}
+.pill.finished,.pill.off{background:var(--ap-bg-300);color:var(--ap-ink-muted)}
+dialog{border-color:var(--ap-line-100);border-radius:var(--radius-lg);background:var(--ap-bg-100);box-shadow:var(--ap-shadow-pop);padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog textarea{background:var(--ap-bg-000);border-color:var(--ap-line-200);border-radius:var(--radius-md);font-family:var(--font-mono)}
+#menu{border-radius:var(--radius-md);border-color:var(--ap-line-200);background:var(--ap-bg-100);box-shadow:var(--ap-shadow-pop)}
+.toast{border-radius:var(--radius-md)}
+button.danger{background:var(--ap-danger);border-color:var(--ap-danger);color:var(--ap-bg-000)}
+button.danger:disabled{background:var(--ap-bg-200);border-color:var(--ap-line-200);color:var(--ap-ink-muted)}
+#askB input{min-height:36px;border:1px solid var(--ap-line-200);border-radius:var(--radius-md);background:var(--ap-bg-000);padding:0 10px;font-size:14px}
+/* Tailwind's reset takes every margin away, dialogs' centring included: put it back. */
+dialog{margin:auto}
+dialog h2{margin:0 0 10px}
+dialog p{margin:0 0 10px}
+
 /* The Start times dialog. */
 .stmode{display:flex;flex-direction:column;gap:6px;margin:0 0 12px}
 .stmode label{display:flex;gap:8px;align-items:baseline;font-size:14px}
