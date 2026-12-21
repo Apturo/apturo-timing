@@ -98,7 +98,9 @@ export class LedgerStack extends Stack {
     task.addToExecutionRolePolicy(ssmDecrypt);
     task.addToTaskRolePolicy(new iam.PolicyStatement({
       actions: ['ses:SendEmail', 'ses:SendRawEmail'],
-      resources: [`arn:aws:ses:${this.region}:${this.account}:identity/*`],
+      // A sending identity can have a default configuration set (Apturo's apturo.app does), and
+      // SES then checks permission on that too: without it, every email is refused.
+      resources: [`arn:aws:ses:${this.region}:${this.account}:identity/*`, `arn:aws:ses:${this.region}:${this.account}:configuration-set/*`],
     }));
 
     // No desiredCount: deploys keep whatever it is now (the waker and sleeper set it).

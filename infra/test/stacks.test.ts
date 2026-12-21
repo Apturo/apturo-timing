@@ -156,4 +156,12 @@ describe('the hosted ledger', () => {
     bare.shared.resourceCountIs('AWS::Budgets::Budget', 0);
     bare.shared.resourceCountIs('AWS::CloudWatch::Alarm', 0);
   });
+
+  it("may send email as the domain's identity, through its configuration set if it has one", () => {
+    const policies = Object.values(t.production.findResources('AWS::IAM::Policy')) as { Properties: { PolicyDocument: { Statement: { Action: unknown; Resource: unknown }[] } } }[];
+    const ses = policies.flatMap((p) => p.Properties.PolicyDocument.Statement).find((st) => JSON.stringify(st.Action).includes('ses:SendEmail'))!;
+    const resources = JSON.stringify(ses.Resource);
+    expect(resources).toContain(':identity/*');
+    expect(resources).toContain(':configuration-set/*');
+  });
 });
