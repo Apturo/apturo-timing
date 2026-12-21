@@ -303,3 +303,7 @@ a.promo.card b{color:var(--ink);font-weight:500}
 a.promo.card{text-align:left;margin-left:auto;margin-right:auto}
 /* "Starting the ledger" over the page when it went to sleep while the page was open */
 .waking{position:fixed;inset:0;z-index:50;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(2px);overflow:auto}
+/* An uploader's impulses, as they arrive */
+table.imps td.t{font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+table.imps tr.newimp td{animation:hitflash 1.6s}
+table.imps tr.testrow td{color:var(--q)}

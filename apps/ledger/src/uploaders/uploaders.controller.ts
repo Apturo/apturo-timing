@@ -68,6 +68,16 @@ export class UploadersController {
     return this.uploaders.fired(afterSeq && SeqString.safeParse(afterSeq).success ? BigInt(afterSeq) : null);
   }
 
+  /**
+   * This uploader's impulses (its admins and operators only, like its keys: times aren't
+   * shown to everyone). Without afterSeq, the latest 50; then pass nextAfterSeq for newer ones.
+   */
+  @Get(':id/impulses')
+  async impulses(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query('afterSeq') afterSeq?: string) {
+    await this.uploaders.mustSee(id, this.viewer(req));
+    return this.uploaders.impulses(id, afterSeq && SeqString.safeParse(afterSeq).success ? BigInt(afterSeq) : null);
+  }
+
   @Get()
   list(@Req() req: AuthedRequest) {
     return this.uploaders.list(this.viewer(req));

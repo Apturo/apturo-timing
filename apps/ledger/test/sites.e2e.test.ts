@@ -93,6 +93,23 @@ describe('uploaders', () => {
     const { impulses } = await new LedgerClient({ baseUrl: t.url, token: undefined, fetch: ada.fetch }).listImpulses({ afterSeq: String(BigInt(res.results[0]!.seq!) - 1n) });
     expect(impulses[0]).toMatchObject({ channel: 'C9', identifier: '42' });
   });
+
+  it("shows an uploader's impulses to its admins only, latest first page then newer ones", async () => {
+    for (let i = 0; i < 52; i++) await fire(beam.key, 'C0', `11:00:${String(i).padStart(2, '0')}.000`);
+    const first = (await sam.call('GET', `/v1/uploaders/${beam.id}/impulses`)).json;
+    expect(first.impulses).toHaveLength(50);
+    expect(first.impulses.at(-1)).toMatchObject({ channel: 'C0', deviceTime: '11:00:51.000' });
+    expect(first.impulses[0].deviceTime).toBe('11:00:02.000');
+    await fire(beam.key, 'C1', '11:01:00.000');
+    const next = (await sam.call('GET', `/v1/uploaders/${beam.id}/impulses?afterSeq=${first.nextAfterSeq}`)).json;
+    expect(next.impulses.map((i: { channel: string }) => i.channel)).toEqual(['C1']);
+    const none = (await sam.call('GET', `/v1/uploaders/${beam.id}/impulses?afterSeq=${next.nextAfterSeq}`)).json;
+    expect(none).toEqual({ impulses: [], nextAfterSeq: next.nextAfterSeq });
+    // Times aren't for everyone: not for someone who only sees the uploader; operators do.
+    expect((await kim.call('GET', `/v1/uploaders/${beam.id}/impulses`)).status).toBe(403);
+    expect((await ada.call('GET', `/v1/uploaders/${beam.id}/impulses`)).json.impulses).toHaveLength(50);
+    expect((await sam.call('GET', `/v1/uploaders/${randomUUID()}/impulses`)).status).toBe(404);
+  });
 });
 
 describe('sites and configurations', () => {
