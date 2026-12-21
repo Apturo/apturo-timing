@@ -29,7 +29,7 @@ lightQuery.addEventListener('change', followScheme);
 import {
   type ActionEntry, type ActionInput, type AddPersonResponse, type LiveUploader, type SiteSummary, chanKey, type EventPeople, type EventRole, type Column, ConsoleClient, type Crossing, effectiveColumns, type EventDetail, insertBySeq,
   atOf, boatsOnCourse, DAY_MICROS, eventGroup, type EventSummary, foldLog, type Invitation, todayIn, fromLedger, lastUndoable, type LiveConflict, liveSetId, newRowsOnly, orderWarnings,
-  ON_COURSE_WINDOW_MICROS, parseStartList, type PastedRow, type Replay, replay, type Row, runLabels, setOf, type SheetColumn, type SheetImpulse,
+  ON_COURSE_WINDOW_MICROS, parseStartList, type PastedRow, type Replay, moveRowActions, replay, type Row, runLabels, setOf, type SheetColumn, type SheetImpulse,
   type SheetState, span, swapped, Timeline, type PersonalKey,
 } from '@apturo-timing/race-sheet';
 
@@ -1143,7 +1143,7 @@ function sheetTable(R: Replay): string {
     const dns = r.status === 'DNS' || R.dns.has(r.id), dnf = r.status === 'DNF';
     const course = !!s && !!R.finish && !f && !r.status;
     const L = r.locked || e.state.finished ? ' disabled' : '';
-    h += `<tr class="${course ? 'course' : dns || dnf ? 'out' : ''}${r.locked ? ' locked' : ''}"><td class="bibc" data-row="${esc(r.id)}"><input class="bib" data-key="bib-${esc(r.id)}" data-bib="${esc(r.id)}" value="${esc(r.bib)}" aria-label="Bib"${L}></td>${hasNames ? `<td class="nmc"><input class="pname" data-key="pn-${esc(r.id)}" data-pname="${esc(r.id)}" value="${esc(r.name)}" title="${esc(r.name)}" aria-label="Name"${e.state.finished ? ' disabled' : ''}></td>` : ''}${hasRuns ? `<td class="runc"><input class="runl" data-key="run-${esc(r.id)}" data-runl="${esc(r.id)}" value="${esc(r.label)}" placeholder="${esc(r.label ? '' : runPh(r.id))}" aria-label="Run label" title="Type a label such as Rerun; leave blank for automatic numbering"${L}></td>` : ''}<td class="stc"><select data-status="${esc(r.id)}" aria-label="Status"${L}><option value=""${r.status ? '' : ' selected'}>–</option><option${r.status === 'DNS' ? ' selected' : ''}>DNS</option><option${r.status === 'DNF' ? ' selected' : ''}>DNF</option></select></td><td class="sch"><input class="schi" data-key="sch-${esc(r.id)}" data-sch="${esc(r.id)}" value="${esc(r.sched)}" placeholder="–" inputmode="numeric" aria-label="Scheduled start" title="Scheduled start time, for example 10:02:00"${L}></td>`;
+    h += `<tr data-rid="${esc(r.id)}" class="${course ? 'course' : dns || dnf ? 'out' : ''}${r.locked ? ' locked' : ''}"><td class="bibc" data-row="${esc(r.id)}">${r.locked || e.state.finished ? '<span class="rgrip off"></span>' : `<span class="rgrip" draggable="true" data-rowgrip="${esc(r.id)}" title="Drag to move this boat in the start order (times already on the sheet stay with their boats)" aria-hidden="true">⋮⋮</span>`}<input class="bib" data-key="bib-${esc(r.id)}" data-bib="${esc(r.id)}" value="${esc(r.bib)}" aria-label="Bib"${L}></td>${hasNames ? `<td class="nmc"><input class="pname" data-key="pn-${esc(r.id)}" data-pname="${esc(r.id)}" value="${esc(r.name)}" title="${esc(r.name)}" aria-label="Name"${e.state.finished ? ' disabled' : ''}></td>` : ''}${hasRuns ? `<td class="runc"><input class="runl" data-key="run-${esc(r.id)}" data-runl="${esc(r.id)}" value="${esc(r.label)}" placeholder="${esc(r.label ? '' : runPh(r.id))}" aria-label="Run label" title="Type a label such as Rerun; leave blank for automatic numbering"${L}></td>` : ''}<td class="stc"><select data-status="${esc(r.id)}" aria-label="Status"${L}><option value=""${r.status ? '' : ' selected'}>–</option><option${r.status === 'DNS' ? ' selected' : ''}>DNS</option><option${r.status === 'DNF' ? ' selected' : ''}>DNF</option></select></td><td class="sch"><input class="schi" data-key="sch-${esc(r.id)}" data-sch="${esc(r.id)}" value="${esc(r.sched)}" placeholder="–" inputmode="numeric" aria-label="Scheduled start" title="Scheduled start time, for example 10:02:00"${L}></td>`;
     const W = orderWarnings(R, r, vis);
     for (const c of vis) {
       const w = W.get(c.id), wc = w ? (w.kind === 'missed' ? ' wmiss' : ' wbad') : '', wt = w ? esc(w.messages.join('. ')) : '';
@@ -1907,7 +1907,7 @@ document.addEventListener('click', (e) => {
     if (d.unlock) { const r = rowOf(d.unlock); if (r) void send({ type: 'row.unlock', setId: ev.view!, rowId: r.id }).then((ok) => ok && toast(`Bib ${r.bib} unlocked. Its times stay where they are.`)); return; }
     if (d.lock) { const r = rowOf(d.lock); if (r) void send({ type: 'rows.lock', setId: ev.view!, rowIds: [r.id], copied: false, pins: pinsFor([r]) }).then((ok) => ok && toast(`Bib ${r.bib} locked`)); return; }
     if (d.rerun) { addRerun(d.rerun); return; }
-    if (d.rowmv) { const [rid, dd] = d.rowmv.split('|'); void send({ type: 'row.move', setId: ev.view!, rowId: rid!, delta: Number(dd) }); return; }
+    if (d.rowmv) { const [rid, dd] = d.rowmv.split('|'); moveRow(rid!, Number(dd)); return; }
     if (d.rowdel) { const r = rowOf(d.rowdel); if (!r) return; if (r.locked) { toast(LOCKED_MSG); return; } void send({ type: 'rows.remove', setId: ev.view!, rowIds: [r.id] }).then((ok) => ok && toast(`Row for bib ${r.bib} removed. Undo brings it back.`)); return; }
     if (d.recover) { const [rw, pd] = d.recover.split('|'); openRecover(rw!, pd!); return; }
     if (d.rec) { const [k, ch, rw, pd] = d.rec.split('|'); recover(k!, ch!, rw!, pd!); return; }
@@ -2101,24 +2101,86 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && (sel !== null || cellSel)) { sel = null; cellSel = null; keyText = keyErr = ''; render(); }
 });
 
-// Drag and drop: times between cells, columns by their grip.
-let drag: { col?: string; g?: string } | null = null;
+/**
+ * Move a boat in the start order (a held-up competitor going later, say). Times already on the
+ * sheet stay with their boats; only times still to come follow the new order. One undo.
+ */
+function moveRow(rowId: string, delta: number) {
+  const e = ev!, set = viewSet();
+  if (!set || !delta) return;
+  if (isLocked(rowId)) { toast(LOCKED_MSG); return; }
+  const i = set.rows.findIndex((r) => r.id === rowId);
+  if (i < 0) return;
+  const j = Math.max(0, Math.min(set.rows.length - 1, i + delta));
+  if (j === i) return;
+  const acts = moveRowActions(e.log, e.imps, set.id, rowId, j - i);
+  const bib = set.rows[i]!.bib;
+  const rest = set.rows.filter((r) => r.id !== rowId);
+  const where = j === 0 ? 'now first' : `now after bib ${rest[j - 1]!.bib}`;
+  void send(acts.length === 1 ? acts[0]! : { type: 'many', actions: acts as never })
+    .then((ok) => ok && toast(`Bib ${bib} moved: ${where}.${acts.length > 1 ? ' Times already on the sheet stayed with their boats.' : ''}`));
+}
+
+// Drag and drop: times between cells, columns by their grip, rows (boats) by theirs.
+let drag: { col?: string; g?: string; row?: string } | null = null;
+/** Where a dragged row would go: before or after the row under the pointer. */
+const rowDrop = (e: DragEvent): { tr: HTMLElement; after: boolean } | null => {
+  const tr = (e.target as HTMLElement).closest?.<HTMLElement>('tr[data-rid]');
+  if (!tr) return null;
+  const r = tr.getBoundingClientRect();
+  return { tr, after: e.clientY > r.top + r.height / 2 };
+};
+const clearRowDrop = () => document.querySelectorAll('.rdrop-before,.rdrop-after').forEach((x) => x.classList.remove('rdrop-before', 'rdrop-after'));
 document.addEventListener('dragstart', (e) => {
   const t = e.target as HTMLElement;
+  const rg = t.closest?.<HTMLElement>('[data-rowgrip]');
+  if (rg) {
+    drag = { row: rg.dataset.rowgrip! };
+    if (e.dataTransfer) {
+      e.dataTransfer.setData('text/plain', JSON.stringify(drag));
+      e.dataTransfer.effectAllowed = 'move';
+      const tr = rg.closest('tr');
+      if (tr) e.dataTransfer.setDragImage(tr, 20, 20);
+    }
+    return;
+  }
   const g = t.closest?.<HTMLElement>('[data-col]'), s = t.closest?.<HTMLElement>('[data-g]');
   drag = g ? { col: g.dataset.col! } : s ? { g: s.dataset.g! } : null;
   if (drag && e.dataTransfer) { e.dataTransfer.setData('text/plain', JSON.stringify(drag)); e.dataTransfer.effectAllowed = 'move'; }
 });
 const dropTarget = (e: DragEvent) => drag && (drag.col ? (e.target as HTMLElement).closest<HTMLElement>('th.ch') : (e.target as HTMLElement).closest<HTMLElement>('td.c'));
 document.addEventListener('dragover', (e) => {
+  if (drag?.row) {
+    const d = rowDrop(e);
+    clearRowDrop();
+    if (!d) return;
+    e.preventDefault();
+    d.tr.classList.add(d.after ? 'rdrop-after' : 'rdrop-before');
+    return;
+  }
   const t = dropTarget(e);
   if (!t) return;
   e.preventDefault();
   document.querySelectorAll('.over').forEach((x) => x !== t && x.classList.remove('over'));
   if (!t.matches('td')) t.classList.add('over');
 });
-document.addEventListener('dragend', () => { drag = null; document.querySelectorAll('.over').forEach((x) => x.classList.remove('over')); });
+document.addEventListener('dragend', () => { drag = null; clearRowDrop(); document.querySelectorAll('.over').forEach((x) => x.classList.remove('over')); });
 document.addEventListener('drop', (e) => {
+  if (drag?.row) {
+    const d = rowDrop(e), from = drag.row;
+    drag = null;
+    clearRowDrop();
+    if (!d) return;
+    e.preventDefault();
+    if (ev?.state.finished) { toast(FINISHED_MSG); return; }
+    const rows = viewSet()?.rows ?? [];
+    const i = rows.findIndex((r) => r.id === from), t = rows.findIndex((r) => r.id === d.tr.dataset.rid);
+    if (i < 0 || t < 0) return;
+    // Its new place in the list once it has been taken out of its old one.
+    const j = d.after ? (t >= i ? t : t + 1) : (t > i ? t - 1 : t);
+    moveRow(from, j - i);
+    return;
+  }
   const t = dropTarget(e);
   if (!t || !drag) return;
   e.preventDefault();

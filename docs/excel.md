@@ -85,6 +85,7 @@ Every fix is one move, with no "are you sure?" boxes, and everything can be undo
 | Times are on the wrong boat, or a boat overtook | Drag the time to the right row (two times swap) |
 | A time went missing | Right-click the cell, **Recover time**, and pick it from every time recorded around then |
 | A beam missed and the backup timekeeper radios a time | Right-click the cell, **Key in backup time**, and type it (time of day, or run time) |
+| A competitor is held up and will start later | Drag the grip (⋮⋮) beside their bib to where they now start. Times already on the sheet stay put |
 | A boat needs a rerun | Right-click its bib, **Add rerun** |
 
 Times are never deleted. Anything voided or moved can be brought back.

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Action, Column, LogEntry } from './actions.js';
 import { boatsOnCourse, elapsed, insertBySeq, orderWarnings, replay, type SheetImpulse, Timeline } from './replay.js';
 import { foldLog, lastUndoable } from './state.js';
+import { moveRowActions } from './move-row.js';
 import { newRowsOnly, parseStartList, runLabels } from './start-list.js';
 
 const SRC = 'timy-a';
@@ -331,6 +332,51 @@ describe('start lists', () => {
   it('numbers repeated bibs, skipping labelled rows', () => {
     const rows = ['11', '11', '11', '12'].map((b, i) => ({ id: 'x' + i, bib: b, name: '', sched: '', label: i === 1 ? 'Rerun' : '', status: '' as const, locked: false, copied: false }));
     expect([...runLabels(rows).values()]).toEqual(['run 1', 'Rerun', 'run 2', '']);
+  });
+});
+
+describe('moving a boat in the start order', () => {
+  const move = (s: Sheet, row: string, delta: number) => {
+    const acts = moveRowActions(s.log, s.imps, 's1', row, delta);
+    s.act(acts.length === 1 ? acts[0]! : { type: 'many', actions: acts as never });
+    return acts;
+  };
+
+  it('lets a held-up boat go later: the next start goes to the boat behind it', () => {
+    const s = heats(['11', '12', '13']);
+    s.fire('C0', '10:00:00.0');
+    const acts = move(s, 'r12', 1);
+    expect(acts).toEqual([{ type: 'row.move', setId: 's1', rowId: 'r12', delta: 1 }]); // no times to keep
+    s.fire('C0', '10:01:00.0');
+    s.fire('C0', '10:02:00.0');
+    const r = s.r();
+    expect([t(r, 'r11', 'start'), t(r, 'r13', 'start'), t(r, 'r12', 'start')]).toEqual(['10:00:00.0', '10:01:00.0', '10:02:00.0']);
+  });
+
+  it('keeps every time already on the sheet with its boat', () => {
+    const s = heats(['11', '12', '13', '30']);
+    s.fire('C0', '10:00:00.0');
+    s.fire('C0', '10:01:00.0');
+    s.fire('C5', '10:01:30.0');
+    // Bib 30 dragged to the top, above boats that have started and finished.
+    move(s, 'r30', -3);
+    const r = s.r();
+    expect([t(r, 'r11', 'start'), t(r, 'r12', 'start'), t(r, 'r11', 'finish'), t(r, 'r30', 'start')]).toEqual(['10:00:00.0', '10:01:00.0', '10:01:30.0', null]);
+    // The next start goes to the first boat without one, which is now bib 30.
+    s.fire('C0', '10:02:00.0');
+    expect(t(s.r(), 'r30', 'start')).toBe('10:02:00.0');
+  });
+
+  it('is one step: one undo puts the order and the times back', () => {
+    const s = heats(['11', '12', '13']);
+    s.fire('C0', '10:00:00.0');
+    s.fire('C0', '10:01:00.0');
+    move(s, 'r13', -2);
+    expect(foldLog(s.log).sets[0]!.rows.map((x) => x.bib)).toEqual(['13', '11', '12']);
+    s.act({ type: 'undo', target: s.last });
+    const r = s.r();
+    expect(foldLog(s.log).sets[0]!.rows.map((x) => x.bib)).toEqual(['11', '12', '13']);
+    expect([t(r, 'r11', 'start'), t(r, 'r12', 'start'), t(r, 'r13', 'start')]).toEqual(['10:00:00.0', '10:01:00.0', null]);
   });
 });
 

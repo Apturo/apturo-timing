@@ -181,6 +181,7 @@ A race day is a series of named sets, such as Heats, Semi-finals and Finals, eac
 **Reruns and run labels.** A competitor whose run was obstructed can be granted a rerun, so bib 11 might race three times in a two-run race: run 1, a rerun, then run 2. Each row has a free-text run label. Left blank, repeated bibs are numbered 1, 2 automatically; typed, the label replaces the number, so a sport can use its own word (Rerun, Re-ride, Run 1 again). Numbering skips labelled rows, so bib 11's rows read 1, Rerun, 2.
 
 - **Add rerun**, from right-clicking a bib, inserts a row for that bib labelled Rerun as the next start. Right-clicking a bib also moves a row up or down, or removes it.
+- **Out of order.** A competitor who is held up and goes later is dragged by the grip beside their bib to where they now start. The markers follow the new order, so the next start lands on the right boat. Times already on the sheet stay with the boats they're on (pinned, if the new order would otherwise move them); only times still to come follow the new order. Locked rows can't be dragged. One Undo puts the order back.
 - A start list pasted from Excel can include a label as a third column, after the start time.
 - Which run counts is decided in Excel or race control, not here. The race sheet only records each run's times under its label, and Copy all includes the label.
 
