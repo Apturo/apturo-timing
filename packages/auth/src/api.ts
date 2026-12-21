@@ -156,17 +156,24 @@ export type AuditEntry = z.infer<typeof AuditEntry>;
 
 /** A small fetch client for the sign-in API, used by the console. Cookies carry the session. */
 export class AuthClient {
-  constructor(private readonly baseUrl = '') {}
+  /** f: e.g. the console's fetch, which wakes a sleeping hosted ledger and tries again. */
+  constructor(private readonly baseUrl = '', private readonly f: typeof fetch = (...a) => fetch(...a)) {}
 
   private async call<T>(method: string, path: string, schema: z.ZodType<T>, body?: unknown): Promise<T> {
-    const res = await fetch(`${this.baseUrl}/v1/auth${path}`, {
+    const res = await this.f(`${this.baseUrl}/v1/auth${path}`, {
       method,
       credentials: 'same-origin',
       headers: body === undefined ? {} : { 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();
-    const json: unknown = text ? JSON.parse(text) : null;
+    let json: unknown = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      // Not the ledger answering: e.g. a proxy's error page while it's starting or asleep.
+      throw new AuthError(res.status, `The ledger didn't answer (HTTP ${res.status}). Try again in a minute.`);
+    }
     if (!res.ok) {
       const msg = (json as { message?: unknown } | null)?.message;
       throw new AuthError(res.status, typeof msg === 'string' ? msg : Array.isArray(msg) ? msg.join('; ') : `HTTP ${res.status}`);

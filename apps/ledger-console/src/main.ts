@@ -44,8 +44,19 @@ const watchedFetch: typeof fetch = async (...a) => {
   if (res.status === 401) queueMicrotask(signedOut);
   return res;
 };
-const api = new ConsoleClient({ baseUrl: location.origin, token, actor: actor || undefined, fetch: watchedFetch });
-const ledger = new LedgerClient({ baseUrl: location.origin, token, fetch: watchedFetch });
+/**
+ * For what people do: if a hosted ledger has gone to sleep since the page loaded, the load
+ * balancer answers instead (502–504, not JSON) and the request never reached the ledger.
+ * Then wake it, say so over the page (keeping what was typed), and send it again once it's up.
+ */
+const wakingFetch: typeof fetch = async (input, init) => {
+  const res = await watchedFetch(input, init);
+  if (![502, 503, 504].includes(res.status) || (res.headers.get('content-type') ?? '').includes('json')) return res;
+  await untilAwake();
+  return watchedFetch(input, init);
+};
+const api = new ConsoleClient({ baseUrl: location.origin, token, actor: actor || undefined, fetch: wakingFetch });
+const ledger = new LedgerClient({ baseUrl: location.origin, token, fetch: wakingFetch });
 /**
  * For refreshes nobody asked for (status kept fresh on screen). They say so, so a page
  * left open doesn't count as someone using the ledger: hosted ledgers sleep when idle.
@@ -126,7 +137,7 @@ let me: User | null = null;
 let sessionId: string | null = null;
 /** Can anyone make an account from the sign-in page (network mode)? */
 let signupOpen = false;
-const auth = new AuthClient();
+const auth = new AuthClient('', wakingFetch);
 // ---------- a sleeping ledger ----------
 // A hosted ledger stops when nobody's using it, and its page is served separately so it
 // still loads. A load balancer then answers for it (502–504, not JSON) until it's started.
@@ -146,7 +157,39 @@ let lastWake = 0;
 function wakeLedger(): void {
   if (Date.now() - lastWake < 60_000) return;
   lastWake = Date.now();
-  void ledger.wake().catch(() => { /* it may not be reachable at all */ });
+  void waker.wake().catch(() => { /* it may not be reachable at all */ });
+}
+/** Its own client: asking a sleeping ledger to wake mustn't itself wait for it to wake. */
+const waker = new LedgerClient({ baseUrl: location.origin });
+
+let waiting: Promise<void> | null = null;
+/**
+ * Wake a ledger that went to sleep while this page was open, with "Starting the ledger" over
+ * the page until it answers. Everything that finds it asleep at once waits on the same wake.
+ */
+function untilAwake(): Promise<void> {
+  waiting ??= (async () => {
+    await promotionReady;
+    const cover = document.createElement('div');
+    cover.className = 'waking';
+    cover.setAttribute('role', 'status');
+    cover.innerHTML = `<div class="starting"><h1><span class="spin"></span> Starting the ledger</h1>
+      <p>Nobody had used it for a while, so it went to sleep. It takes about a minute to start, then carries on with what you were doing.</p>
+      ${promoHtml('starting', 'card')}</div>`;
+    document.body.append(cover);
+    try {
+      lastWake = 0;
+      for (;;) {
+        wakeLedger();
+        await new Promise((res) => setTimeout(res, 3000));
+        if (!(await ledgerAsleep())) return;
+      }
+    } finally {
+      cover.remove();
+      waiting = null;
+    }
+  })();
+  return waiting;
 }
 
 /** At start-up: if the ledger is asleep, wake it and say so until it answers. */
