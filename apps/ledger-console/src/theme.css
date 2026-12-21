@@ -1,0 +1,136 @@
+/* Apturo Ledger's look: Tailwind v4 with the Apturo design system's tokens (from the design
+   handoff). Dark by default; the "light" class on <html> switches every token to light.
+   The older stylesheet (style.css: the race sheet and pages not redone yet) sits in a layer
+   below Tailwind's components and utilities, so they always win over it. */
+@layer theme, base, legacy, components, utilities;
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/jetbrains-mono";
+@import "./style.css" layer(legacy);
+@source "./";
+@source "../index.html";
+
+@custom-variant light (&:where(.light, .light *));
+
+:root, .dark {
+  --ap-bg-000: #0b0f14;
+  --ap-bg-100: #12171e;
+  --ap-bg-200: #19202a;
+  --ap-bg-300: #222a36;
+  --ap-line-100: #1e2530;
+  --ap-line-200: #2c3542;
+  --ap-ink: #eef2f6;
+  --ap-ink-muted: #9ba7b6;
+  --ap-ink-subtle: #7c8898;
+  --ap-action: #eef2f6;
+  --ap-action-ink: #0b0f14;
+  --ap-focus: #9d8cff;
+  --ap-shop: #f5a524;   --ap-shop-soft: rgba(245,165,36,0.14);
+  --ap-coach: #a193ff;  --ap-coach-soft: rgba(161,147,255,0.14);
+  --ap-clip: #4cc3f7;   --ap-clip-soft: rgba(76,195,247,0.14);
+  --ap-drip: #2dd4bf;   --ap-drip-soft: rgba(45,212,191,0.14);
+  --ap-success: #4ade80; --ap-success-soft: rgba(74,222,128,0.12);
+  --ap-danger: #f87171;  --ap-danger-soft: rgba(248,113,113,0.12);
+  --ap-shadow-pop: 0 8px 24px rgba(0,0,0,0.45);
+  color-scheme: dark;
+}
+.light {
+  --ap-bg-000: #f5f6f8;
+  --ap-bg-100: #ffffff;
+  --ap-bg-200: #f0f2f5;
+  --ap-bg-300: #e4e8ed;
+  --ap-line-100: #e6e9ee;
+  --ap-line-200: #d3d8df;
+  --ap-ink: #0f1720;
+  --ap-ink-muted: #556070;
+  --ap-ink-subtle: #6b7584;
+  --ap-action: #0f1720;
+  --ap-action-ink: #ffffff;
+  --ap-focus: #6d28d9;
+  --ap-shop: #b45309;   --ap-shop-soft: rgba(180,83,9,0.10);
+  --ap-coach: #6d28d9;  --ap-coach-soft: rgba(109,40,217,0.09);
+  --ap-clip: #0369a1;   --ap-clip-soft: rgba(3,105,161,0.09);
+  --ap-drip: #0f766e;   --ap-drip-soft: rgba(15,118,110,0.09);
+  --ap-success: #15803d; --ap-success-soft: rgba(21,128,61,0.10);
+  --ap-danger: #b91c1c;  --ap-danger-soft: rgba(185,28,28,0.08);
+  --ap-shadow-pop: 0 8px 24px rgba(15,23,32,0.10);
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-ground: var(--ap-bg-000);
+  --color-surface: var(--ap-bg-100);
+  --color-raised: var(--ap-bg-200);
+  --color-track: var(--ap-bg-300);
+  --color-line: var(--ap-line-100);
+  --color-line-strong: var(--ap-line-200);
+  --color-ink: var(--ap-ink);
+  --color-muted: var(--ap-ink-muted);
+  --color-subtle: var(--ap-ink-subtle);
+  --color-action: var(--ap-action);
+  --color-action-ink: var(--ap-action-ink);
+  --color-focus: var(--ap-focus);
+  --color-shop: var(--ap-shop);   --color-shop-soft: var(--ap-shop-soft);
+  --color-coach: var(--ap-coach); --color-coach-soft: var(--ap-coach-soft);
+  --color-clip: var(--ap-clip);   --color-clip-soft: var(--ap-clip-soft);
+  --color-drip: var(--ap-drip);   --color-drip-soft: var(--ap-drip-soft);
+  --color-success: var(--ap-success); --color-success-soft: var(--ap-success-soft);
+  --color-danger: var(--ap-danger);   --color-danger-soft: var(--ap-danger-soft);
+  --shadow-pop: var(--ap-shadow-pop);
+}
+
+@theme {
+  --font-sans: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+}
+
+@layer base {
+  body { background: var(--ap-bg-000); color: var(--ap-ink); font-family: var(--font-sans); }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--ap-focus); outline-offset: 2px; }
+}
+
+@layer components {
+  /* Type styles from the design system */
+  .t-greeting { font-family: var(--font-display); font-size: 32px; line-height: 38px; font-weight: 600; letter-spacing: -0.02em; }
+  .t-section  { font-family: var(--font-display); font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: -0.01em; }
+  .t-card     { font-family: var(--font-display); font-size: 16px; line-height: 22px; font-weight: 600; }
+  .t-figure   { font-family: var(--font-display); font-size: 28px; line-height: 32px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .t-overline { font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+
+  .card { background: var(--ap-bg-100); border: 1px solid var(--ap-line-100); border-radius: var(--radius-lg); }
+  .field { height: 40px; width: 100%; border-radius: var(--radius-md); border: 1px solid var(--ap-line-200); background: var(--ap-bg-000); padding: 0 12px; font-size: 14px; color: var(--ap-ink); }
+  .field::placeholder { color: var(--ap-ink-subtle); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: var(--radius-md); font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .btn-primary { background: var(--ap-action); color: var(--ap-action-ink); }
+  .btn-secondary { background: var(--ap-bg-200); color: var(--ap-ink); border: 1px solid var(--ap-line-200); }
+  .btn-danger { background: var(--ap-danger-soft); color: var(--ap-danger); border: 1px solid var(--ap-danger); }
+  .tag { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+
+  /* Data tables */
+  .dt { width: 100%; border-collapse: separate; border-spacing: 0; overflow: clip; font-size: 14px; }
+  .dt thead th { text-align: left; font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ap-ink-subtle); padding: 10px 16px; border-bottom: 1px solid var(--ap-line-100); white-space: nowrap; }
+  .dt td, .dt tbody th { padding: 12px 16px; border-bottom: 1px solid var(--ap-line-100); vertical-align: middle; }
+  .dt tbody tr:last-child > * { border-bottom: 0; }
+  .dt tbody tr:hover > * { background: var(--ap-bg-200); }
+}
+
+/* Pages not redone yet: their header (breadcrumb, then the title) in the design's type. */
+@layer components {
+  .phead { display: flex; flex-direction: column; gap: 4px; margin-bottom: 24px; }
+  .phead .crumbs { margin: 0; font-size: 12px; color: var(--ap-ink-muted); }
+  .phead .crumbs a { color: inherit; text-decoration: none; }
+  .phead .crumbs a:hover { text-decoration: underline; }
+  .phead h1 { margin: 0; font-family: var(--font-display); font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; }
+}
+
+/* A data table whose header row stays in view while its box scrolls; rows that just arrived flash. */
+@layer components {
+  .dt-sticky thead th { position: sticky; top: 0; z-index: 1; background: var(--ap-bg-100); }
+  .dt tr.newimp > * { animation: hitflash 1.6s; }
+}

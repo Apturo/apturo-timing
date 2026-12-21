@@ -138,7 +138,7 @@ export function initPlaces(ctx: PlacesContext) {
   let draft: { siteId: string; configId: string | null; name: string; uploaderIds: string[]; columns: Column[]; filter: string } | null = null;
   let siteEditing = false;
 
-  const nav = (here: string) => `<p class="crumbs"><a href="#/">Events</a>${here}</p>`;
+  const nav = (here: string) => `<p class="crumbs"><a href="#/">Dashboard</a>${here}</p>`;
   const isMine = (u: UploaderWithKeys) => ctx.mode() === 'local' ? true : u.admins.some((a) => a.id === ctx.me()?.id);
   const upName = (id: string) => allUploaders.find((u) => u.id === id)?.name ?? id.slice(0, 8);
   const status = (u: UploaderWithKeys) => statusHtml(u, esc, live.find((x) => x.uploaderId === u.id));
@@ -256,10 +256,10 @@ export function initPlaces(ctx: PlacesContext) {
       ${u.organisations.length ? `<div><span class="lab">Organisations</span> ${orgText(u)}</div>` : ''}
     </div><span class="gap" style="flex:1"></span>
     <div class="grp"><button data-pl="clone" data-id="${esc(id)}" title="Your own copy: same name, device and sites, its own key, you as its admin">Clone</button></div></div>
-    ${u.canManage ? '<h2 class="h2">Impulses</h2><div id="plImps"><p class="q">Loading…</p></div>' : ''}
+    ${u.canManage ? '<section class="card mb-6 overflow-hidden" id="plImps"><p class="m-0 p-5 text-sm text-muted">Loading…</p></section>' : ''}
     ${detailsHtml(u, id, net, sites, usedAt, linked)}`;
     const page = location.hash;
-    if (u.canManage) watchImpulses(id, page);
+    if (u.canManage) watchImpulses(id, page, false);
     keepFresh(page, async () => {
       const [fresh] = await Promise.all([ctx.bgLedger.getUploader(id), load(true)]);
       const el = document.getElementById('plUpStatus');
@@ -268,30 +268,67 @@ export function initPlaces(ctx: PlacesContext) {
   }
 
   /**
-   * An uploader's impulses as they arrive (its admins only), newest first: every 2 s while
-   * its page is open. Background requests, so a page left open doesn't keep the ledger awake.
+   * An uploader's impulses as they arrive (its admins only), newest first, checked every 2 s
+   * while the page is open. Background requests, so a page left open doesn't keep the ledger
+   * awake. On its page, the latest 5 and a link to them all; on the impulses page, every one
+   * in a box that scrolls, a channel filter, and older ones 50 at a time.
    */
-  function watchImpulses(id: string, page: string) {
-    const KEEP = 100;
+  function watchImpulses(id: string, page: string, full: boolean) {
+    const KEEP = full ? 2000 : 5;
     let shown: Impulse[] = [];
     let after: string | null = null;
     let first = true;
+    let channel = '';
+    let olderDone = false;
     const draw = (fresh: Set<string>) => {
       const el = document.getElementById('plImps');
       if (!el) return;
       // Scrolled down to look at older ones: keep them in place as new rows arrive on top.
-      const box = el.querySelector<HTMLElement>('.impscroll');
+      const box = el.querySelector<HTMLElement>('.impbox');
       const keep = box && box.scrollTop > 0 ? { top: box.scrollTop, height: box.scrollHeight } : null;
-      el.innerHTML = shown.length ? `<div class="impscroll"><table class="evlist imps"><thead><tr><th>Timy #</th><th>Channel</th><th>Timy time</th><th>Arrived</th><th></th></tr></thead><tbody>
-        ${shown.map((i) => `<tr class="${fresh.has(i.seq) ? 'newimp' : ''}${isTestImpulse(i) ? ' testrow' : ''}">
-          <td>${i.deviceNumber ?? ''}</td><td>${esc(i.channel)}</td><td class="t">${esc(i.deviceTime)}</td>
-          <td title="${esc(new Date(i.receivedAt).toLocaleString())}">${esc(new Date(i.receivedAt).toLocaleTimeString())}</td>
-          <td class="q">${esc(i.flags.join(', '))}</td></tr>`).join('')}
-        </tbody></table></div>${shown.length >= KEEP ? `<p class="q">The latest ${KEEP}.</p>` : ''}`
-        : '<div class="evlist empty">No impulses yet. Fire a beam, or press <b>Send a test impulse</b> in Apturo Uploader.</div>';
-      const now = el.querySelector<HTMLElement>('.impscroll');
+      const channels = [...new Set(shown.map((i) => i.channel))].sort();
+      const rows = shown.filter((i) => !channel || i.channel === channel);
+      const head = `<div class="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-3">
+        ${full ? `<span class="text-sm text-muted">Newest first, as they arrive</span>` : '<h2 class="t-section m-0">Impulses</h2>'}
+        <div class="flex items-center gap-2">
+          ${full ? `<label class="sr-only" for="plImpCh">Channel</label><select id="plImpCh" class="field h-9 w-auto"><option value="">All channels</option>${channels.map((c) => `<option${c === channel ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>` : ''}
+          <span class="tag bg-success-soft text-success" title="New impulses appear as they arrive"><span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>Live</span>
+          ${full ? '' : `<a href="${esc(page)}/impulses" class="text-sm font-medium no-underline hover:underline">Show all →</a>`}
+        </div></div>`;
+      const table = rows.length ? `<div class="impbox overflow-auto ${full ? 'max-h-[65vh]' : ''}"><table class="dt dt-sticky min-w-[560px]"><thead><tr><th scope="col">Timy #</th><th scope="col">Channel</th><th scope="col">Timy time</th><th scope="col">Arrived</th><th scope="col">Note</th></tr></thead><tbody>
+        ${rows.map((i) => `<tr class="${fresh.has(i.seq) ? 'newimp' : ''}">
+          <td class="font-mono text-muted">${i.deviceNumber ?? '–'}</td>
+          <td>${isTestImpulse(i) ? `<span class="tag bg-coach-soft text-coach">${esc(i.channel)}</span>` : `<span class="tag bg-track text-ink">${esc(i.channel)}</span>`}</td>
+          <td class="font-mono ${isTestImpulse(i) ? 'text-muted' : ''}">${esc(i.deviceTime)}</td>
+          <td class="text-muted" title="${esc(new Date(i.receivedAt).toLocaleString())}">${esc(new Date(i.receivedAt).toLocaleTimeString())}</td>
+          <td class="text-muted">${esc(i.flags.join(', '))}</td></tr>`).join('')}
+        </tbody></table></div>`
+        : `<p class="m-0 px-5 pb-5 text-sm text-muted">${shown.length ? 'None on this channel yet.' : 'No impulses yet. Fire a beam, or press <b>Send a test impulse</b> in Apturo Uploader.'}</p>`;
+      const foot = full && shown.length ? `<div class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3">
+        <span class="text-sm text-muted">${plural(rows.length, 'impulse')}${channel ? ` on ${esc(channel)}` : ''}</span>
+        ${olderDone ? '<span class="text-sm text-muted">That\'s all of them.</span>' : '<button type="button" id="plImpOlder" class="btn btn-secondary h-9">Load older</button>'}</div>` : '';
+      el.innerHTML = head + table + foot;
+      const now = el.querySelector<HTMLElement>('.impbox');
       if (now && keep) now.scrollTop = keep.top + (now.scrollHeight - keep.height);
     };
+    const el = document.getElementById('plImps');
+    el?.addEventListener('change', (e) => {
+      if ((e.target as HTMLElement).id !== 'plImpCh') return;
+      channel = (e.target as HTMLSelectElement).value;
+      draw(new Set());
+    });
+    el?.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('#plImpOlder');
+      if (!b || !shown.length) return;
+      b.disabled = true;
+      b.textContent = 'Loading…';
+      void ctx.ledger.uploaderImpulses(id, null, shown.at(-1)!.seq).then((r) => {
+        if (location.hash !== page) return;
+        if (r.impulses.length < 50) olderDone = true;
+        shown = shown.concat([...r.impulses].reverse()).slice(0, KEEP);
+        draw(new Set());
+      }, (x) => { toast(errText(x)); draw(new Set()); });
+    });
     const poll = async () => {
       if (location.hash !== page) return;
       try {
@@ -299,6 +336,7 @@ export function initPlaces(ctx: PlacesContext) {
         if (location.hash !== page) return;
         after = r.nextAfterSeq ?? after;
         if (r.impulses.length || first) {
+          if (first && r.impulses.length < 50) olderDone = true;
           shown = [...r.impulses].reverse().concat(shown).slice(0, KEEP);
           draw(first ? new Set() : new Set(r.impulses.map((i) => i.seq)));
           first = false;
@@ -307,6 +345,22 @@ export function initPlaces(ctx: PlacesContext) {
       window.setTimeout(() => void poll(), 2000);
     };
     void poll();
+  }
+
+  /** All of an uploader's impulses, live, on a page of their own (its admins only). */
+  async function showImpulses(id: string) {
+    const page = location.hash;
+    let u: UploaderWithKeys;
+    try { u = await ledger.getUploader(id); } catch (e) {
+      $('#app').innerHTML = header(nav(' › <a href="#/uploaders">Uploaders</a>') + '<h1>Impulses</h1>') + `<p class="err">${esc(errText(e))}</p>`;
+      return;
+    }
+    if (location.hash !== page) return;
+    document.title = `${u.name}: impulses`;
+    $('#app').innerHTML = header(nav(` › <a href="#/uploaders">Uploaders</a> › <a href="#/uploaders/${esc(id)}">${esc(u.name)}</a>`) + '<h1>Impulses</h1>')
+      + (u.canManage ? '<section class="card overflow-hidden" id="plImps"><p class="m-0 p-5 text-sm text-muted">Loading…</p></section>'
+        : `<p class="q">Only ${esc(u.name)}'s admins can see its times.</p>`);
+    if (u.canManage) watchImpulses(id, page, true);
   }
 
   /** An uploader's status lines: online, last impulse, check-in, device, clock, queue, software. */
@@ -779,6 +833,7 @@ export function initPlaces(ctx: PlacesContext) {
     // The link an uploader prints with its pairing code.
     if ((m = /^#\/pair\/([A-Za-z0-9-]{4,20})$/.exec(hash))) { pairCode = m[1]!.toUpperCase(); location.replace('#/uploaders'); return true; }
     if ((m = /^#\/uploaders\/([0-9a-f-]{36})$/.exec(hash))) { void showUploader(m[1]!); return true; }
+    if ((m = /^#\/uploaders\/([0-9a-f-]{36})\/impulses$/.exec(hash))) { void showImpulses(m[1]!); return true; }
     if (hash === '#/sites') { void showSites(); return true; }
     if (ctx.mode() === 'network' && hash === '#/organisations') { void showOrganisations(); return true; }
     if (ctx.mode() === 'network' && (m = /^#\/organisations\/([0-9a-f-]{36})$/.exec(hash))) { void showOrganisation(m[1]!); return true; }

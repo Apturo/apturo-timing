@@ -103,6 +103,10 @@ describe('uploaders', () => {
     await fire(beam.key, 'C1', '11:01:00.000');
     const next = (await sam.call('GET', `/v1/uploaders/${beam.id}/impulses?afterSeq=${first.nextAfterSeq}`)).json;
     expect(next.impulses.map((i: { channel: string }) => i.channel)).toEqual(['C1']);
+    // Further back: the 50 before the first page's oldest.
+    const older = (await sam.call('GET', `/v1/uploaders/${beam.id}/impulses?beforeSeq=${first.impulses[0].seq}`)).json;
+    expect(older.impulses.map((i: { deviceTime: string }) => i.deviceTime).slice(-2)).toEqual(['11:00:00.000', '11:00:01.000']);
+    expect(older.impulses.every((i: { seq: string }) => BigInt(i.seq) < BigInt(first.impulses[0].seq))).toBe(true);
     const none = (await sam.call('GET', `/v1/uploaders/${beam.id}/impulses?afterSeq=${next.nextAfterSeq}`)).json;
     expect(none).toEqual({ impulses: [], nextAfterSeq: next.nextAfterSeq });
     // Times aren't for everyone: not for someone who only sees the uploader; operators do.

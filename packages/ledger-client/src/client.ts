@@ -87,9 +87,9 @@ export class LedgerClient {
     return UploaderWithKeys.array().parse(await this.request('GET', '/v1/uploaders'));
   }
 
-  /** An uploader's impulses (its admins only): the latest 50, or those after afterSeq. */
-  async uploaderImpulses(id: string, afterSeq?: string | null): Promise<ListImpulsesResponse> {
-    const q = afterSeq ? `?afterSeq=${encodeURIComponent(afterSeq)}` : '';
+  /** An uploader's impulses (its admins only): the latest 50, those after afterSeq, or the 50 before beforeSeq. */
+  async uploaderImpulses(id: string, afterSeq?: string | null, beforeSeq?: string | null): Promise<ListImpulsesResponse> {
+    const q = afterSeq ? `?afterSeq=${encodeURIComponent(afterSeq)}` : beforeSeq ? `?beforeSeq=${encodeURIComponent(beforeSeq)}` : '';
     return ListImpulsesResponse.parse(await this.request('GET', `/v1/uploaders/${id}/impulses${q}`));
   }
 

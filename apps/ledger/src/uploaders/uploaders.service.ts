@@ -4,7 +4,7 @@ import {
   type CreateUploaderRequest, type FiredResponse, type Impulse, type NewUploaderKey, ONLINE_WITHIN_MS, type UpdateUploaderRequest, type Uploader,
   type UploaderKey, type UploaderStatus, type UploaderWithKeys,
 } from '@apturo-timing/ledger-client';
-import { and, asc, desc, eq, gt, inArray, isNull, max, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lt, max, ne, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { generateKey } from '../auth/keys.js';
 import { toImpulse } from '../impulses/impulses.service.js';
@@ -137,12 +137,14 @@ export class UploadersService {
 
   /**
    * An uploader's impulses, for its page in the console: without afterSeq the latest
-   * RECENT (oldest first), otherwise what arrived after it. Only its admins see them.
+   * RECENT (oldest first), otherwise what arrived after it; with before, the RECENT that
+   * arrived before that (for looking further back). Only its admins see them.
    */
-  async impulses(id: string, after: bigint | null): Promise<{ impulses: Impulse[]; nextAfterSeq: string | null }> {
+  async impulses(id: string, after: bigint | null, before: bigint | null = null): Promise<{ impulses: Impulse[]; nextAfterSeq: string | null }> {
     await this.row(id);
     const rows = after === null
-      ? (await this.db.select().from(impulses).where(eq(impulses.uploaderId, id)).orderBy(desc(impulses.seq)).limit(RECENT)).reverse()
+      ? (await this.db.select().from(impulses).where(before === null ? eq(impulses.uploaderId, id) : and(eq(impulses.uploaderId, id), lt(impulses.seq, before)))
+        .orderBy(desc(impulses.seq)).limit(RECENT)).reverse()
       : await this.db.select().from(impulses).where(and(eq(impulses.uploaderId, id), gt(impulses.seq, after))).orderBy(asc(impulses.seq)).limit(200);
     return { impulses: rows.map(toImpulse), nextAfterSeq: (rows.at(-1)?.seq ?? after)?.toString() ?? null };
   }
