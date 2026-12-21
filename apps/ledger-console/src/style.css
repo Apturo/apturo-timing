@@ -84,9 +84,6 @@ input.key{width:12ch;font-size:16px;padding:6px 8px;border:2px solid var(--acc);
 .reccur b{font-size:17px;font-variant-numeric:tabular-nums}
 .ri .miss{color:var(--q);font-size:13px;text-decoration:line-through;align-self:center}
 .ri.vd .rt b{text-decoration:line-through}
-aside{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
-aside h2{font:500 18px var(--font-display);margin:0 0 2px}
-aside.over{box-shadow:0 0 0 2px var(--acc)}
 .ti{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);margin-top:6px;cursor:grab;font-variant-numeric:tabular-nums}
 .ti.vd .t{text-decoration:line-through}
 .ti .q{flex-basis:100%}
@@ -104,8 +101,9 @@ details li{margin:2px 0}
 td.c.k-backup,.ti.k-backup,.sw.backup{background:var(--amb)!important}
 td.c.k-button,.ti.k-button,.sw.button{background:var(--vio)!important}
 td.c.k-hand,.ti.k-hand,.sw.handc{background:var(--handbg)!important}
-.tag{font-size:11px;font-weight:600;border:1px solid;border-radius:4px;padding:0 4px;margin-left:4px;vertical-align:1px}
-.tag.backup,.tag.not{color:var(--ambi)}.tag.button{color:var(--vioi)}.tag.hand{color:var(--acc)}
+/* A recovered time's channel kind (backup, button) in Recover time. */
+.ktag{font-size:11px;font-weight:600;border:1px solid;border-radius:4px;padding:0 4px;margin-left:4px;vertical-align:1px}
+.ktag.backup,.ktag.not{color:var(--ambi)}.ktag.button{color:var(--vioi)}.ktag.hand{color:var(--acc)}
 .chips{margin-left:6px;white-space:nowrap}.chip+.chip{margin-left:2px}
 .chip{display:inline-block;font-size:10.5px;line-height:1;padding:3px 4px!important;min-height:0!important;border-radius:4px;border:1px solid var(--line);background:transparent;color:var(--q)}
 .chip.use{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -302,11 +300,3 @@ a.promo.card b{color:var(--ink);font-weight:500}
 a.promo.card{text-align:left;margin-left:auto;margin-right:auto}
 /* "Starting the ledger" over the page when it went to sleep while the page was open */
 .waking{position:fixed;inset:0;z-index:50;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(2px);overflow:auto}
-/* An uploader's impulses, as they arrive */
-table.imps td.t{font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-table.imps tr.newimp td{animation:hitflash 1.6s}
-table.imps tr.testrow td{color:var(--q)}
-/* A fixed-height box that scrolls, its header row staying in view */
-.impscroll{max-height:360px;overflow-y:auto;border-radius:12px;border:1px solid var(--line)}
-.impscroll table.imps{margin:0;border:0;border-radius:0;overflow:visible}
-.impscroll table.imps thead th{position:sticky;top:0;z-index:1;background:var(--card)}

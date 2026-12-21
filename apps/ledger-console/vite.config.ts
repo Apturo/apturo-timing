@@ -8,5 +8,6 @@ export default defineConfig({
     port: 5173,
     proxy: { '/v1': { target: process.env.LEDGER_URL ?? 'http://127.0.0.1:3100', changeOrigin: true } },
   },
-  build: { outDir: 'dist', target: 'es2022', sourcemap: true },
+  // Never inline files as data: addresses: the console's CSP allows fonts from its own origin only.
+  build: { outDir: 'dist', target: 'es2022', sourcemap: true, assetsInlineLimit: 0 },
 });
