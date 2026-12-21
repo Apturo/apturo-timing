@@ -32,6 +32,13 @@ th.ch.over{box-shadow:inset 3px 0 0 var(--acc)}
 .hd2{margin-top:4px;font-weight:400;font-size:13px;color:var(--q)}
 .grip{cursor:grab;padding:4px 6px;border-radius:6px;color:var(--q);user-select:none;font-size:13px;letter-spacing:-2px}
 .grip:hover{background:var(--btn);color:var(--ink)}
+/* Dragging a boat to another place in the start order. */
+td.bibc{white-space:nowrap}
+.rgrip{display:inline-block;width:18px;cursor:grab;color:var(--q);user-select:none;font-size:13px;letter-spacing:-2px;opacity:.35;vertical-align:middle}
+.rgrip.off{cursor:default}
+tr:hover .rgrip:not(.off){opacity:1}
+tr.rdrop-before > td{box-shadow:inset 0 3px 0 var(--acc)}
+tr.rdrop-after > td{box-shadow:inset 0 -3px 0 var(--acc)}
 input.nm{font-weight:600;border:1px solid transparent;background:transparent;border-radius:6px;padding:3px 5px;width:100%;min-width:70px}
 input.nm:hover,input.nm:focus{border-color:var(--line);background:var(--bg)}
 th button,td button{min-height:28px;padding:2px 8px;font-size:13px}
