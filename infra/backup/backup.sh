@@ -12,7 +12,9 @@ file=/tmp/ledger.dump
 pg_dump --format=custom --no-owner --no-privileges --dbname="$url" --file="$file"
 bytes=$(stat -c %s "$file")
 aws s3 cp "$file" "s3://$BUCKET/$key" --only-show-errors
-aws cloudwatch put-metric-data --namespace ApturoLedger --dimensions "Environment=$ENV_NAME" \
-  --metric-data "MetricName=BackupSucceeded,Value=1,Unit=Count" "MetricName=BackupBytes,Value=$bytes,Unit=Bytes"
+dim="{\"Name\":\"Environment\",\"Value\":\"$ENV_NAME\"}"
+aws cloudwatch put-metric-data --namespace ApturoLedger --metric-data \
+  "[{\"MetricName\":\"BackupSucceeded\",\"Value\":1,\"Unit\":\"Count\",\"Dimensions\":[$dim]},
+    {\"MetricName\":\"BackupBytes\",\"Value\":$bytes,\"Unit\":\"Bytes\",\"Dimensions\":[$dim]}]"
 echo "Saved s3://$BUCKET/$key ($bytes bytes)."
 echo "Restore with: pg_restore --no-owner --dbname=<an empty database> <the file>"
