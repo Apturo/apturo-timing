@@ -39,7 +39,10 @@ describe('uploaders', () => {
 
   it('stores only a hash of the key', async () => {
     const { rows } = await t.sql('select prefix, hash from ledger.uploader_keys');
-    expect(JSON.stringify(rows)).not.toContain(key.split('_')[2]);
+    // The secret is base64url, so it can contain _ itself: take everything after the prefix.
+    const secret = key.split('_').slice(2).join('_');
+    expect(secret).toHaveLength(32);
+    expect(JSON.stringify(rows)).not.toContain(secret);
   });
 
   it('rejects an invalid uploader', async () => {
