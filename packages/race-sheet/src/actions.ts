@@ -85,6 +85,8 @@ const BaseActionShape = z.discriminatedUnion('type', [
   z.object({ type: z.literal('live'), setId: SetId.nullable(), afterSeq: z.string().regex(/^\d+$/).default('0') }),
   /** "The next impulse on this column goes on this row." afterSeq is stamped by the server. */
   z.object({ type: z.literal('pointer'), setId: SetId, pt: Id, row: Id, afterSeq: z.string().regex(/^\d+$/).default('0') }),
+  /** Clear a cell (on) so no automatic time lands in it, for a time to be keyed in or recovered; off lets them land again. */
+  z.object({ type: z.literal('cell.clear'), setId: SetId, row: Id, pt: Id, on: z.boolean().default(true) }),
   /** Pause a column (on) or resume it: while paused, its new times land on no boat (Recover time finds them). Stamped like a pointer. */
   z.object({ type: z.literal('hold'), setId: SetId, pt: Id, on: z.boolean(), afterSeq: z.string().regex(/^\d+$/).default('0') }),
   /** Put a crossing (all its impulses) on a row and keep it there. Also un-voids it. */

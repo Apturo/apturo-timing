@@ -434,6 +434,43 @@ describe('probable time, for Recover time', () => {
   });
 });
 
+describe('clearing a cell (× on a time)', () => {
+  const race = () => {
+    const s = heats(['11', '12', '13', '14']);
+    s.fire('C0', '10:00:00.0'); s.fire('C0', '10:01:00.0'); s.fire('C0', '10:02:00.0');
+    const f11 = s.fire('C5', '10:01:30.0'), f12 = s.fire('C5', '10:02:31.0'), f13 = s.fire('C5', '10:03:32.0');
+    return { s, f11, f12, f13 };
+  };
+  const finishes = (s: Sheet) => ['r11', 'r12', 'r13'].map((r) => t(s.r(), r, 'finish'));
+
+  it('leaves the cell empty and every other time where it is', () => {
+    const { s, f12 } = race();
+    s.act({ type: 'many', actions: [{ type: 'void', seqs: [f12] }, { type: 'cell.clear', setId: 's1', row: 'r12', pt: 'finish', on: true }] });
+    expect(finishes(s)).toEqual(['10:01:30.0', null, '10:03:32.0']);
+    expect(s.r().cleared('r12', 'finish')).toBe(true);
+    // The next finish doesn't drop into the cleared cell either.
+    s.fire('C0', '10:03:00.0'); s.fire('C5', '10:04:33.0');
+    expect([t(s.r(), 'r12', 'finish'), t(s.r(), 'r14', 'finish')]).toEqual([null, '10:04:33.0']);
+  });
+  it('is different from a false-time void, where later times move up', () => {
+    const { s, f12 } = race();
+    s.act({ type: 'void', seqs: [f12] });
+    expect(finishes(s)).toEqual(['10:01:30.0', '10:03:32.0', null]);
+  });
+  it('takes a time keyed in or dragged there, and a cleared start is not DNS', () => {
+    const { s } = race();
+    const st12 = s.r().cell('r12', 'start')!.key;
+    s.act({ type: 'many', actions: [{ type: 'void', seqs: [st12] }, { type: 'cell.clear', setId: 's1', row: 'r12', pt: 'start', on: true }] });
+    let r = s.r();
+    expect([t(r, 'r12', 'start'), t(r, 'r13', 'start')]).toEqual([null, '10:02:00.0']);
+    expect(r.dns.has('r12')).toBe(false);
+    const k = s.fire('C0', '10:01:00.5');
+    s.act({ type: 'pin', seqs: [k], row: 'r12' });
+    r = s.r();
+    expect(t(r, 'r12', 'start')).toBe('10:01:00.5');
+  });
+});
+
 describe('action ids', () => {
   it('takes the ids the console makes, and refuses anything that could break out of the page', async () => {
     const { Action, chanKey } = await import('./index.js');

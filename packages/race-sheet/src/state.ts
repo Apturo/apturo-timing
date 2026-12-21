@@ -32,6 +32,8 @@ export interface RunSet {
   rows: Row[];
   pointers: Pointer[];
   holds: Hold[];
+  /** Cleared cells (`${rowId}|${columnId}`): no automatic time lands in them. */
+  cleared: Set<string>;
 }
 
 export interface Swap {
@@ -154,7 +156,7 @@ function apply(s: SheetState, a: Action): void {
   const set = 'setId' in a && a.setId ? s.sets.find((x) => x.id === a.setId) : undefined;
   switch (a.type) {
     case 'set.add':
-      if (!s.sets.some((x) => x.id === a.setId)) s.sets.push({ id: a.setId, name: a.name, rows: a.rows.map(newRow), pointers: [], holds: [] });
+      if (!s.sets.some((x) => x.id === a.setId)) s.sets.push({ id: a.setId, name: a.name, rows: a.rows.map(newRow), pointers: [], holds: [], cleared: new Set() });
       return;
     case 'set.rename':
       if (set) set.name = a.name;
@@ -209,6 +211,9 @@ function apply(s: SheetState, a: Action): void {
       return;
     case 'pointer':
       set?.pointers.push({ pt: a.pt, row: a.row, afterSeq: BigInt(a.afterSeq) });
+      return;
+    case 'cell.clear':
+      if (a.on) set?.cleared.add(`${a.row}|${a.pt}`); else set?.cleared.delete(`${a.row}|${a.pt}`);
       return;
     case 'hold':
       set?.holds.push({ pt: a.pt, on: a.on, afterSeq: BigInt(a.afterSeq) });
