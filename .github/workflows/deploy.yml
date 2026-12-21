@@ -49,7 +49,7 @@ jobs:
       APTURO_CERT_CLOUDFRONT: ${{ secrets.APTURO_CERT_CLOUDFRONT }}
       APTURO_CERT_REGIONAL: ${{ secrets.APTURO_CERT_REGIONAL }}
       APTURO_MAIL_FROM: ${{ vars.APTURO_MAIL_FROM }}
-      APTURO_GITHUB_REPO: ${{ github.repository }}
+      APTURO_GITHUB_REPO: ${{ vars.APTURO_GITHUB_REPO }}
       LEDGER_URL: https://ledger-staging.${{ vars.APTURO_ZONE_NAME }}
     steps:
       - uses: actions/checkout@v7
