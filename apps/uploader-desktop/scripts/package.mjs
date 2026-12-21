@@ -36,7 +36,20 @@ const common = {
 await build({ ...common, entryPoints: [path.join(root, 'src/main/main.ts')], outfile: path.join(out, 'main/main.js') });
 await build({ ...common, entryPoints: [path.join(root, 'src/engine/engine.ts')], outfile: path.join(out, 'engine/engine.js') });
 cpSync(path.join(root, 'dist/preload'), path.join(out, 'preload'), { recursive: true });
-cpSync(path.join(root, 'dist/renderer'), path.join(out, 'renderer'), { recursive: true });
+// The window's script is bundled too: it imports shared code (../shared), which a plain
+// copy of dist/renderer would leave behind, and the window would stay blank.
+cpSync(path.join(root, 'dist/renderer'), path.join(out, 'renderer'), {
+  recursive: true, filter: (f) => !/\.js(\.map)?$/.test(f),
+});
+await build({
+  entryPoints: [path.join(root, 'src/renderer/app.ts')], outfile: path.join(out, 'renderer/app.js'),
+  bundle: true, platform: 'browser', format: 'esm', target: 'chrome130', sourcemap: true, logLevel: 'warning',
+});
+// Nothing in the window may load files outside it.
+const windowJs = readFileSync(path.join(out, 'renderer/app.js'), 'utf8');
+if (/\bfrom\s*["']\.\.?\//.test(windowJs) || /\bimport\(\s*["']\.\.?\//.test(windowJs)) {
+  throw new Error("The window's bundle still imports a relative file");
+}
 
 // The bundled serialport looks for its native binary in <app>/prebuilds.
 const bindings = path.dirname(require.resolve('@serialport/bindings-cpp/package.json', { paths: [require.resolve('serialport')] }));

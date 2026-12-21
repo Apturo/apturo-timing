@@ -199,7 +199,7 @@ function renderWizard(): void {
   else if (w.step === 'ledger') html += ledgerStep(w);
   else if (w.step === 'connect') html += connectStep(w);
   else html += doneStep(w);
-  main.innerHTML = html;
+  main.innerHTML = `<div id="wizard">${html}</div>`;
   bindWizard();
   updateLive();
 }
@@ -356,8 +356,9 @@ function pairHtml(w: Wizard): string {
     const apturo = u?.settings.ledgerKind === 'apturo';
     return `<div class="status"><div class="head"><span class="spin"></span> Waiting for someone to type in this code</div>
       <div class="code">${esc(s.pairingCode)}</div>
-      <p>Sign in to ${esc(apturo ? 'Apturo' : hostOf(url))}, open <b>Uploaders</b> and type it in. Whoever does becomes this uploader's admin. The button below fills it in for you.</p>
-      <div class="actions"><button class="big primary" data-act="openpair">${apturo ? 'Open Apturo' : 'Open the console'}</button></div>
+      <p>Sign in to ${esc(apturo ? 'the Apturo ledger' : hostOf(url))}, open <b>Uploaders</b> and type it in, or paste it. Whoever does becomes this uploader's admin. The button below fills it in for you.</p>
+      <div class="actions"><button class="big primary" data-act="openpair">${apturo ? 'Open Apturo Ledger' : 'Open the console'}</button>
+        <button class="big" data-act="copypair">Copy code</button></div>
       <p class="small muted">Times from the Timy are kept safely on this computer meanwhile.</p></div>`;
   }
   if (s?.lastCheckIn && s.uploaderName) {
@@ -399,10 +400,25 @@ function describeTimy(timy: string): string {
   return timy || 'Not chosen';
 }
 
+let shownResult = '';
+/**
+ * When a step's result appears or changes (found, connected, failed), bring it into view:
+ * it's often below the fold on a small screen. Not on every redraw, so it doesn't fight scrolling.
+ */
+function revealResult(): void {
+  const st = main.querySelector<HTMLElement>('#probe .status, #lcheck .status, #pair .status');
+  if (!st) return;
+  const key = `${wiz?.step}|${st.className}`;
+  if (key === shownResult) return;
+  shownResult = key;
+  st.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
 /** Parts of the wizard that change while you watch, redrawn without touching inputs. */
 function updateLive(): void {
   const w = wiz;
   if (!w) return;
+  queueMicrotask(revealResult);
   if (w.step === 'timy') {
     const el = document.getElementById('probe');
     if (el) el.innerHTML = probeHtml(w);
@@ -513,13 +529,17 @@ async function runLedgerCheck(): Promise<void> {
 
 function bindWizard(): void {
   const w = wiz!;
-  main.querySelectorAll<HTMLElement>('[data-act]').forEach((el) => {
-    const act = el.dataset.act!;
-    if (el.tagName === 'SELECT') {
-      el.addEventListener('change', () => { w.baud = Number((el as HTMLSelectElement).value); w.probe = freshProbe(); void api.probeStop(); renderWizard(); });
-      return;
-    }
-    el.addEventListener('click', (ev) => { ev.preventDefault(); void wizardAction(act, el.dataset.v); });
+  // One listener for the whole step: the status boxes (#probe, #lcheck, #pair) are redrawn
+  // every second or so, and buttons inside them (Open Apturo Ledger, Copy code…) are new each time.
+  const root = document.getElementById('wizard')!;
+  root.addEventListener('click', (ev) => {
+    const el = (ev.target as HTMLElement).closest<HTMLElement>('[data-act]');
+    if (!el || el.tagName === 'SELECT' || !root.contains(el)) return;
+    ev.preventDefault();
+    void wizardAction(el.dataset.act!, el.dataset.v);
+  });
+  main.querySelectorAll<HTMLSelectElement>('select[data-act]').forEach((el) => {
+    el.addEventListener('change', () => { w.baud = Number(el.value); w.probe = freshProbe(); void api.probeStop(); renderWizard(); });
   });
   const tcp = document.getElementById('tcp') as HTMLInputElement | null;
   tcp?.addEventListener('input', () => {
@@ -601,6 +621,12 @@ async function wizardAction(act: string, v?: string): Promise<void> {
       }
       case 'pairagain': await api.forgetKey(w.id); return;
       case 'connectnext': w.step = 'done'; break;
+      case 'copypair': {
+        // Copied as shown (e.g. EU6-9RG): the console accepts it with or without the dash.
+        const code = state!.uploaders.find((x) => x.settings.id === w.id)?.stats?.pairingCode;
+        if (code) void navigator.clipboard.writeText(code).then(() => toast(`Copied ${code}`), () => toast("Couldn't copy: type the code in instead"));
+        return;
+      }
       case 'openconsole': {
         const u = state!.uploaders.find((x) => x.settings.id === w.id);
         if (u?.settings.ledgerUrl) await api.openExternal(u.settings.ledgerUrl);
