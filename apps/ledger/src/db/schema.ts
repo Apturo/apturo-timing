@@ -99,6 +99,9 @@ export const uploaderStatus = ledger.table('uploader_status', {
   software: text('software'),
   /** Gaps in the device's impulse numbers the uploader noticed (MissedImpulses[]). */
   missed: jsonb('missed').$type<MissedImpulses[]>(),
+  /** Someone cleared the missed-impulse warnings: gaps noticed up to then aren't shown. */
+  missedClearedAt: ts('missed_cleared_at'),
+  missedClearedBy: text('missed_cleared_by'),
 });
 
 /** Rate-limit counts per key (e.g. "signin|ip:1.2.3.4") in fixed windows. Expired rows are swept. */

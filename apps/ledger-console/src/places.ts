@@ -26,6 +26,10 @@ export interface PlacesContext {
   bgLedger: LedgerClient;
   me: () => User | null;
   mode: () => 'local' | 'network';
+  /** Local mode: the name the person typed (changes are recorded against it). */
+  actor: () => string | null;
+  /** After clearing an uploader's missed impulses somewhere that keeps its own copy (the ready check). */
+  onUploaderChanged?: (u: UploaderWithKeys) => boolean;
 }
 
 const ROLES: Role[] = ['start', 'split', 'finish', 'ignored'];
@@ -61,22 +65,33 @@ export function clockText(u: UploaderWithKeys): string | null {
   return Math.abs(ms) < 10 ? 'within 0.01 s of real time' : `${secs(ms)} ${ms < 0 ? 'behind' : 'ahead of'} real time`;
 }
 
-/** "#5" or "#1–#12", each gap with when it was noticed: impulses the device fired that its uploader never received. */
-export function missedText(u: UploaderWithKeys, esc: (s: unknown) => string): string | null {
+/**
+ * "#5" or "#1–#12", each gap with when it was noticed: impulses the device fired that its uploader
+ * never received. With `clear`, people who look after the uploader get a Clear button for old ones.
+ */
+export function missedText(u: UploaderWithKeys, esc: (s: unknown) => string, clear = false): string | null {
   const m = u.status?.missed ?? [];
   if (!m.length) return null;
-  return m.map((g) => `${g.from === g.to ? `#${g.from}` : `#${g.from}–#${g.to}`} <span class="q">(${esc(ago(g.noticedAt))})</span>`).join(', ');
+  return m.map((g) => `${g.from === g.to ? `#${g.from}` : `#${g.from}–#${g.to}`} <span class="q">(${esc(ago(g.noticedAt))})</span>`).join(', ')
+    + (clear ? clearMissedBtn(u, esc) : '');
+}
+
+/** Stops showing the gaps noticed so far (old ones nobody needs); gaps noticed later still show. */
+export function clearMissedBtn(u: UploaderWithKeys, esc: (s: unknown) => string, cls = 'linkish'): string {
+  return u.canManage && u.status?.missed.length
+    ? ` <button type="button" class="${cls}" data-pl="clearmissed" data-id="${esc(u.id)}" title="Stop showing these. Any gaps noticed from now on still show.">Clear</button>`
+    : '';
 }
 
 /** "online", "online, can't reach its device", "offline since …", "never checked in", then the last impulse and where it's live. */
-export function statusHtml(u: UploaderWithKeys, esc: (s: unknown) => string, liveOn?: LiveUploader | null): string {
+export function statusHtml(u: UploaderWithKeys, esc: (s: unknown) => string, liveOn?: LiveUploader | null, clear = false): string {
   const s = u.status;
   const head = !s
     ? recentlyActive(u) ? '<span class="pill ok">active</span>' : '<span class="q">never checked in</span>'
     : s.online
       ? `<span class="pill ok">online</span>${s.deviceConnected === false ? ' <b class="warnt">can\'t reach its device</b>' : ''}`
       : `<span class="pill off">offline</span> <span class="q">since ${esc(ago(s.checkedInAt))}</span>`;
-  const missed = missedText(u, esc);
+  const missed = missedText(u, esc, clear);
   return `${head} <span class="q">· last impulse ${esc(ago(u.lastImpulseAt))}</span>${missed ? ` · <b class="warnt">missed impulses</b> ${missed}` : ''}${liveOn ? ` · <b>live on ${esc(liveOn.eventName)}${liveOn.lead ? ` (${esc(liveOn.lead)})` : ''}</b>` : ''}`;
 }
 
@@ -141,7 +156,7 @@ export function initPlaces(ctx: PlacesContext) {
   const nav = (here: string) => `<p class="crumbs"><a href="#/">Dashboard</a>${here}</p>`;
   const isMine = (u: UploaderWithKeys) => ctx.mode() === 'local' ? true : u.admins.some((a) => a.id === ctx.me()?.id);
   const upName = (id: string) => allUploaders.find((u) => u.id === id)?.name ?? id.slice(0, 8);
-  const status = (u: UploaderWithKeys) => statusHtml(u, esc, live.find((x) => x.uploaderId === u.id));
+  const status = (u: UploaderWithKeys) => statusHtml(u, esc, live.find((x) => x.uploaderId === u.id), true);
   /** Fire to identify on the Uploaders page: which uploaders fired, and the channel. */
   let identifying: (() => void) | null = null;
   const identified = new Map<string, { channel: string; at: number }>();
@@ -652,6 +667,12 @@ export function initPlaces(ctx: PlacesContext) {
         return;
       case 'revoke':
         ask('Revoke this key?', '<p>An uploader using it can no longer send times. Make a new key first if it\'s still in use.</p>', 'Revoke', () => run(ledger.revokeKey(id, t.dataset.key!), 'Key revoked', again));
+        return;
+      case 'clearmissed':
+        void ledger.clearMissed(id, ctx.actor() ?? undefined).then((u) => {
+          toast('Missed impulses cleared. Any new gaps will still show.');
+          if (!ctx.onUploaderChanged?.(u)) again();
+        }, (x) => toast(errText(x)));
         return;
       case 'rmadmin': run(ledger.removeUploaderAdmin(id, t.dataset.user!), 'Admin removed', again); return;
       case 'unlink': run(api.unlinkUploader(t.dataset.site!, id), '', again); return;

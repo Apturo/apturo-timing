@@ -608,7 +608,17 @@ async function showAudit(more = false) {
 }
 
 // ---------- sites and uploaders (places.ts) ----------
-const places = initPlaces({ $, esc, toast, errText, ask, copy, header, api, ledger, bgApi, bgLedger, me: () => me, mode: () => appMode });
+const places = initPlaces({
+  $, esc, toast, errText, ask, copy, header, api, ledger, bgApi, bgLedger, me: () => me, mode: () => appMode, actor: () => actor || null,
+  // The race sheet's ready check keeps its own list: update it in place rather than reopening the sheet.
+  onUploaderChanged: (u) => {
+    void refreshProblems(true); // the nav's count of uploaders needing a look
+    if (!ev) return false;
+    ev.uploaders = ev.uploaders.map((x) => (x.id === u.id ? u : x));
+    render();
+    return true;
+  },
+});
 
 // ---------- routing ----------
 async function route() {
@@ -643,8 +653,8 @@ const dashboard = initDashboard({
 /** The red count on Uploaders: yours that need looking at. Checked at most every 30 s, in the background. */
 let problemCount = 0;
 let problemsAt = 0;
-async function refreshProblems() {
-  if (Date.now() - problemsAt < 30_000) return;
+async function refreshProblems(now = false) {
+  if (!now && Date.now() - problemsAt < 30_000) return;
   problemsAt = Date.now();
   try {
     const list = await bgLedger.listUploaders();
@@ -1298,7 +1308,7 @@ function readyHtml(e: Ev): string {
     items.push({ ok: null, html: `<b>${esc(u.name)}</b>: no clock check, because its Timy isn't sending the time each second.` });
   }
   for (const u of ups) {
-    const missed = missedText(u, esc);
+    const missed = missedText(u, esc, true);
     if (missed) items.push({ ok: null, html: `<b>${esc(u.name)}</b> never received its device's impulses ${missed}: they fired while the uploader wasn't running or connected. If they're from this race, find them in the device's memory or printout and key them in.` });
   }
   // Beams: every channel in a column should fire once. Each lights up as it does.
