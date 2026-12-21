@@ -300,3 +300,8 @@ a.promo.card b{color:var(--ink);font-weight:500}
 a.promo.card{text-align:left;margin-left:auto;margin-right:auto}
 /* "Starting the ledger" over the page when it went to sleep while the page was open */
 .waking{position:fixed;inset:0;z-index:50;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(2px);overflow:auto}
+/* Start countdown: a small dot on the bib of a boat due to start (pulsing for the last 5 s). */
+td.bibc{position:relative}
+td.bibc.due::after{content:"";position:absolute;right:6px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:var(--ok,#1f9d55)}
+td.bibc.due-go::after{animation:duepulse 1s ease-in-out infinite}
+@keyframes duepulse{50%{transform:scale(1.6);opacity:.55}}

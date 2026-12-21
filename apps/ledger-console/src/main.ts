@@ -14,6 +14,7 @@ import {
 } from '@apturo-timing/auth/api';
 import { type Impulse, isTestImpulse, LedgerClient, LedgerError, TEST_CHANNEL, type UploaderWithKeys } from '@apturo-timing/ledger-client';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
+import { beepsOn, dueState, scheduleBeeps, schedMs, setBeeps, testBeep, todMs, untilMs, type Due } from './countdown.js';
 import { ago, clockText, initPlaces, isOnline, likelyFirst, missedText, plural, recentlyActive, secs, statusHtml, watchFired } from './places.js';
 import { legalLink, legalLinks, showLegal } from './legal.js';
 import { promoHtml, promotionReady } from './promotion.js';
@@ -1060,6 +1061,7 @@ function render() {
   const live = st.sets.find((s) => s.id === liveSetId(st));
   const V = viewSet();
   const actV = mode === 'act';
+  dueBoats = st.finished || !live ? [] : waitingWithTimes(e, live.id, live.id === e.view && R ? R : null);
   document.title = `${e.detail.event.name} · ${actV ? 'Beam activity' : V?.name ?? 'Race sheet'}`;
 
   let h = wideHeader(`<p class="crumbs"><a href="#/events">Events</a> › ${esc(e.detail.event.name)}${e.detail.event.date ? ' · ' + esc(e.detail.event.date) : ''}${zoneNote(e.detail.event.timeZone)}${canLead() && !st.finished ? ' <button id="evDetails" class="linkish" title="Rename, or change the date or time zone">Edit</button>' : ''}${e.detail.event.siteId ? ` · <a href="#/sites/${esc(e.detail.event.siteId)}">${esc(e.detail.event.siteName ?? 'site')}</a>` : ''} <span class="conn${e.connected ? '' : ' bad'}">${e.connected ? '● connected' : e.asleep ? '● the ledger is asleep <button id="wakeLedger" class="linkish" title="Nobody was using it, so it stopped. It takes about a minute to start.">Wake it</button>' : '● reconnecting…'}</span></p>
@@ -1070,6 +1072,7 @@ function render() {
   h += `<div class="panel"><div class="grp"><span class="lab">Clock</span><span class="clock" id="clock">--:--:--</span></div>
     <div class="grp"><span class="lab">Uploaders</span><button id="timys">${st.uploaders.length ? st.uploaders.map((s) => esc(srcName(s))).join(', ') : appMode === 'network' ? 'Choose…' : 'All uploaders'}</button>${st.uploaders.length && !st.finished ? '<button id="swap" title="Swap a failed uploader for a spare">Swap…</button>' : ''}</div>
     ${st.finished ? '' : `<div class="grp"><button id="readyT" class="${readyShown(e) ? 'on' : ''}" aria-pressed="${readyShown(e)}">Ready check</button></div>`}
+    ${st.finished ? '' : `<div class="grp"><button id="cdbeeps" class="${beepsOn() ? 'on' : ''}" aria-pressed="${beepsOn()}" title="A beep each second for the last 5 seconds before a boat's scheduled start, and a long one at the start. This browser only.">Countdown beeps: ${beepsOn() ? 'on' : 'off'}</button></div>`}
     <div class="grp"><button id="undo"${lastUndoable(e.log, mine) && !st.finished ? '' : ' disabled'}>Undo</button></div>
     ${appMode === 'network' ? `<div class="grp"><button id="evPeople">People</button>${e.detail.event.myRole ? `<span class="q">You're ${e.detail.event.myRole === 'lead' ? 'a lead' : 'an official'}</span>` : ''}</div>` : ''}
     <span class="gap" style="flex:1"></span>${st.finished || !canLead() ? '' : '<button id="finishEv">Finish event</button>'}</div>`;
@@ -1352,7 +1355,38 @@ function beepNow(channel: string) {
 
 const gapText = (a: SheetImpulse, b: SheetImpulse) => formatSeconds({ micros: atOf(b) - atOf(a), decimals: Math.max(a.time.decimals, b.time.decimals) });
 const mss = (s: number) => (s >= 3600 ? Math.floor(s / 3600) + ':' + p2(Math.floor((s % 3600) / 60)) : Math.floor(s / 60)) + ':' + p2(Math.floor(s % 60));
+/**
+ * The live set's boats that haven't started and have a scheduled start: the countdown's
+ * candidates (its dot and beeps; see countdown.ts). Worked out on each render.
+ */
+let dueBoats: Due[] = [];
+function waitingWithTimes(e: Ev, setId: string, R0: Replay | null): Due[] {
+  const set = e.state.sets.find((s) => s.id === setId);
+  if (!set || !set.rows.some((r) => r.sched)) return [];
+  const R = R0 ?? replay(e.state, setId, e.imps);
+  return set.rows
+    .filter((r) => r.sched && !r.locked && !r.status && !(R.start && R.cell(r.id, R.start.id)) && schedMs(r.sched) !== null)
+    .map((r) => ({ rowId: r.id, bib: r.bib, sched: r.sched }));
+}
+/** The dot on a bib that's due to start, and the beeps. */
+function countdownTick() {
+  const e = ev;
+  if (!e) return;
+  const now = todMs(e.detail.event.timeZone ?? null);
+  scheduleBeeps(dueBoats, now);
+  const due = new Map(dueBoats.map((b) => [b.rowId, b]));
+  document.querySelectorAll<HTMLElement>('td.bibc[data-row]').forEach((td) => {
+    const b = due.get(td.dataset.row!);
+    const s = b ? dueState(untilMs(schedMs(b.sched)!, now)) : null;
+    td.classList.toggle('due', !!s?.dot);
+    td.classList.toggle('due-go', !!s?.dot && s.counting);
+    if (s?.dot) td.title = `Due to start at ${b!.sched}${s.left > 0 ? ` (in ${s.left} s)` : ''}`;
+    else td.removeAttribute('title');
+  });
+}
+
 function tick() {
+  countdownTick();
   const d = new Date();
   const clock = document.getElementById('clock');
   if (clock) clock.textContent = `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
@@ -2008,6 +2042,7 @@ document.addEventListener('click', (e) => {
       case 'copyall': copyAll(); return;
       case 'autohide': showHidden = false; void send({ type: 'settings', autoHide: !ev.state.autoHide }); return;
       case 'showhid': showHidden = !showHidden; render(); return;
+      case 'cdbeeps': setBeeps(!beepsOn()); if (beepsOn()) testBeep(); render(); toast(beepsOn() ? 'Countdown beeps on, in this browser.' : 'Countdown beeps off, in this browser. The dot still shows which boat is due.'); return;
       case 'beep': beep = !beep; if (beep) beepNow('C0'); render(); return;
       case 'actclear': actFrom = BigInt(lastSeq(ev) ?? 0); render(); toast('View cleared. Nothing was deleted; the ledger keeps every impulse.'); return;
     }
