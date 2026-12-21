@@ -347,6 +347,27 @@ describe('action ids', () => {
   });
 });
 
+describe('columns the sheet makes by itself', () => {
+  it('can be saved: hiding one sends every column, and the ledger takes their ids', async () => {
+    const { Action, effectiveColumns, channelColumnId } = await import('./index.js');
+    const uuid = '59b46f36-fc3a-4ac2-a440-34e18c4afc2b';
+    const s = new Sheet();
+    s.imps.push({ seq: '1', uploaderId: uuid, channel: 'C3', time: parseTimeOfDay('10:00:00.1234'), flags: [] });
+    s.imps.push({ seq: '2', uploaderId: uuid, channel: 'TEST', time: parseTimeOfDay('10:00:01.000'), flags: ['test'] });
+    const cols = effectiveColumns(foldLog(s.log), s.imps).map(({ auto: _a, ...c }) => c);
+    expect(cols.length).toBeGreaterThan(0);
+    cols[0]!.hidden = true;
+    expect(Action.safeParse({ type: 'columns', columns: cols }).success).toBe(true);
+    // One column per channel's ids too, and a channel key too long for the rule still fits.
+    expect(Action.safeParse({ type: 'columns', columns: [{ id: channelColumnId('ch', { uploaderId: uuid, channel: 'C0' }), name: 'C0', role: 'start', channels: [{ uploaderId: uuid, channel: 'C0' }], hidden: false }] }).success).toBe(true);
+    const long = channelColumnId('auto', { uploaderId: 'u'.repeat(64), channel: 'C'.repeat(64) });
+    expect(long).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+    expect(long).not.toBe(channelColumnId('auto', { uploaderId: 'v'.repeat(64), channel: 'C'.repeat(64) }));
+    // The same channel always gets the same id.
+    expect(channelColumnId('auto', { uploaderId: uuid, channel: 'C3' })).toBe(channelColumnId('auto', { uploaderId: uuid, channel: 'C3' }));
+  });
+});
+
 describe('logs from before uploaders were called that', () => {
   it('reads sourceId and the "sources" action as uploaders', async () => {
     const { Action, foldLog } = await import('./index.js');
