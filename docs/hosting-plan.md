@@ -1,6 +1,6 @@
 # Plan: hosting the Apturo ledger on AWS, and CI/CD
 
-Status: agreed (2026-12-21). **Phase 1 (the app changes) built 2026-12-21.** **Phase 2: the infrastructure (`infra/`) built, and staging deployed by hand 2026-12-21** at https://ledger-staging.apturo.app. It wakes from sleep in about 35 seconds. The GitHub deploy workflow (merge → staging) is still to do. Phases 3–4 aren't built yet. The RDS backup change below is done.
+Status: agreed (2026-12-21). **Phase 1 (the app changes) built 2026-12-21.** **Phase 2: the infrastructure (`infra/`) built, and staging deployed by hand 2026-12-21** at https://ledger-staging.apturo.app. It wakes from sleep in about 35 seconds. **The deploy workflow (merge → staging, `.github/workflows/deploy.yml`) built 2026-12-21**, with the GitHub environments `staging` (main only) and `production` (main and `ledger-v*` tags, a maintainer's approval). Phases 3–4 aren't built yet. The RDS backup change below is done.
 
 ## The idea
 
@@ -107,16 +107,18 @@ All in GitHub Actions. AWS is reached through **OpenID Connect**: GitHub proves 
 
 | When | What runs | AWS access |
 | --- | --- | --- |
-| Every pull request | The existing checks, plus building the Docker image and `cdk synth` | **None.** Pull requests, including ones from forks, can never reach AWS. |
+| Every pull request | The existing checks, plus building the Docker image and the infra tests (which synthesise the stacks without AWS) | **None.** Pull requests, including ones from forks, can never reach AWS. |
 | Merge to `main` | Build the image once (tagged with the commit), push it to ECR, deploy **staging** (`ledger-staging.apturo.app`), and run a smoke test there | The `staging` role, trusted only for `main` in the `staging` environment |
 | A release (`ledger-v1.2.3` tag) | Deploy the **same image** to **production**, after you approve it in GitHub | The `production` role, trusted only for the `production` environment, which needs a maintainer's approval |
 
 Each deploy:
 
-1. **Checks that no race is running.** If the ledger is awake with a live set or recent impulses, it waits, and gives up after an hour unless forced. A deploy never restarts the ledger mid-race.
-2. Uploads the console files to S3 and updates the service. A sleeping ledger isn't left on the old version: the deploy wakes it, so new migrations run and the smoke test proves it works.
-3. Runs the **smoke test**: `/health`, `/v1/info`, the console loads, and on staging a test uploader posts an impulse and reads it back.
+1. **Checks that no race is running** (`infra/scripts/deploy-check.mjs wait-quiet`). A race is a live set used in the last 2 hours, the same rule the sleeper uses; a sleeping ledger has none. It checks every 5 minutes and gives up after 5 hours (run the workflow again later). A deploy never restarts the ledger mid-race.
+2. Uploads the console files to S3 and updates the service (only the environment's stack: `ApturoLedgerShared` is deployed by hand). A sleeping ledger isn't left on the old version: the deploy wakes it, so new migrations run and the smoke test proves it works.
+3. Runs the **smoke test** (`deploy-check.mjs smoke`): wakes it, waits until `/v1/info` reports the new release (`LEDGER_RELEASE`, the image's commit), then checks `/health`, that the console loads and that `/metrics` can't be reached.
 4. Leaves it to the sleeper to put it back to sleep.
+
+Apturo's account details (account, VPC, security group, zone and certificates) are environment secrets, so the public logs show them as `***`; the region, zone name, private subnets' ranges and the email sender are environment variables. The account's role for each environment is `apturo-ledger-deploy-<environment>`.
 
 Staging uses its own database (`apturo_ledger_staging`) on the same server, and shares the load balancer with production through host-name rules.
 

@@ -43,6 +43,8 @@ const Schema = z
     LIMIT_INVITES_PER_DAY: z.coerce.number().int().min(0).default(200),
     /** Shown when people create a passkey, and in page titles. */
     SITE_NAME: z.string().min(1).max(80).default('Race timing'),
+    /** Which build this is (e.g. its commit), shown in /v1/info so a deploy can check it's running. */
+    LEDGER_RELEASE: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).optional(),
     /**
      * How invites and recovery links are emailed: log (development: written to
      * the log and saved in MAIL_LOG_DIR), ses (Amazon SES) or smtp (SMTP_URL).

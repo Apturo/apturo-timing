@@ -76,6 +76,8 @@ export class LedgerStack extends Stack {
         // The database server is small and shared with other Apturo apps: at most 4 connections
         // (2 held for live updates). Its login allows 10, so a deploy's overlap still fits.
         DATABASE_POOL_MAX: '4',
+        // The deploy workflow checks /v1/info reports this before calling a deploy done.
+        LEDGER_RELEASE: props.imageTag,
         MAIL_TRANSPORT: 'ses',
         MAIL_FROM: s.mailFrom,
         AWS_SES_REGION: s.region,

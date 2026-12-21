@@ -287,6 +287,8 @@ export type LedgerActivity = z.infer<typeof LedgerActivity>;
 export const LedgerInfo = z.object({
   mode: z.enum(['local', 'network']),
   siteName: z.string().nullish(),
+  /** Which build is running, if the ledger was told (LEDGER_RELEASE). */
+  release: z.string().nullish(),
   signup: z.string(),
   serverTime: z.string(),
   activity: LedgerActivity.optional(),
