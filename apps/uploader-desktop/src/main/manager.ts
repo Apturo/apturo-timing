@@ -4,10 +4,12 @@ import path from 'node:path';
 import { DiskQueue } from '@apturo-timing/uploader';
 import { type UtilityProcess, utilityProcess } from 'electron';
 import type { FromEngine, ToEngine } from '../shared/engine-messages.js';
-import type { EngineStats, UploaderSettings, UploaderView } from '../shared/types.js';
+import type { EngineStats, FeedEntry, UploaderSettings, UploaderView } from '../shared/types.js';
 import { assess, type Timing } from './health.js';
 
 const LOG_LINES = 3000;
+/** Impulses kept for the live view, per uploader. */
+const FEED_MAX = 300;
 const p2 = (n: number, w = 2) => String(n).padStart(w, '0');
 /** Local time, as people read it: 2026-12-21 14:03:56.032 */
 export function stamp(d = new Date()): string {
@@ -41,8 +43,9 @@ export interface ManagerOptions {
  * Runs each uploader in its own background process, restarts any that stop
  * unexpectedly, and keeps their logs and latest figures.
  */
-export class UploaderManager extends EventEmitter<{ changed: []; log: [string, string] }> {
+export class UploaderManager extends EventEmitter<{ changed: []; log: [string, string]; feed: [string, FeedEntry] }> {
   private readonly entries = new Map<string, Entry>();
+  private readonly feeds = new Map<string, FeedEntry[]>();
   private readonly logs = new Map<string, string[]>();
   private readonly files = new Map<string, WriteStream>();
   freeBytes: number | null = null;
@@ -87,6 +90,41 @@ export class UploaderManager extends EventEmitter<{ changed: []; log: [string, s
     }
     f.write(stamped + '\n');
     this.emit('log', id, stamped);
+  }
+
+  /** The latest impulses (oldest first), as the live view shows them. Kept while the app runs. */
+  feed(id: string): FeedEntry[] {
+    return (this.feeds.get(id) ?? []).map((e) => ({ ...e }));
+  }
+
+  private queued(id: string, e: FeedEntry): void {
+    const list = this.feeds.get(id) ?? [];
+    // A restarted uploader may queue an id again (it can't, but never show it twice).
+    if (list.some((x) => x.id === e.id)) return;
+    list.push(e);
+    if (list.length > FEED_MAX) list.splice(0, list.length - FEED_MAX);
+    this.feeds.set(id, list);
+    this.emit('feed', id, { ...e });
+  }
+
+  private delivered(id: string, results: { id: string; seq: string | null; status: FeedEntry['status'] }[], at: string): void {
+    const list = this.feeds.get(id) ?? [];
+    for (const r of results) {
+      const e = list.find((x) => x.id === r.id);
+      if (!e || e.status !== 'waiting') continue;
+      e.status = r.status;
+      e.seq = r.seq;
+      e.deliveredAt = at;
+      this.emit('feed', id, { ...e });
+    }
+  }
+
+  /** Send a test impulse through a running uploader. */
+  sendTest(id: string, testId: string): void {
+    const proc = this.entries.get(id)?.proc;
+    if (!proc) throw new Error('It isn\'t running. Resume it first.');
+    const m: ToEngine = { type: 'test', id: testId };
+    proc.postMessage(m);
   }
 
   /** One uploader's log, or everything with each line labelled by whose it is. */
@@ -136,6 +174,8 @@ export class UploaderManager extends EventEmitter<{ changed: []; log: [string, s
     });
     proc.on('message', (m: FromEngine) => {
       if (m.type === 'log') this.log(s.id, m.line);
+      else if (m.type === 'queued') this.queued(s.id, { ...m.impulse, test: m.impulse.flags.includes('test'), status: 'waiting', seq: null, deliveredAt: null });
+      else if (m.type === 'delivered') this.delivered(s.id, m.results, m.at);
       else if (m.type === 'failed') this.log(s.id, `Couldn't start: ${m.message}`);
       else if (m.type === 'stats') {
         const now = Date.now();

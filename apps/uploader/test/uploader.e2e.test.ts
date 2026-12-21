@@ -8,7 +8,7 @@ import { startTestLedger, type TestLedger } from '@apturo-timing/ledger/testing'
 import { NO_FAULTS, TimySimulator } from '@apturo-timing/simulators';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.js';
-import { Uploader } from '../src/uploader.js';
+import { type FeedEvent, Uploader } from '../src/uploader.js';
 
 /** A TCP proxy in front of the ledger that can be switched off, to play "network down". */
 function switchableProxy(targetPort: number) {
@@ -68,10 +68,11 @@ afterEach(async () => {
   await fs.rm(dir, { recursive: true, force: true });
 });
 
-function startUploader(env: Record<string, string | undefined> = {}, log: (m: string) => void = () => {}) {
+function startUploader(env: Record<string, string | undefined> = {}, log: (m: string) => void = () => {}, onFeed?: (e: FeedEvent) => void) {
   const u = new Uploader(
     loadConfig({ LEDGER_URL: ledgerUrl, LEDGER_KEY: key, TIMY: `tcp://127.0.0.1:${simPort}`, QUEUE_DIR: dir, STATUS_EVERY_SECONDS: '0', ...env }),
     log,
+    onFeed ? { onFeed } : {},
   );
   uploaders.push(u);
   return u.start().then(() => u);
@@ -96,6 +97,34 @@ it('delivers every impulse once, with the Timy line kept exactly', async () => {
   expect(u.stats.lastImpulse).toMatchObject({ channel: 'C7', time: fired.at(-1)!.time });
   expect(u.stats.lastLedgerContact).not.toBeNull();
   expect(u.stats.keyRefused).toBe(false);
+});
+
+it('tells a live view about each impulse when queued and when the ledger has it', async () => {
+  const feed: FeedEvent[] = [];
+  const u = await startUploader({}, () => {}, (e) => feed.push(e));
+  await until(() => u.stats.timyConnected);
+  const f = sim.fire(3);
+  await until(() => feed.some((e) => e.type === 'delivered'));
+  const queued = feed.find((e) => e.type === 'queued');
+  expect(queued?.type === 'queued' && queued.impulse).toMatchObject({ channel: 'C3', deviceTime: f.time });
+  const done = feed.find((e) => e.type === 'delivered');
+  expect(done?.type === 'delivered' && done.results[0]).toMatchObject({ status: 'created', seq: expect.stringMatching(/^\d+$/) });
+});
+
+it('sends a test impulse to the ledger on channel TEST, without the Timy', async () => {
+  // No Timy at all: the test still goes through the queue to the ledger.
+  const lines: string[] = [];
+  const feed: FeedEvent[] = [];
+  const u = await startUploader({ TIMY: 'tcp://127.0.0.1:9' }, (m) => lines.push(m), (e) => feed.push(e));
+  const sent = await u.sendTest();
+  await until(async () => (await ledgerImpulses()).some((i) => i.id === sent.id));
+  const got = (await ledgerImpulses()).find((i) => i.id === sent.id)!;
+  expect(got).toMatchObject({ channel: 'TEST', flags: ['test'], deviceNumber: null, deviceTime: sent.deviceTime });
+  expect(got.deviceTime).toMatch(/^\d\d:\d\d:\d\d\.\d{3}$/);
+  await until(() => lines.some((l) => l.startsWith('Test impulse reached the ledger')));
+  expect(feed.map((e) => e.type)).toEqual(['queued', 'delivered']);
+  // A test doesn't count as the Timy's.
+  expect(u.stats.lastImpulse).toBeNull();
 });
 
 it('says when the ledger refuses its key', async () => {

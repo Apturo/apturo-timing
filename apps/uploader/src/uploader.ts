@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { type ImpulseInput, LedgerClient, LedgerError } from '@apturo-timing/ledger-client';
+import { type ImpulseInput, LedgerClient, LedgerError, type PostStatus, TEST_CHANNEL, TEST_FLAG } from '@apturo-timing/ledger-client';
 import { channelName, impulseFlags, type TimyLine } from '@apturo-timing/timy';
 import { parseTimyAddress, type UploaderConfig } from './config.js';
 import { DiskQueue } from './disk-queue.js';
@@ -44,6 +44,34 @@ export interface UploaderStats {
 export interface UploaderOptions {
   /** Sent with each check-in, e.g. "apturo-uploader-desktop 0.1.0 (macOS)". */
   software?: string;
+  /** Told about each impulse as it's queued, and again when the ledger has it: for a live view. */
+  onFeed?: (e: FeedEvent) => void;
+}
+
+/** What the ledger said about one impulse. rejected: it never will accept it (kept in rejected.jsonl). */
+export interface Delivery { id: string; seq: string | null; status: PostStatus | 'rejected' }
+
+export type FeedEvent =
+  | { type: 'queued'; impulse: ImpulseInput }
+  | { type: 'delivered'; results: Delivery[]; at: string };
+
+const p2 = (n: number, w = 2) => String(n).padStart(w, '0');
+
+/**
+ * A test impulse (channel TEST, flag test), timed by this computer's clock.
+ * It goes through the queue to the ledger like a real time, but never onto a race sheet.
+ */
+export function testImpulse(now: Date, software: string, id: string = randomUUID()): ImpulseInput {
+  return {
+    id,
+    channel: TEST_CHANNEL,
+    deviceTime: `${p2(now.getHours())}:${p2(now.getMinutes())}:${p2(now.getSeconds())}.${p2(now.getMilliseconds(), 3)}`,
+    deviceNumber: null,
+    flags: [TEST_FLAG],
+    raw: null,
+    deviceReceivedAt: now.toISOString(),
+    meta: { test: { from: software } },
+  };
 }
 
 /** Turn a decoded impulse line into what the ledger stores. */
@@ -192,6 +220,20 @@ export class Uploader {
     }
   }
 
+  /**
+   * Queue a test impulse for the ledger, to check the route from here to the
+   * console without a Timy. Delivered like any other, in order.
+   */
+  async sendTest(id?: string): Promise<ImpulseInput> {
+    if (!this.running) throw new Error('The uploader isn\'t running');
+    const imp = testImpulse(new Date(), this.options.software ?? SOFTWARE, id);
+    await this.queue.append(imp);
+    this.stats.queued = this.queue.size;
+    this.options.onFeed?.({ type: 'queued', impulse: imp });
+    this.log(`Test impulse queued for the ledger (${imp.deviceTime})`);
+    return imp;
+  }
+
   async stop(): Promise<void> {
     this.running = false;
     for (const w of [...this.sleepers]) w();
@@ -259,8 +301,10 @@ export class Uploader {
   private async onLine(l: TimyLine): Promise<void> {
     const now = new Date();
     if (l.kind === 'impulse') {
-      await this.queue.append(toImpulseInput(l, now));
+      const imp = toImpulseInput(l, now);
+      await this.queue.append(imp);
       this.stats.queued = this.queue.size;
+      this.options.onFeed?.({ type: 'queued', impulse: imp });
       this.stats.lastImpulse = { channel: channelName(l.channel), time: l.time, at: now.toISOString() };
       const gap = this.numbers.see(l.number, now);
       if (gap) {
@@ -311,6 +355,8 @@ export class Uploader {
       try {
         const res = await this.client.postImpulses({ impulses: batch });
         for (const r of res.results) {
+          const b = batch.find((x) => x.id === r.id);
+          if (b?.flags?.includes(TEST_FLAG) && r.status !== 'conflict') this.log(`Test impulse reached the ledger (number ${r.seq ?? '?'} there)`);
           if (r.status === 'conflict') {
             this.stats.conflicts++;
             this.log(`Ledger already has a different impulse with id ${r.id}; keeping ours in rejected.jsonl`);
@@ -318,6 +364,7 @@ export class Uploader {
           }
         }
         await this.queue.ack(batch.length);
+        this.options.onFeed?.({ type: 'delivered', results: res.results, at: new Date().toISOString() });
         this.stats.delivered = this.queue.delivered;
         this.stats.queued = this.queue.size;
         this.stats.lastError = null;
@@ -331,6 +378,7 @@ export class Uploader {
           this.log(`Ledger rejected ${batch.length} impulses as invalid: ${JSON.stringify(e.body)}; kept in rejected.jsonl`);
           for (const b of batch) await this.keepRejected(b, 'invalid');
           await this.queue.ack(batch.length);
+          this.options.onFeed?.({ type: 'delivered', results: batch.map((b) => ({ id: b.id, seq: null, status: 'rejected' as const })), at: new Date().toISOString() });
           continue;
         }
         const msg = e instanceof LedgerError

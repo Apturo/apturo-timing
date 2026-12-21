@@ -3,6 +3,7 @@
  * notification area (Windows), runs each uploader in its own background
  * process, and opens a window for set-up and settings.
  */
+import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -163,13 +164,15 @@ async function main(): Promise<void> {
       : `${PRODUCT}: not set up yet`);
 
     const ledgers = [...new Set(live.map((u) => u.settings.ledgerUrl!))];
+    // Each uploader's line opens its live view: the impulses as they arrive, and a Test button.
     const items: MenuItemConstructorOptions[] = live.map((u) => ({
       label: `${u.settings.name}: ${u.summary}`,
       icon: icon(u.health, true),
-      click: () => showWindow('#/settings'),
+      click: () => showWindow(`#/live/${u.settings.id}`),
     }));
     if (!live.length) items.push({ label: 'Set up a Timy…', click: () => showWindow('#/wizard') });
     items.push({ type: 'separator' });
+    if (live.length) items.push({ label: 'Live view and test…', click: () => showWindow('#/live') });
     if (ledgers.length === 1) items.push({ label: 'Open the console', click: () => void shell.openExternal(ledgers[0]!) });
     else if (ledgers.length > 1) {
       items.push({ label: 'Open the console', submenu: ledgers.map((l) => ({ label: l.replace(/^https?:\/\//, ''), click: () => void shell.openExternal(l) })) });
@@ -412,6 +415,14 @@ async function main(): Promise<void> {
 
     log: (id: string | null) =>
       manager.logLines(typeof id === 'string' ? id : null, new Map(store.current.uploaders.map((u) => [u.id, u.name]))),
+    feed: async (id: string) => manager.feed(String(id)),
+    sendTest: async (id: string) => {
+      const s = store.current.uploaders.find((u) => u.id === id);
+      if (!s?.ledgerUrl) throw new Error('Finish setting it up first.');
+      const testId = randomUUID();
+      manager.sendTest(s.id, testId);
+      return testId;
+    },
     openExternal: async (url: string) => {
       if (!/^https?:\/\//.test(String(url))) throw new Error('Only web addresses can be opened.');
       await shell.openExternal(String(url));
@@ -427,6 +438,12 @@ async function main(): Promise<void> {
     return (fn as (...a: unknown[]) => unknown)(...args);
   });
   probe.on('event', (ev) => win?.webContents.send('probe', ev));
+  manager.on('feed', (id, e) => win?.webContents.send('feed', id, e));
+  manager.on('log', (id, line) => {
+    if (!win) return;
+    const name = id === 'app' ? null : store.current.uploaders.find((u) => u.id === id)?.name ?? id.slice(0, 8);
+    win.webContents.send('log', { id, line, labelled: name === null ? line : `${line.slice(0, 23)} [${name}] ${line.slice(24)}` });
+  });
 
   // ---- quitting ----------------------------------------------------------
 

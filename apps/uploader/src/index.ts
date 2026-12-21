@@ -3,4 +3,4 @@ export { loadConfig, parseTimyAddress, type TimyAddress, type UploaderConfig } f
 export { DiskQueue } from './disk-queue.js';
 export { gapText, GAP_KEEP_MS, type NumberGap, NumberWatch } from './number-watch.js';
 export { TimyLink, type TimyLinkOptions } from './timy-link.js';
-export { SOFTWARE, toImpulseInput, Uploader, type UploaderOptions, type UploaderStats } from './uploader.js';
+export { type Delivery, type FeedEvent, SOFTWARE, testImpulse, toImpulseInput, Uploader, type UploaderOptions, type UploaderStats } from './uploader.js';
