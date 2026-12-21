@@ -1,6 +1,6 @@
 # Plan: hosting the Apturo ledger on AWS, and CI/CD
 
-Status: agreed (2026-12-21). **Phase 1 (the app changes) built 2026-12-21.** The RDS backup change below is done. Phases 2–4 aren't built yet.
+Status: agreed (2026-12-21). **Phase 1 (the app changes) built 2026-12-21.** **Phase 2: the infrastructure (`infra/`) built, and staging deployed by hand 2026-12-21** at https://ledger-staging.apturo.app. It wakes from sleep in about 35 seconds. The GitHub deploy workflow (merge → staging) is still to do. Phases 3–4 aren't built yet. The RDS backup change below is done.
 
 ## The idea
 
