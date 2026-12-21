@@ -693,7 +693,15 @@ function renderList() {
   const pill = (e: EventSummary) => e.liveSetId ? '<span class="pill live">live</span>'
     : `<span class="pill ${e.state === 'finished' ? 'finished' : ''}">${e.state}</span>`;
   $('#app').innerHTML = header('<p class="crumbs"><a href="#/">Dashboard</a></p><h1>Events</h1>') + `
-  <p class="lead">An event is one whole race: its sets of runs, start lists and times.</p>
+  <p class="m-0 mb-4 max-w-3xl text-sm text-muted">An event here is a <b class="text-ink">simple timing event for any sport</b>: start lists, the times from your uploaders paired into elapsed times on a race sheet, and copied into Excel. It knows nothing about any sport's rules.</p>
+  <section class="card mb-4 flex gap-3 p-4" aria-labelledby="slalomNote">
+    <span class="flex size-9 shrink-0 items-center justify-center rounded-md bg-coach-soft text-coach" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg></span>
+    <div class="flex min-w-0 flex-col gap-1">
+      <h2 id="slalomNote" class="t-card m-0">Running a canoe slalom race?</h2>
+      <p class="m-0 text-sm text-muted">Use the <b class="text-ink">slalom race compiler</b> for it, not an event here. It runs the whole race (start lists, judges' penalties and results) and gets its times from these same uploaders, so there's nothing to set up here as well. Set each race up in one place only.</p>
+      <p class="m-0 text-xs text-subtle">The slalom race compiler is coming soon. Until it's here, an event on this page with Excel is the way to time a slalom race.</p>
+    </div>
+  </section>
   ${invitations.length ? `<div class="panel invites"><b>Invitations</b>${invitations.map((i) => `<div class="inv"><span><b>${esc(i.invitedBy ?? 'Someone')}</b> invited you to help run <b>${esc(i.eventName)}</b>${i.eventDate ? ` (${esc(i.eventDate)})` : ''} as ${i.role === 'lead' ? 'a lead' : 'an official'}.</span>
     <span class="grp"><button data-invno="${esc(i.id)}">Decline</button><button class="on" data-invyes="${esc(i.id)}">Accept</button></span></div>`).join('')}
     <p class="q">Only accept invitations from people you know.</p></div>` : ''}
