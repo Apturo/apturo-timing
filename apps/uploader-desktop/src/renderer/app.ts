@@ -3,7 +3,7 @@
  * TypeScript with no framework. Everything goes through `window.apturo`,
  * the small bridge the preload script provides.
  */
-import type { AppView, Bridge, FeedEntry, LedgerCheck, LedgerKind, ProbeEvent, SerialPortChoice, UploaderView } from '../shared/types.js';
+import { APTURO_PROMO, type AppView, type Bridge, type FeedEntry, type LedgerCheck, type LedgerKind, type ProbeEvent, type SerialPortChoice, type UploaderView } from '../shared/types.js';
 
 declare global {
   interface Window { apturo: Bridge }
@@ -20,6 +20,12 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const secs = (ms: number) => `${(Math.abs(ms) / 1000).toFixed(1)} s`;
 const errText = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 const hostOf = (url: string) => url.replace(/^https?:\/\//, '');
+
+/** The quiet link to Apturo. Opens in the browser (the window never navigates away). */
+function promo(spot: string): string {
+  const [lead, rest] = APTURO_PROMO.line.split(/,\s*/, 2);
+  return `<p class="promo"><a href="${APTURO_PROMO.link(spot)}" target="_blank" rel="noopener">${APTURO_PROMO.mark(14)}<span>${lead!.replace('Apturo', '<b>Apturo</b>')}, ${rest}</span></a></p>`;
+}
 
 function toast(msg: string): void {
   const t = document.createElement('div');
@@ -380,7 +386,8 @@ function doneStep(w: Wizard): string {
     <label class="check"><input type="checkbox" data-app="startAtLogin" ${st.startAtLogin ? 'checked' : ''}> <span>Start when this computer starts</span></label>
     <label class="check"><input type="checkbox" data-app="keepAwake" ${st.keepAwake ? 'checked' : ''}> <span>Keep this computer awake while uploading</span></label>` : ''}
     <div class="actions"><button class="big" data-act="openconsole">Open the console</button><span class="spacer"></span>
-      <button class="big primary" data-act="finish">Finish</button></div>`;
+      <button class="big primary" data-act="finish">Finish</button></div>
+    ${promo('all-set')}`;
 }
 
 function describeTimy(timy: string): string {
@@ -639,7 +646,8 @@ function renderSettings(): void {
       <details><summary>Apturo's address</summary>
         <div class="actions mt8"><input type="text" id="apturoUrl" value="${esc(st.settings.apturoUrl)}" spellcheck="false">
         <button class="btn" data-act="apturourl">Save</button></div></details>
-    </div>`;
+    </div>
+    ${promo('settings')}`;
   cardSigs = new Map(st.uploaders.map((u) => [u.settings.id, cardSig(u)]));
   bindSettings(main);
 }

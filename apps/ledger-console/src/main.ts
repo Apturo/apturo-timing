@@ -16,6 +16,7 @@ import { type Impulse, isTestImpulse, LedgerClient, LedgerError, TEST_CHANNEL, t
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { ago, clockText, initPlaces, isOnline, likelyFirst, missedText, plural, recentlyActive, secs, statusHtml, watchFired } from './places.js';
 import { legalLink, legalLinks, showLegal } from './legal.js';
+import { promoHtml, promotionReady } from './promotion.js';
 import {
   type ActionEntry, type ActionInput, type AddPersonResponse, type LiveUploader, type SiteSummary, chanKey, type EventPeople, type EventRole, type Column, ConsoleClient, type Crossing, effectiveColumns, type EventDetail, insertBySeq,
   atOf, boatsOnCourse, DAY_MICROS, eventGroup, type EventSummary, foldLog, type Invitation, todayIn, fromLedger, lastUndoable, type LiveConflict, liveSetId, newRowsOnly, orderWarnings,
@@ -151,6 +152,7 @@ function wakeLedger(): void {
 /** At start-up: if the ledger is asleep, wake it and say so until it answers. */
 async function ledgerAwake(): Promise<void> {
   if (!(await ledgerAsleep())) return;
+  await promotionReady;
   const began = Date.now();
   for (;;) {
     wakeLedger();
@@ -158,7 +160,7 @@ async function ledgerAwake(): Promise<void> {
     $('#app').innerHTML = `<div class="starting"><h1><span class="spin"></span> Starting the ledger</h1>
       <p>Nobody has used it for a while, so it went to sleep. It takes about a minute to start.</p>
       <p class="q">Uploaders keep every time while it starts, so nothing is lost.</p>
-      ${slow ? '<p class="err">This is taking longer than usual. Keep this page open; it carries on trying. If it still doesn\'t start, tell whoever runs the ledger.</p>' : ''}</div>`;
+      ${slow ? '<p class="err">This is taking longer than usual. Keep this page open; it carries on trying. If it still doesn\'t start, tell whoever runs the ledger.</p>' : ''}${promoHtml('starting', 'card')}</div>`;
     await new Promise((res) => setTimeout(res, 3000));
     if (!(await ledgerAsleep())) return;
   }
@@ -170,7 +172,7 @@ const modeReady = ledgerAwake().then(() => auth.me()).then((m) => {
   me = m.user;
   sessionId = m.sessionId;
   if (me) setActor(me.displayName, false);
-}).catch(() => {});
+}).catch(() => {}).then(() => promotionReady);
 
 /** The session ended (signed out elsewhere, or expired): back to the sign-in screen. */
 function signedOut() {
@@ -217,7 +219,7 @@ function showSignIn() {
   <div class="grp"><button>Email me a link</button></div><p class="q" id="sgDone" hidden></p></form>` : ''}
   <form id="recoverForm" class="panel gatef"><p><b>Lost your passkeys?</b> We'll email you a link to add a new one.</p>
   <label class="lab" for="recEmail">Your email</label><input id="recEmail" type="email" required maxlength="200" autocomplete="email">
-  <div class="grp"><button>Email me a link</button></div><p class="q" id="recDone" hidden></p></form>${legalLinks()}</div>`;
+  <div class="grp"><button>Email me a link</button></div><p class="q" id="recDone" hidden></p></form>${legalLinks()}${promoHtml('signin')}</div>`;
 }
 
 async function requestRecovery() {
@@ -299,7 +301,7 @@ async function showLink(kind: 'setup' | 'invite' | 'recover' | 'signup', token: 
         <p class="q">Your browser will ask to create a passkey: your fingerprint, face, device PIN, or your phone.</p>
         <div class="grp"><button class="on">Add passkey</button></div>`;
   $('#app').innerHTML = `<div class="gate"><h1>${LINK_TITLES[l.kind]}</h1>
-  <form id="linkForm" class="panel gatef" data-token="${esc(token)}" data-kind="${esc(l.kind)}">${body}</form>${legalLinks()}</div>`;
+  <form id="linkForm" class="panel gatef" data-token="${esc(token)}" data-kind="${esc(l.kind)}">${body}</form>${legalLinks()}${promoHtml(l.kind)}</div>`;
   document.getElementById('suName')?.focus();
 }
 
@@ -626,7 +628,8 @@ function renderList() {
   ${isOperator() ? `<div class="views" role="group" aria-label="Which events" style="margin-bottom:10px"><button id="evMine" class="${allEvents ? '' : 'on'}" aria-pressed="${!allEvents}">Your events</button><button id="evAll" class="${allEvents ? 'on' : ''}" aria-pressed="${allEvents}">All events</button></div>` : ''}
   <div class="panel"><input id="evSearch" type="search" placeholder="Search events" value="${esc(listFilter)}" aria-label="Search events" style="min-width:20em;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)"></div>
   ${shown.length ? groups(shown).map(([title, list]) => `${title ? `<h2 class="h2">${title}</h2>` : ''}<table class="evlist"><thead><tr><th>Event</th><th>Date</th><th>State</th>${appMode === 'network' ? '<th>You</th>' : ''}</tr></thead><tbody>${list.map((e) => `<tr><td><a href="#/events/${esc(e.id)}">${esc(e.name)}</a>${e.siteName ? ` <span class="q">at ${esc(e.siteName)}</span>` : ''}</td><td>${esc(e.date ?? '')}${zoneNote(e.timeZone)}</td><td>${pill(e)}</td>${appMode === 'network' ? `<td>${e.myRole ? `<span class="q">${e.myRole}</span>` : me?.role === 'admin' ? '<span class="q" title="Operators can open every event">operator</span>' : ''}</td>` : ''}</tr>`).join('')}</tbody></table>`).join('')
-    : `<div class="evlist empty">${events.length ? 'No events match.' : appMode === 'network' ? "No events yet. Create one above, or ask an event's lead to add you." : 'No events yet. Create one above.'}</div>`}`;
+    : `<div class="evlist empty">${events.length ? 'No events match.' : appMode === 'network' ? "No events yet. Create one above, or ask an event's lead to add you." : 'No events yet. Create one above.'}</div>`}
+  ${promoHtml('events')}`;
 }
 
 /** This browser's time zone. */

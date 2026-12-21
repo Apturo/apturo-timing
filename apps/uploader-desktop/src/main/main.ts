@@ -13,7 +13,7 @@ import {
   powerMonitor, powerSaveBlocker, shell, Tray,
 } from 'electron';
 import { parseTimyAddress } from '@apturo-timing/uploader';
-import type { AppView, Bridge, Health, LedgerKind, ProblemCode, UploaderSettings, UploaderView } from '../shared/types.js';
+import { APTURO_PROMO, type AppView, type Bridge, type Health, type LedgerKind, type ProblemCode, type UploaderSettings, type UploaderView } from '../shared/types.js';
 import { checkLedger, ledgerUrlFrom, listPorts } from './checks.js';
 import { worst } from './health.js';
 import { statusIconPng } from './icons.js';
@@ -182,6 +182,7 @@ async function main(): Promise<void> {
       { label: 'Add a Timy…', click: () => showWindow('#/wizard') },
       { label: 'View log', click: () => showWindow('#/log') },
       { type: 'separator' },
+      { label: 'About Apturo…', click: () => void shell.openExternal(APTURO_PROMO.link('tray')) },
       { label: `Quit ${PRODUCT}`, click: () => app.quit() },
     );
     // Only rebuild when something changed, so an open menu isn't disturbed every second.

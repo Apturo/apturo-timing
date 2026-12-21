@@ -289,6 +289,8 @@ export const LedgerInfo = z.object({
   siteName: z.string().nullish(),
   /** Which build is running, if the ledger was told (LEDGER_RELEASE). */
   release: z.string().nullish(),
+  /** Whether this ledger's screens carry a link to whoever hosts it (see promotion.ts). */
+  promotion: z.string().nullish(),
   signup: z.string(),
   serverTime: z.string(),
   activity: LedgerActivity.optional(),

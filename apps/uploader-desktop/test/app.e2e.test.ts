@@ -108,6 +108,8 @@ it.skipIf(!canRun)('sets up a Timy with the wizard, pairs, uploads, survives a c
   await page.waitForSelector('text=Connected as');
   await page.click('#connectnext');
   await page.waitForSelector('text=All set');
+  // Apturo's quiet link, opening in the browser.
+  expect(await page.getAttribute('p.promo a', 'href')).toBe('https://apturo.app/?utm_source=apturo-timing&utm_medium=uploader&utm_content=all-set');
   await page.click('[data-act=finish]');
   await page.waitForSelector('.card .dot.green');
 

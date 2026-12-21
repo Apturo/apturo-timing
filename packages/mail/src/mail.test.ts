@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createMailer, LogMailer, MemoryMailer, simpleEmail } from './index.js';
+import { createMailer, LogMailer, MemoryMailer, simpleEmail, withPromotion } from './index.js';
 
 const msg = simpleEmail({
   to: 'sam@example.org',
@@ -52,5 +52,30 @@ describe('mailers', () => {
     expect(() => createMailer({ transport: 'smtp', from: 'a@b.c' })).toThrow(/SMTP_URL/);
     expect(createMailer({ transport: 'ses', from: 'Club <a@b.c>', ses: { region: 'us-west-2' } }).description).toBe('Amazon SES (us-west-2) from Club <a@b.c>');
     expect(createMailer({ transport: 'smtp', from: 'a@b.c', smtpUrl: 'smtps://u:p@smtp.example.org:465' }).description).toBe('SMTP via smtp.example.org from a@b.c');
+  });
+});
+
+describe('promotion', () => {
+  const p = { line: 'Free timing from Apturo, the coaching marketplace for every sport', url: 'https://apturo.app/?utm_source=apturo-timing&utm_medium=email' };
+
+  it('adds one quiet line at the very foot, in both versions', () => {
+    const m = withPromotion(msg, p);
+    expect(m.html).toMatch(/<a href="https:\/\/apturo\.app\/\?utm_source=apturo-timing&amp;utm_medium=email"[^>]*>Free timing from Apturo, the coaching marketplace for every sport<\/a><\/p>\n<\/body>/);
+    expect(m.text.endsWith(`\n\n--\n${p.line}: ${p.url}\n`)).toBe(true);
+    expect(m.text.startsWith(msg.text.trimEnd())).toBe(true);
+    expect([m.to, m.subject]).toEqual([msg.to, msg.subject]);
+  });
+
+  it('is added to everything a mailer sends when configured, and not otherwise', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'mail-'));
+    try {
+      await createMailer({ transport: 'log', from: 'x', logDir: dir, promotion: p }).send(msg);
+      await createMailer({ transport: 'log', from: 'x', logDir: join(dir, 'plain') }).send(msg);
+      const texts = async (d: string) => Promise.all((await readdir(d)).filter((f) => f.endsWith('.txt')).map((f) => readFile(join(d, f), 'utf8')));
+      expect((await texts(dir)).join()).toContain(p.url);
+      expect((await texts(join(dir, 'plain'))).join()).not.toContain('apturo.app');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

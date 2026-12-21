@@ -37,9 +37,25 @@ export interface MailConfig {
   ses?: { region: string; accessKeyId?: string; secretAccessKey?: string };
   /** smtp: e.g. smtps://user:pass@smtp.example.org:465 */
   smtpUrl?: string;
+  /** One quiet line at the foot of every email, linking to whoever hosts the site. */
+  promotion?: { line: string; url: string };
 }
 
 export function createMailer(c: MailConfig): Mailer {
+  const m = baseMailer(c);
+  if (!c.promotion) return m;
+  const p = c.promotion;
+  return { description: m.description, send: (msg) => m.send(withPromotion(msg, p)) };
+}
+
+/** Add the host's line at the very foot of an email (after its own footer). */
+export function withPromotion(m: MailMessage, p: { line: string; url: string }): MailMessage {
+  const line = `<p style="margin:14px auto 0;max-width:520px;font-size:12px;color:#7a8394;text-align:center"><a href="${escapeHtml(p.url)}" style="color:#7a8394">${escapeHtml(p.line)}</a></p>`;
+  const html = m.html.includes('</body>') ? m.html.replace('</body>', `${line}\n</body>`) : m.html + line;
+  return { ...m, html, text: `${m.text.replace(/\n*$/, '')}\n\n--\n${p.line}: ${p.url}\n` };
+}
+
+function baseMailer(c: MailConfig): Mailer {
   switch (c.transport) {
     case 'log': return new LogMailer(c.logDir ?? 'mail-outbox');
     case 'ses':
