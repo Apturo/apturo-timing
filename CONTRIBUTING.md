@@ -18,7 +18,7 @@ Everything goes through pull requests, including the maintainers' own changes. N
 3. Make your change, with tests, and update the documentation it affects.
 4. Run `pnpm typecheck` and `pnpm test`.
 5. **Open a pull request** that explains what changed and why, and links the issue (`Fixes #123`).
-6. The checks run automatically. A maintainer reviews it, may ask for changes, and merges it.
+6. The checks run automatically. A maintainer reviews it, may ask for changes, and merges it. Merged changes go to Apturo's staging ledger by themselves, once no race is running there.
 
 Some changes are prepared by AI from issues (see [How issues become changes](docs/triage.md)). They go through exactly the same review. If you use AI to help write your contribution, that's fine: you're responsible for it, so read and understand everything you submit.
 

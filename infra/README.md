@@ -23,7 +23,13 @@ ApturoLedgerProduction   ledger.<zone>: the same
 
 Nothing about Apturo's account is in the code. Copy `apturo.env.example` to `apturo.env` (ignored by git) and fill it in, or set the same names as GitHub environment variables for the deploy workflow.
 
-## Deploying by hand
+## Deploying
+
+**Staging deploys itself** on every merge to `main` that touches more than docs (`.github/workflows/deploy.yml`): it builds and pushes the image (tag = the commit), waits until no race is running, deploys `ApturoLedgerStaging`, then wakes it and checks the new release answers (`scripts/deploy-check.mjs`). It runs in the GitHub environment `staging`, which only `main` can use; Apturo's settings are that environment's secrets and variables. You can also start it from the Actions tab (**Deploy staging → Run workflow**).
+
+`ApturoLedgerShared` changes rarely and affects production too, so it's always deployed by hand.
+
+### By hand
 
 ```sh
 pnpm --filter "@apturo-timing/ledger-console..." --filter @apturo-timing/infra build

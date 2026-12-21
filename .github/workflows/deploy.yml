@@ -1,0 +1,104 @@
+name: Deploy staging
+
+# Every merge to main goes to Apturo's staging ledger (docs/hosting-plan.md):
+# build the ledger image, wait until no race is running there, deploy, then
+# wake it and check the new release is the one answering.
+#
+# Runs only in the GitHub environment "staging" (main only), whose secrets and
+# variables hold Apturo's account settings; AWS trusts that environment alone.
+# Pull requests never get AWS access.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - 'mockups/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - 'apps/uploader-desktop/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+# One deploy at a time; a newer merge waiting replaces an older one waiting.
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy staging
+    # Arm, like the ledger's containers, so the image builds natively.
+    runs-on: ubuntu-24.04-arm
+    # Up to 5 hours waiting for a race to finish, then the deploy itself.
+    timeout-minutes: 330
+    environment:
+      name: staging
+      url: https://ledger-staging.${{ vars.APTURO_ZONE_NAME }}
+    env:
+      APTURO_ACCOUNT: ${{ secrets.APTURO_ACCOUNT }}
+      APTURO_REGION: ${{ vars.APTURO_REGION }}
+      APTURO_VPC_ID: ${{ secrets.APTURO_VPC_ID }}
+      APTURO_PRIVATE_CIDRS: ${{ vars.APTURO_PRIVATE_CIDRS }}
+      APTURO_DB_SECURITY_GROUP: ${{ secrets.APTURO_DB_SECURITY_GROUP }}
+      APTURO_ZONE_ID: ${{ secrets.APTURO_ZONE_ID }}
+      APTURO_ZONE_NAME: ${{ vars.APTURO_ZONE_NAME }}
+      APTURO_CERT_CLOUDFRONT: ${{ secrets.APTURO_CERT_CLOUDFRONT }}
+      APTURO_CERT_REGIONAL: ${{ secrets.APTURO_CERT_REGIONAL }}
+      APTURO_MAIL_FROM: ${{ vars.APTURO_MAIL_FROM }}
+      APTURO_GITHUB_REPO: ${{ github.repository }}
+      LEDGER_URL: https://ledger-staging.${{ vars.APTURO_ZONE_NAME }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Release tag
+        id: tag
+        run: echo "tag=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.APTURO_ACCOUNT }}:role/apturo-ledger-deploy-staging
+          aws-region: ${{ vars.APTURO_REGION }}
+
+      - name: Build and push the ledger image
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          registry="$APTURO_ACCOUNT.dkr.ecr.$APTURO_REGION.amazonaws.com"
+          image="$registry/apturo-ledger:$TAG"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          # Tags never change once pushed: a rerun reuses the image.
+          if docker manifest inspect "$image" > /dev/null 2>&1; then
+            echo "apturo-ledger:$TAG is already in the repository."
+          else
+            docker build -f apps/ledger/Dockerfile -t "$image" .
+            docker push "$image"
+          fi
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter "@apturo-timing/infra..." --filter "@apturo-timing/ledger-console..."
+      - run: pnpm --filter "@apturo-timing/ledger-console..." --filter @apturo-timing/infra build
+
+      - name: Wait until no race is running
+        run: node infra/scripts/deploy-check.mjs wait-quiet "$LEDGER_URL"
+
+      # Credentials last an hour, and waiting may have taken longer.
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.APTURO_ACCOUNT }}:role/apturo-ledger-deploy-staging
+          aws-region: ${{ vars.APTURO_REGION }}
+
+      - name: Deploy
+        working-directory: infra
+        # Only staging: ApturoLedgerShared (shared with production) is deployed by hand.
+        run: pnpm exec cdk deploy ApturoLedgerStaging --exclusively --require-approval never --no-notices -c imageTag=${{ steps.tag.outputs.tag }}
+
+      - name: Smoke test
+        run: node infra/scripts/deploy-check.mjs smoke "$LEDGER_URL" ${{ steps.tag.outputs.tag }}

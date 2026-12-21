@@ -36,6 +36,7 @@ Migrations run at start-up unless `LEDGER_MIGRATE=false` (then run `pnpm --filte
 | `LEDGER_MODE` | `local` | `local`: at the course; anyone who can reach it on the LAN can use the console after typing their name. `network`: on the internet; people sign in with passkeys (see [docs/security-plan.md](../../docs/security-plan.md)) |
 | `PUBLIC_URL` | | Network mode, required: the address people use, e.g. `https://timing.example.org`. Passkeys are tied to its host name. Plain http only for `localhost` |
 | `SITE_NAME` | `Race timing` | Shown when people create a passkey |
+| `LEDGER_RELEASE` | | Which build this is (e.g. its commit), shown as `release` in `/v1/info` |
 | `HOST` | `0.0.0.0` in local mode, `127.0.0.1` in network mode | Local mode listens on the LAN so other laptops, tablets and uploaders can reach it; network mode expects an HTTPS proxy in front |
 | `TRUST_PROXY` | `loopback` in network mode, `false` in local | Which proxies' `X-Forwarded-For` to believe for the client address (rate limits, audit log): `false`, `true`, a number of hops, or addresses/ranges such as `loopback` or `10.0.0.0/8`. See [docs/deploy.md](../../docs/deploy.md) |
 | `RATE_LIMITS` | `on` | `off` turns off rate limits (testing only) |

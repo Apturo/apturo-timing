@@ -41,6 +41,7 @@ describe('the hosted ledger', () => {
           { Name: 'SIGNUP', Value: 'invite' },
           { Name: 'LEDGER_CONSOLE_DIR', Value: 'none' },
           { Name: 'DATABASE_POOL_MAX', Value: '4' },
+          { Name: 'LEDGER_RELEASE', Value: 'abc123' },
         ]),
         Secrets: [Match.objectLike({ Name: 'DATABASE_URL' })],
       })],

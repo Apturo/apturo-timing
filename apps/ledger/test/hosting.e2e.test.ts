@@ -36,6 +36,12 @@ describe('activity and waking (for hosting that stops an idle ledger)', () => {
   beforeAll(async () => { t = await startTestLedger(); });
   afterAll(async () => t?.close());
 
+  it('says which release is running, when told', async () => {
+    expect((await bare().info()).release).toBeNull();
+    const r = await startTestLedger({ LEDGER_RELEASE: '753a3cc0f00d' });
+    try { expect((await new LedgerClient({ baseUrl: r.url }).info()).release).toBe('753a3cc0f00d'); } finally { await r.close(); }
+  });
+
   it('starts with nothing happened', async () => {
     const { activity } = await bare().info();
     expect(activity).toEqual({ upSeconds: expect.any(Number), sinceImpulseSeconds: null, sincePersonSeconds: null, liveSets: 0 });
