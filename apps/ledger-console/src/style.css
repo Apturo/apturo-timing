@@ -307,3 +307,7 @@ a.promo.card{text-align:left;margin-left:auto;margin-right:auto}
 table.imps td.t{font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 table.imps tr.newimp td{animation:hitflash 1.6s}
 table.imps tr.testrow td{color:var(--q)}
+/* A fixed-height box that scrolls, its header row staying in view */
+.impscroll{max-height:360px;overflow-y:auto;border-radius:12px;border:1px solid var(--line)}
+.impscroll table.imps{margin:0;border:0;border-radius:0;overflow:visible}
+.impscroll table.imps thead th{position:sticky;top:0;z-index:1;background:var(--card)}
