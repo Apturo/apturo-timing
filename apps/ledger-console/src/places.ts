@@ -279,13 +279,18 @@ export function initPlaces(ctx: PlacesContext) {
     const draw = (fresh: Set<string>) => {
       const el = document.getElementById('plImps');
       if (!el) return;
-      el.innerHTML = shown.length ? `<table class="evlist imps"><thead><tr><th>Timy #</th><th>Channel</th><th>Timy time</th><th>Arrived</th><th></th></tr></thead><tbody>
+      // Scrolled down to look at older ones: keep them in place as new rows arrive on top.
+      const box = el.querySelector<HTMLElement>('.impscroll');
+      const keep = box && box.scrollTop > 0 ? { top: box.scrollTop, height: box.scrollHeight } : null;
+      el.innerHTML = shown.length ? `<div class="impscroll"><table class="evlist imps"><thead><tr><th>Timy #</th><th>Channel</th><th>Timy time</th><th>Arrived</th><th></th></tr></thead><tbody>
         ${shown.map((i) => `<tr class="${fresh.has(i.seq) ? 'newimp' : ''}${isTestImpulse(i) ? ' testrow' : ''}">
           <td>${i.deviceNumber ?? ''}</td><td>${esc(i.channel)}</td><td class="t">${esc(i.deviceTime)}</td>
           <td title="${esc(new Date(i.receivedAt).toLocaleString())}">${esc(new Date(i.receivedAt).toLocaleTimeString())}</td>
           <td class="q">${esc(i.flags.join(', '))}</td></tr>`).join('')}
-        </tbody></table>${shown.length >= KEEP ? `<p class="q">The latest ${KEEP}.</p>` : ''}`
+        </tbody></table></div>${shown.length >= KEEP ? `<p class="q">The latest ${KEEP}.</p>` : ''}`
         : '<div class="evlist empty">No impulses yet. Fire a beam, or press <b>Send a test impulse</b> in Apturo Uploader.</div>';
+      const now = el.querySelector<HTMLElement>('.impscroll');
+      if (now && keep) now.scrollTop = keep.top + (now.scrollHeight - keep.height);
     };
     const poll = async () => {
       if (location.hash !== page) return;
