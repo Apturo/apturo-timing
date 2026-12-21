@@ -20,6 +20,8 @@ export class SharedStack extends Stack {
   readonly listener: elbv2.ApplicationListener;
   readonly tasksSg: ec2.SecurityGroup;
   readonly vpcOrigin: cloudfront.VpcOrigin;
+  /** The load balancer's Availability Zones: the ledger must run in these, or it never gets traffic or health checks. */
+  readonly zones: string[];
 
   constructor(scope: Construct, id: string, s: Settings, props: StackProps = {}) {
     super(scope, id, { ...props, env: { account: s.account, region: s.region } });
@@ -29,6 +31,7 @@ export class SharedStack extends Stack {
     // CloudFront reaches an internal load balancer through a VPC origin, which needs private subnets.
     // Two small ones, with no route to the internet; nothing else uses them.
     const azs = this.vpc.publicSubnets.map((sn) => sn.availabilityZone).sort().slice(0, 2);
+    this.zones = azs;
     const privateSubnets = s.privateCidrs.map((cidrBlock, i) =>
       new ec2.PrivateSubnet(this, `LoadBalancerSubnet${i + 1}`, { vpcId: this.vpc.vpcId, availabilityZone: azs[i]!, cidrBlock, mapPublicIpOnLaunch: false }));
 
