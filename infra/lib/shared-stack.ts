@@ -79,6 +79,8 @@ export class SharedStack extends Stack {
 
     // GitHub Actions deploys with short-lived credentials (OpenID Connect): one role per
     // environment, trusted only for jobs in that GitHub environment of this repository.
+    // githubRepo is as the tokens name it: with immutable subjects, owner@id/repo@id, so a
+    // repository later created under the same name can't deploy.
     const github = new iam.OpenIdConnectProvider(this, 'GitHub', {
       url: 'https://token.actions.githubusercontent.com', clientIds: ['sts.amazonaws.com'],
     });

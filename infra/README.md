@@ -34,12 +34,21 @@ Nothing about Apturo's account is in the code. Copy `apturo.env.example` to `apt
 ```sh
 pnpm --filter "@apturo-timing/ledger-console..." --filter @apturo-timing/infra build
 cd infra
-pnpm exec cdk diff  ApturoLedgerShared                 # what would change
-pnpm exec cdk deploy ApturoLedgerShared                # once, and when shared parts change
+# The first time: the shared stack, the image, the database, then the environment.
+pnpm exec cdk deploy ApturoLedgerShared
 scripts/push-image.sh                                  # tag = the current commit
 scripts/create-database.sh staging                     # once per environment, by someone with the master password
 pnpm exec cdk deploy ApturoLedgerStaging -c imageTag=<tag>
+
+# Changing the shared stack once the environments exist: give the tag they're running
+# (from /v1/info's release) and deploy it alone.
+pnpm exec cdk diff   ApturoLedgerShared --exclusively -c imageTag=<tag>
+pnpm exec cdk deploy ApturoLedgerShared --exclusively -c imageTag=<tag>
 ```
+
+Without `-c imageTag`, the app has only the shared stack, so CDK would drop the outputs the environments import; CloudFormation refuses and rolls back (nothing changes, but nothing is deployed either).
+
+`APTURO_GITHUB_REPO` is the repository as GitHub's OIDC tokens name it. This repository uses immutable subjects, so it's `Apturo@371644791/apturo-timing@1505019493` (owner and repository with their ids), which a repository created later under the same name can't match.
 
 A deploy never changes how many containers are running: the waker and sleeper own that. A new task definition is used the next time the ledger starts. The deploy workflow wakes it to run new migrations straight away.
 

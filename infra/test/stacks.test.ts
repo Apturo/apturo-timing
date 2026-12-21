@@ -12,7 +12,7 @@ const settings = loadSettings({
   APTURO_PRIVATE_CIDRS: '10.0.64.0/20,10.0.80.0/20', APTURO_DB_SECURITY_GROUP: 'sg-db',
   APTURO_ZONE_ID: 'Z1', APTURO_ZONE_NAME: 'example.org',
   APTURO_CERT_CLOUDFRONT: 'arn:aws:acm:us-east-1:123456789012:certificate/a', APTURO_CERT_REGIONAL: 'arn:aws:acm:us-west-2:123456789012:certificate/b',
-  APTURO_MAIL_FROM: 'Timing <timing@example.org>', APTURO_GITHUB_REPO: 'Apturo/apturo-timing',
+  APTURO_MAIL_FROM: 'Timing <timing@example.org>', APTURO_GITHUB_REPO: 'Apturo@371644791/apturo-timing@1505019493',
 });
 
 function synth() {
@@ -67,7 +67,7 @@ describe('the hosted ledger', () => {
     t.shared.hasResourceProperties('AWS::IAM::Role', {
       RoleName: 'apturo-ledger-deploy-production',
       AssumeRolePolicyDocument: { Statement: [Match.objectLike({
-        Condition: { StringEquals: Match.objectLike({ 'token.actions.githubusercontent.com:sub': 'repo:Apturo/apturo-timing:environment:production' }) },
+        Condition: { StringEquals: Match.objectLike({ 'token.actions.githubusercontent.com:sub': 'repo:Apturo@371644791/apturo-timing@1505019493:environment:production' }) },
       })] },
     });
   });
