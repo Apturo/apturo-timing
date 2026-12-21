@@ -1,6 +1,6 @@
 import {
   CheckInRequest, CheckInResponse, type ClaimPairingRequest, CreateUploaderRequest, CreateUploaderResponse, FiredResponse, Impulse,
-  ListImpulsesQuery, ListImpulsesResponse, NewUploaderKey, PairingStatus, PostImpulsesRequest, PostImpulsesResponse,
+  LedgerInfo, ListImpulsesQuery, ListImpulsesResponse, NewUploaderKey, PairingStatus, PostImpulsesRequest, PostImpulsesResponse,
   type StartPairingRequest, StartPairingResponse, type UpdateUploaderRequest, UploaderWithKeys, STREAM_EVENTS,
 } from './schemas.js';
 
@@ -40,9 +40,30 @@ export class LedgerClient {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();
-    const json: unknown = text ? JSON.parse(text) : null;
+    let json: unknown = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      // Not the ledger answering: e.g. a proxy's error page while the ledger is starting or asleep.
+      if (res.ok) throw new LedgerError(res.status, text);
+      json = text;
+    }
     if (!res.ok) throw new LedgerError(res.status, json);
     return json;
+  }
+
+  /** What anyone may know about the ledger, including how busy it is. */
+  async info(): Promise<LedgerInfo> {
+    return LedgerInfo.parse(await this.request('GET', '/v1/info'));
+  }
+
+  /**
+   * Ask a sleeping ledger to start (hosted ledgers stop when idle). Harmless on a
+   * ledger that's already running. Returns as soon as it's been asked; the ledger
+   * then takes a minute or so to answer.
+   */
+  async wake(): Promise<void> {
+    await this.request('POST', '/v1/wake');
   }
 
   /** Post a batch of impulses. Safe to retry: ids already stored come back as duplicate. */

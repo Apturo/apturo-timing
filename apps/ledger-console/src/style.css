@@ -282,3 +282,8 @@ input.code{text-transform:uppercase}input.code::placeholder{text-transform:none}
 .legalpage li{margin:4px 0}
 .invites{display:flex;flex-direction:column;gap:8px}
 .invites .inv{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.starting{max-width:520px;margin:14vh auto 0;text-align:center}
+.starting h1{display:flex;align-items:center;justify-content:center;gap:12px}
+.spin{width:18px;height:18px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:2.4s}}

@@ -257,6 +257,29 @@ export const CheckInRequest = z.object({
 });
 export type CheckInRequest = z.input<typeof CheckInRequest>;
 
+/** How busy a ledger is (GET /v1/info), for hosting that stops an idle ledger and starts it on demand. */
+export const LedgerActivity = z.object({
+  /** Seconds since this ledger process started. */
+  upSeconds: z.number(),
+  /** Seconds since an impulse was last stored, or null if none since it started. */
+  sinceImpulseSeconds: z.number().nullable(),
+  /** Seconds since a person last did something in the console or through an assistant, or null. */
+  sincePersonSeconds: z.number().nullable(),
+  /** Events with a live set. */
+  liveSets: z.number(),
+});
+export type LedgerActivity = z.infer<typeof LedgerActivity>;
+
+/** GET /v1/info: what anyone may know about a ledger before signing in. */
+export const LedgerInfo = z.object({
+  mode: z.enum(['local', 'network']),
+  siteName: z.string().nullish(),
+  signup: z.string(),
+  serverTime: z.string(),
+  activity: LedgerActivity.optional(),
+}).passthrough();
+export type LedgerInfo = z.infer<typeof LedgerInfo>;
+
 export const CheckInResponse = z.object({
   /** The ledger's clock, so the uploader can tell how far off its own clock is. */
   serverTime: z.string(),

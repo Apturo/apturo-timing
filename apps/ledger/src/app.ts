@@ -30,8 +30,10 @@ import { PairingService } from './uploaders/pairing.service.js';
 import { AccountService } from './account/account.service.js';
 import { Limits } from './common/limits.js';
 import { Housekeeping } from './common/housekeeping.js';
+import { Activity } from './common/activity.js';
 import { Metrics } from './common/metrics.js';
 import { MetricsController } from './common/metrics.controller.js';
+import { WakeController } from './wake.controller.js';
 import { OrganisationsController } from './organisations/organisations.controller.js';
 import { OrganisationsService } from './organisations/organisations.service.js';
 import { PersonalKeysController } from './account/personal-keys.controller.js';
@@ -45,7 +47,7 @@ export class LedgerModule {
       module: LedgerModule,
       global: true,
       imports: [DbModule],
-      controllers: [HealthController, InfoController, AuthController, UploadersController, ImpulsesController, ConsoleController, InvitationsController, SitesController, OrganisationsController, PairingController, MetricsController, PersonalKeysController, McpController],
+      controllers: [HealthController, InfoController, AuthController, UploadersController, ImpulsesController, ConsoleController, InvitationsController, SitesController, OrganisationsController, PairingController, MetricsController, PersonalKeysController, McpController, WakeController],
       providers: [
         { provide: LEDGER_CONFIG, useValue: config },
         UploadersService, ImpulsesService, ImpulseHub, UploaderKeyGuard, AccessGuard, SiteAdminGuard, RateLimiter, RateLimitGuard,
@@ -58,7 +60,7 @@ export class LedgerModule {
             mailer: mailer ?? createMailer(mailConfig(config)),
           }),
         },
-        ConsoleService, ConsoleHub, EventPeopleService, SitesService, OrganisationsService, AccountService, Limits, PairingService, Metrics, Housekeeping, PersonalKeysService,
+        ConsoleService, ConsoleHub, EventPeopleService, SitesService, OrganisationsService, AccountService, Limits, PairingService, Metrics, Activity, Housekeeping, PersonalKeysService,
       ],
       exports: [LEDGER_CONFIG, AuthService],
     };
@@ -80,6 +82,7 @@ export async function createLedgerApp(config: LedgerConfig, opts: { logger?: fal
   // The client's address, from a trusted proxy (TRUST_PROXY), for rate limits and the audit log.
   app.set('trust proxy', config.TRUST_PROXY);
   app.use(app.get(Metrics).middleware());
+  app.use(app.get(Activity).middleware());
   app.use(securityHeaders({ https: config.LEDGER_MODE === 'network' && !!config.PUBLIC_URL?.startsWith('https:') }));
   // Each request carries its address and user agent (and, once signed in, who it is) to the audit log.
   app.use((req: { ip?: string; headers: Record<string, string | string[] | undefined> }, _res: unknown, next: () => void) =>

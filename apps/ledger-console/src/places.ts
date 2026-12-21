@@ -21,6 +21,9 @@ export interface PlacesContext {
   header: (crumbs: string) => string;
   api: ConsoleClient;
   ledger: LedgerClient;
+  /** The same, for refreshes nobody asked for (they don't count as someone using the ledger). */
+  bgApi: ConsoleClient;
+  bgLedger: LedgerClient;
   me: () => User | null;
   mode: () => 'local' | 'network';
 }
@@ -147,10 +150,11 @@ export function initPlaces(ctx: PlacesContext) {
   const keyPanel = () => newKey ? `<div class="banner keyban"><div><b>Key for ${esc(newKey.name)}</b> (shown only once): <code>${esc(newKey.key.key)}</code>
     <p class="q" style="margin:4px 0 0">Put it in the uploader's settings as <code>LEDGER_KEY</code>.</p></div><span class="gap"></span><button data-pl="copykey">Copy</button><button data-pl="hidekey">Done</button></div>` : '';
 
-  async function load() {
+  async function load(background = false) {
+    const [a, l] = background ? [ctx.bgApi, ctx.bgLedger] : [api, ledger];
     [allUploaders, live, orgs] = await Promise.all([
-      ledger.listUploaders(), api.liveUploaders().catch(() => [] as LiveUploader[]),
-      ctx.mode() === 'network' ? api.organisations().catch(() => [] as Organisation[]) : Promise.resolve([] as Organisation[]),
+      l.listUploaders(), a.liveUploaders().catch(() => [] as LiveUploader[]),
+      ctx.mode() === 'network' ? a.organisations().catch(() => [] as Organisation[]) : Promise.resolve([] as Organisation[]),
     ]);
   }
   const orgText = (u: UploaderWithKeys) => u.organisations.map((o) => `<a href="#/organisations/${esc(o.id)}" class="q">${esc(o.name)}</a>`).join(', ');
@@ -162,7 +166,7 @@ export function initPlaces(ctx: PlacesContext) {
     try { await load(); } catch (e) { $('#app').innerHTML = head + `<p class="err">${esc(errText(e))}</p>`; return; }
     renderUploaders(head);
     keepFresh('#/uploaders', async () => {
-      await load();
+      await load(true);
       const el = document.getElementById('plUpList');
       if (el && location.hash === '#/uploaders') el.innerHTML = upListHtml(upList());
     });
@@ -225,7 +229,7 @@ export function initPlaces(ctx: PlacesContext) {
   function startIdentify() {
     identified.clear();
     const page = location.hash;
-    identifying = watchFired(ledger, (f) => {
+    identifying = watchFired(ctx.bgLedger, (f) => {
       identified.set(f.uploaderId, { channel: f.channel, at: Date.now() });
       if (!allUploaders.some((u) => u.id === f.uploaderId)) void load().then(() => renderUploaders(header(nav('') + '<h1>Uploaders</h1>')));
       else renderUploaders(header(nav('') + '<h1>Uploaders</h1>'));
@@ -255,7 +259,7 @@ export function initPlaces(ctx: PlacesContext) {
     ${detailsHtml(u, id, net, sites, usedAt, linked)}`;
     const page = location.hash;
     keepFresh(page, async () => {
-      const [fresh] = await Promise.all([ledger.getUploader(id), load()]);
+      const [fresh] = await Promise.all([ctx.bgLedger.getUploader(id), load(true)]);
       const el = document.getElementById('plUpStatus');
       if (el && location.hash === page) el.innerHTML = upStatusHtml(fresh);
     });

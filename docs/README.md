@@ -28,6 +28,7 @@ Each larger piece of work starts as a plan, agreed before it's built. They recor
 - [One shared ledger for everyone](network-plan.md)
 - [An MCP server for start lists and results](mcp-plan.md)
 - [Apturo Uploader as an installable app](uploader-app-plan.md)
+- [Hosting the Apturo ledger on AWS, and CI/CD](hosting-plan.md) (proposed)
 
 ## The project
 

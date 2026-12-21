@@ -44,3 +44,51 @@ jobs:
       # The desktop app's end-to-end test needs a screen: xvfb gives it one.
       - run: sudo apt-get update && sudo apt-get install -y xvfb
       - run: xvfb-run -a pnpm -r --workspace-concurrency=1 run test
+
+  postgres-17:
+    # Apturo's hosted ledger uses an RDS server on Postgres 17.
+    name: Ledger on Postgres 17
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ledger
+          POSTGRES_PASSWORD: ledger
+          POSTGRES_DB: ledger
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U ledger"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@apturo-timing/uploader..." --filter "@apturo-timing/ledger..." run build
+      - run: pnpm --filter @apturo-timing/ledger --filter @apturo-timing/uploader run test
+
+  docker:
+    name: Ledger Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -f apps/ledger/Dockerfile -t apturo-ledger:ci .
+      - name: Starts and answers its health check
+        run: |
+          docker network create t
+          docker run -d --network t --name pg -e POSTGRES_USER=ledger -e POSTGRES_PASSWORD=ledger -e POSTGRES_DB=ledger postgres:17
+          until docker exec pg pg_isready -U ledger; do sleep 1; done
+          docker run -d --network t --name ledger -p 3100:3100 -e DATABASE_URL=postgres://ledger:ledger@pg:5432/ledger apturo-ledger:ci
+          for i in $(seq 1 30); do curl -sf localhost:3100/health && break; sleep 1; done
+          curl -sf localhost:3100/v1/info
+          curl -sf -X POST localhost:3100/v1/wake
+          curl -sf localhost:3100/ | grep -q '<html'
