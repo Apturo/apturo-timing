@@ -300,3 +300,10 @@ a.promo.card b{color:var(--ink);font-weight:500}
 a.promo.card{text-align:left;margin-left:auto;margin-right:auto}
 /* "Starting the ledger" over the page when it went to sleep while the page was open */
 .waking{position:fixed;inset:0;z-index:50;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(2px);overflow:auto}
+/* The Start times dialog. */
+.stmode{display:flex;flex-direction:column;gap:6px;margin:0 0 12px}
+.stmode label{display:flex;gap:8px;align-items:baseline;font-size:14px}
+.strow{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:10px 0}
+.stin{min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 10px;font-size:14px;width:7em}
+select.stin{width:100%;margin-top:4px}
+.stprev{min-height:2.6em;margin:10px 0}

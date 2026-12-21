@@ -29,7 +29,7 @@ lightQuery.addEventListener('change', followScheme);
 import {
   type ActionEntry, type ActionInput, type AddPersonResponse, type LiveUploader, type SiteSummary, chanKey, type EventPeople, type EventRole, type Column, ConsoleClient, type Crossing, effectiveColumns, type EventDetail, insertBySeq,
   atOf, boatsOnCourse, DAY_MICROS, eventGroup, type EventSummary, foldLog, type Invitation, todayIn, fromLedger, lastUndoable, type LiveConflict, liveSetId, newRowsOnly, orderWarnings,
-  ON_COURSE_WINDOW_MICROS, parseStartList, type PastedRow, type Replay, replay, type Row, runLabels, setOf, type SheetColumn, type SheetImpulse,
+  ON_COURSE_WINDOW_MICROS, parseStartList, type PastedRow, type Replay, delayFrom, parseClock, parseMinutes, replay, type SchedChange, scheduleFrom, type Row, runLabels, setOf, type SheetColumn, type SheetImpulse,
   type SheetState, span, swapped, Timeline, type PersonalKey,
 } from '@apturo-timing/race-sheet';
 
@@ -1014,6 +1014,83 @@ async function send(action: ActionInput, opts: { quiet?: boolean } = {}): Promis
 
 // ---------- derived values ----------
 const viewSet = () => ev?.state.sets.find((s) => s.id === ev!.view) ?? null;
+
+/**
+ * Start times for the set you're looking at, from one boat on: set them from a first start and
+ * an interval (a list pasted without times), or push them back (or forward) after a delay.
+ * Boats already on the course and locked rows keep theirs. One change, so one Undo.
+ */
+function startTimesDlg(fromRowId: string | null, mode: 'set' | 'delay') {
+  const e = ev, set = viewSet();
+  if (!e || !set) return;
+  if (e.state.finished) { toast(FINISHED_MSG); return; }
+  if (!set.rows.length) { toast('Add the start list first.'); return; }
+  const R = replay(e.state, set.id, e.imps);
+  const started = (r: Row) => !!(R.start && R.cell(r.id, R.start.id));
+  const firstWaiting = Math.max(0, set.rows.findIndex((r) => !r.locked && !started(r)));
+  const from0 = fromRowId ? Math.max(0, set.rows.findIndex((r) => r.id === fromRowId)) : firstWaiting;
+  const opt = (r: Row, i: number) => `<option value="${i}"${i === from0 ? ' selected' : ''}>Bib ${esc(r.bib)}${r.name ? ' · ' + esc(r.name) : ''}${r.sched ? ' · ' + esc(r.sched) : ''}${started(r) ? ' (started)' : ''}</option>`;
+  ask('Start times', `
+    <div class="stmode" role="radiogroup" aria-label="What to do">
+      <label><input type="radio" name="stm" value="set"${mode === 'set' ? ' checked' : ''}> <span><b>Set start times</b> from a first start and an interval</span></label>
+      <label><input type="radio" name="stm" value="delay"${mode === 'delay' ? ' checked' : ''}> <span><b>Delay</b>: push them back (or forward) by some minutes</span></label>
+    </div>
+    <label class="lab" for="stFrom">From</label>
+    <select id="stFrom" class="stin">${set.rows.map(opt).join('')}</select>
+    <div id="stSet" class="strow"${mode === 'set' ? '' : ' hidden'}>
+      <label class="lab">First start <input id="stFirst" class="stin" autocomplete="off" inputmode="numeric" placeholder="10:00" value="${esc(set.rows[from0]?.sched.replace(/\.\d+$/, '') ?? '')}"></label>
+      <label class="lab">Every <input id="stEvery" class="stin" autocomplete="off" inputmode="numeric" value="1:00"> min</label>
+    </div>
+    <div id="stDelay" class="strow"${mode === 'delay' ? '' : ' hidden'}>
+      <label class="lab">By <input id="stBy" class="stin" autocomplete="off" inputmode="numeric" placeholder="10"> minutes</label>
+      <span class="q">A minus number brings them forward.</span>
+    </div>
+    <p id="stPrev" class="q stprev"></p>
+    <p class="q">That boat and every boat after it, in start order. Boats already on the course and locked rows keep their times. Undo puts them all back.</p>`,
+  'Apply', () => {
+    const c = changes();
+    if (!c.length) return;
+    const acts = c.map((x) => ({ type: 'row.update' as const, setId: set.id, rowId: x.rowId, patch: { sched: x.to } }));
+    void send(acts.length === 1 ? acts[0]! : { type: 'many', actions: acts as never })
+      .then((ok) => ok && toast(`${plural(c.length, 'start time')} ${modeNow() === 'delay' ? 'moved' : 'set'}, from bib ${c[0]!.bib} (${c[0]!.to}). Undo puts them back.`));
+  });
+  const d = $<HTMLDialogElement>('#ask');
+  const okBtn = $<HTMLButtonElement>('#askOk');
+  const val = (id: string) => $<HTMLInputElement>('#' + id).value;
+  const modeNow = () => (document.querySelector<HTMLInputElement>('input[name="stm"]:checked')?.value === 'delay' ? 'delay' : 'set');
+  const changes = (): SchedChange[] => {
+    const from = Number(val('stFrom'));
+    if (modeNow() === 'delay') {
+      const by = parseMinutes(val('stBy'));
+      return by === null || by === 0n ? [] : delayFrom(set.rows, from, by, started);
+    }
+    const first = parseClock(val('stFirst')), every = parseMinutes(val('stEvery'));
+    return first === null || every === null || every < 0n ? [] : scheduleFrom(set.rows, from, first, every, started);
+  };
+  const update = () => {
+    const m = modeNow();
+    $('#stSet').hidden = m !== 'set';
+    $('#stDelay').hidden = m !== 'delay';
+    const c = changes();
+    okBtn.disabled = !c.length;
+    const show = (x: SchedChange) => `bib ${esc(x.bib)} ${m === 'delay' ? `${esc(x.from)} → ` : ''}<b>${esc(x.to)}</b>`;
+    $('#stPrev').innerHTML = c.length
+      ? `${plural(c.length, 'boat')}: ${(c.length > 4 ? [...c.slice(0, 3).map(show), '…', show(c.at(-1)!)] : c.map(show)).join(', ')}`
+      : m === 'delay'
+        ? (val('stBy').trim() ? 'Type the minutes, like 10, 1:30 or -5.' : 'How many minutes? For example 10.') + (delayFrom(set.rows, Number(val('stFrom')), 60_000_000n, started).length ? '' : ' None of these boats has a start time yet.')
+        : 'Type the first start (like 10:00) and the gap between boats in minutes (1:00, 0:45, 1:30).';
+  };
+  d.querySelectorAll<HTMLElement>('input,select').forEach((el) => {
+    el.oninput = update;
+    el.onchange = update;
+    // Enter would press the form's first button (Cancel): apply instead, once it's valid.
+    el.onkeydown = (k) => { if (k.key === 'Enter') { k.preventDefault(); if (changes().length) d.close('ok'); } };
+  });
+  const done = d.onclose;
+  d.onclose = (ev2) => { okBtn.disabled = false; done?.call(d, ev2); };
+  update();
+  $<HTMLInputElement>(mode === 'delay' ? '#stBy' : '#stFirst').focus();
+}
 const rows = (): Row[] => viewSet()?.rows ?? [];
 const rowOf = (id: string) => rows().find((r) => r.id === id);
 const isLocked = (id: string) => !!rowOf(id)?.locked;
@@ -1102,7 +1179,7 @@ function render() {
 
   const hid = R.columns.filter((c) => c.hidden);
   h += `<div class="panel" id="sheetPanel">
-    <div class="grp"><button id="paste">Add to start list…</button><button id="addbib">Add bib</button></div>
+    <div class="grp"><button id="paste">Add to start list…</button><button id="addbib">Add bib</button><button id="sttimes" title="Give the boats start times from a first start and an interval, or push them back after a delay">Start times…</button></div>
     <div class="grp"><span class="lab">Columns</span><button id="preset">Shed preset</button><button id="ungroup">One column per channel</button></div>
     <div class="grp"><button id="copyall">Copy all</button></div>
     <div class="grp"><button id="autohide" class="${st.autoHide ? 'on' : ''}" aria-pressed="${st.autoHide}">Auto-hide copied rows: ${st.autoHide ? 'on' : 'off'}</button><label class="lab" for="keepN">keep last</label><input id="keepN" type="number" min="0" max="20" value="${st.keep}" style="width:4em"><span class="lab">visible</span></div>
@@ -1613,7 +1690,7 @@ function showMenu(x: number, y: number, rowId: string, colId: string) {
 function showRowMenu(x: number, y: number, rowId: string) {
   const r = rowOf(rowId);
   if (!r) return;
-  $('#menu').innerHTML = `<button data-rerun="${esc(rowId)}">Add rerun for bib ${esc(r.bib)}</button>${r.locked ? `<button data-unlock="${esc(rowId)}">Unlock row</button>` : `<button data-lock="${esc(rowId)}">Lock row</button>`}<button data-rowmv="${esc(rowId)}|-1">Move row up</button><button data-rowmv="${esc(rowId)}|1">Move row down</button>${r.locked ? '' : `<button data-rowdel="${esc(rowId)}">Remove row</button>`}`;
+  $('#menu').innerHTML = `<button data-rerun="${esc(rowId)}">Add rerun for bib ${esc(r.bib)}</button>${r.locked ? `<button data-unlock="${esc(rowId)}">Unlock row</button>` : `<button data-lock="${esc(rowId)}">Lock row</button>`}<button data-sttimes="${esc(rowId)}|set">Start times from here…</button><button data-sttimes="${esc(rowId)}|delay">Delay from here…</button><button data-rowmv="${esc(rowId)}|-1">Move row up</button><button data-rowmv="${esc(rowId)}|1">Move row down</button>${r.locked ? '' : `<button data-rowdel="${esc(rowId)}">Remove row</button>`}`;
   placeMenu(x, y);
 }
 
@@ -1907,6 +1984,7 @@ document.addEventListener('click', (e) => {
     if (d.unlock) { const r = rowOf(d.unlock); if (r) void send({ type: 'row.unlock', setId: ev.view!, rowId: r.id }).then((ok) => ok && toast(`Bib ${r.bib} unlocked. Its times stay where they are.`)); return; }
     if (d.lock) { const r = rowOf(d.lock); if (r) void send({ type: 'rows.lock', setId: ev.view!, rowIds: [r.id], copied: false, pins: pinsFor([r]) }).then((ok) => ok && toast(`Bib ${r.bib} locked`)); return; }
     if (d.rerun) { addRerun(d.rerun); return; }
+    if (d.sttimes) { const [rid, m] = d.sttimes.split('|'); startTimesDlg(rid!, m === 'delay' ? 'delay' : 'set'); return; }
     if (d.rowmv) { const [rid, dd] = d.rowmv.split('|'); void send({ type: 'row.move', setId: ev.view!, rowId: rid!, delta: Number(dd) }); return; }
     if (d.rowdel) { const r = rowOf(d.rowdel); if (!r) return; if (r.locked) { toast(LOCKED_MSG); return; } void send({ type: 'rows.remove', setId: ev.view!, rowIds: [r.id] }).then((ok) => ok && toast(`Row for bib ${r.bib} removed. Undo brings it back.`)); return; }
     if (d.recover) { const [rw, pd] = d.recover.split('|'); openRecover(rw!, pd!); return; }
@@ -1946,6 +2024,7 @@ document.addEventListener('click', (e) => {
       case 'unpin': { const g = sel ? R?.byKey.get(sel) : undefined; sel = null; if (g) void send({ type: 'unpin', seqs: seqsOf(g) }); return; }
       case 'desel': sel = null; cellSel = null; keyText = keyErr = ''; render(); return;
       case 'keysave': void keyIn(); return;
+      case 'sttimes': startTimesDlg(null, 'set'); return;
       case 'addbib': {
         const last = rows().at(-1), n = last && /^\d+$/.test(last.bib) ? String(Number(last.bib) + 1) : '';
         void send({ type: 'rows.add', setId: ev.view!, at: null, rows: [{ id: uuid(), bib: n, sched: '', label: '' }] });
@@ -1989,7 +2068,9 @@ document.addEventListener('click', (e) => {
             ev.view = id;
             sessionStorage.setItem('console.view.' + ev.id, id);
             render();
-            toast(`${name} added with ${list.length} competitors. Press Make live when it starts.`);
+            toast(list.length && list.every((x) => !x.sched)
+              ? `${name} added with ${plural(list.length, 'competitor')}. Press Start times… to give them start times, and Make live when it starts.`
+              : `${name} added with ${plural(list.length, 'competitor')}. Press Make live when it starts.`);
           });
         });
         return;
