@@ -1,0 +1,77 @@
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/** A path in the repository, from wherever this runs (source in tests, compiled for cdk). */
+export function repoPath(...parts: string[]): string {
+  let dir = dirname(fileURLToPath(import.meta.url));
+  while (!existsSync(join(dir, 'pnpm-workspace.yaml'))) {
+    const up = dirname(dir);
+    if (up === dir) throw new Error("Can't find the repository root");
+    dir = up;
+  }
+  return join(dir, ...parts);
+}
+
+/** One deployment of the ledger: its address and how it behaves. */
+export interface LedgerEnv {
+  /** staging or production. */
+  name: 'staging' | 'production';
+  /** The host name people use, e.g. ledger.example.org. */
+  host: string;
+  /** Load balancer rule priority (unique per environment). */
+  priority: number;
+  /** Shown on sign-in and passkeys. */
+  siteName: string;
+}
+
+export interface Settings {
+  account: string;
+  region: string;
+  vpcId: string;
+  privateCidrs: [string, string];
+  dbSecurityGroup: string;
+  zoneId: string;
+  zoneName: string;
+  certCloudFront: string;
+  certRegional: string;
+  mailFrom: string;
+  githubRepo: string;
+  envs: LedgerEnv[];
+}
+
+/**
+ * Settings come from the environment (GitHub environment variables in the deploy
+ * workflow), or from infra/apturo.env when deploying by hand. Nothing about
+ * Apturo's account is written in the code.
+ */
+export function loadSettings(env: NodeJS.ProcessEnv = process.env): Settings {
+  const file = repoPath('infra', 'apturo.env');
+  if (env === process.env && existsSync(file)) process.loadEnvFile(file);
+  const need = (k: string): string => {
+    const v = env[k]?.trim();
+    if (!v) throw new Error(`${k} isn't set. See infra/apturo.env.example.`);
+    return v;
+  };
+  const zoneName = need('APTURO_ZONE_NAME');
+  const cidrs = need('APTURO_PRIVATE_CIDRS').split(',').map((s) => s.trim());
+  if (cidrs.length !== 2) throw new Error('APTURO_PRIVATE_CIDRS needs two ranges, comma-separated');
+  return {
+    account: need('APTURO_ACCOUNT'),
+    region: need('APTURO_REGION'),
+    vpcId: need('APTURO_VPC_ID'),
+    privateCidrs: [cidrs[0]!, cidrs[1]!],
+    dbSecurityGroup: need('APTURO_DB_SECURITY_GROUP'),
+    zoneId: need('APTURO_ZONE_ID'),
+    zoneName,
+    certCloudFront: need('APTURO_CERT_CLOUDFRONT'),
+    certRegional: need('APTURO_CERT_REGIONAL'),
+    mailFrom: need('APTURO_MAIL_FROM'),
+    githubRepo: need('APTURO_GITHUB_REPO'),
+    envs: [
+      // A wildcard certificate covers one level, hence ledger-staging rather than staging.ledger.
+      { name: 'staging', host: `ledger-staging.${zoneName}`, priority: 10, siteName: 'Apturo Timing (staging)' },
+      { name: 'production', host: `ledger.${zoneName}`, priority: 20, siteName: 'Apturo Timing' },
+    ],
+  };
+}

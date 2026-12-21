@@ -2,6 +2,7 @@ packages:
   - apps/*
   - packages/*
   - tools/*
+  - infra
 
 # These packages ship prebuilt platform binaries (serialport covers macOS,
 # Linux including Raspberry Pi, and Windows), so their install scripts aren't needed.

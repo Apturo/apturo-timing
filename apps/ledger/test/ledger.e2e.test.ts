@@ -202,6 +202,12 @@ describe('network mode', () => {
     expect(await (await fetch(`${tt.url}/v1/info`)).json()).toMatchObject({ mode: 'network', signup: 'invite' });
   });
 
+  it('needs at least 3 database connections (two are held for live updates)', () => {
+    expect(loadConfig({ DATABASE_URL: 'postgres://x' }).DATABASE_POOL_MAX).toBe(10);
+    expect(loadConfig({ DATABASE_URL: 'postgres://x', DATABASE_POOL_MAX: '4' }).DATABASE_POOL_MAX).toBe(4);
+    expect(() => loadConfig({ DATABASE_URL: 'postgres://x', DATABASE_POOL_MAX: '2' })).toThrow();
+  });
+
   it('listens on the LAN in local mode and only locally in network mode, unless HOST is set', () => {
     expect(loadConfig({ DATABASE_URL: 'postgres://x' })).toMatchObject({ LEDGER_MODE: 'local', HOST: '0.0.0.0' });
     expect(loadConfig({ DATABASE_URL: 'postgres://x', LEDGER_MODE: 'network', PUBLIC_URL: 'https://t.example.org' })).toMatchObject({ HOST: '127.0.0.1' });

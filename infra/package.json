@@ -1,0 +1,23 @@
+{
+  "name": "@apturo-timing/infra",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "AWS CDK app for Apturo's hosted ledger: sleeps when idle, wakes on demand.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "cdk": "cdk"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.279.0",
+    "constructs": "^10.8.1"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-ecs": "^3.1194.0",
+    "@types/node": "^26.6.12",
+    "aws-cdk": "^2.1151.0"
+  }
+}

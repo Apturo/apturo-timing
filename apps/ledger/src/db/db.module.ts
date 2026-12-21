@@ -14,7 +14,7 @@ export type Db = NodePgDatabase<typeof schema>;
     {
       provide: PG_POOL,
       inject: [LEDGER_CONFIG],
-      useFactory: (c: LedgerConfig) => new pg.Pool({ connectionString: c.DATABASE_URL }),
+      useFactory: (c: LedgerConfig) => new pg.Pool({ connectionString: c.DATABASE_URL, max: c.DATABASE_POOL_MAX }),
     },
     { provide: DB, inject: [PG_POOL], useFactory: (pool: pg.Pool): Db => drizzle(pool, { schema }) },
   ],

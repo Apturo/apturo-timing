@@ -13,3 +13,9 @@ coverage/
 apps/uploader-desktop/app/
 apps/uploader-desktop/pack/
 apps/uploader-desktop/release/
+
+# Infrastructure: local settings and CDK output
+infra/apturo.env
+infra/cdk.out/
+infra/cdk.context.json
+infra/dist/
