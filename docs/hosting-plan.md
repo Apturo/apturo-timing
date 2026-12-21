@@ -1,6 +1,6 @@
 # Plan: hosting the Apturo ledger on AWS, and CI/CD
 
-Status: agreed (2026-12-21). **Phase 1 (the app changes) built 2026-12-21.** **Phase 2: the infrastructure (`infra/`) built, and staging deployed by hand 2026-12-21** at https://ledger-staging.apturo.app. It wakes from sleep in about 35 seconds. **The deploy workflow (merge → staging, `.github/workflows/deploy.yml`) built 2026-12-21**, with the GitHub environments `staging` (main only) and `production` (main and `ledger-v*` tags, a maintainer's approval). Phases 3–4 aren't built yet. The RDS backup change below is done.
+Status: agreed (2026-12-21). **Phase 1 (the app changes) built 2026-12-21.** **Phase 2: the infrastructure (`infra/`) built, and staging deployed by hand 2026-12-21** at https://ledger-staging.apturo.app. It wakes from sleep in about 35 seconds. **The deploy workflow (merge → staging, `.github/workflows/deploy.yml`) built 2026-12-21**, with the GitHub environments `staging` (main only) and `production` (main and `ledger-v*` tags, a maintainer's approval). **Phase 3 (production) built 2026-12-21:** the release workflow (`ledger-v*` tag → production, `.github/workflows/release.yml`), nightly backups, alarms, the budget and the kill switch (see [infra/README.md](../infra/README.md)). Phase 4 isn't built yet. The RDS backup change below is done.
 
 ## The idea
 
@@ -98,8 +98,8 @@ These stay cloud-neutral: a club running its own ledger never needs AWS.
 
 - **AWS CDK in TypeScript**, in `infra/` in this repository, so anyone can read how the hosted ledger runs, and a club could deploy its own copy.
 - The account number, domain and database host aren't written in the code. They come from GitHub environment variables, so the public repository holds no Apturo-specific settings.
-- A kill switch script sets the service to 0 and stops the waker, for emergencies.
-- Alarms (by email): the ledger failing its health check while awake, waking failing, the nightly dump failing, and a monthly budget.
+- A kill switch script (`infra/scripts/kill-switch.sh`) sets the service to 0 and stops the waker, for emergencies.
+- Alarms (by email): the ledger failing its health check while awake, waking or sleeping failing, no nightly dump for 30 hours, and the database server running low on memory; plus a monthly budget for everything tagged as the ledger.
 
 ## CI/CD
 

@@ -4,8 +4,10 @@ An AWS CDK app (TypeScript) for the hosted ledger described in [docs/hosting-pla
 
 ```
 ApturoLedgerShared       image repository, ECS cluster, internal load balancer (+ two private subnets),
-                         security groups, the ledger's way into the database, GitHub deploy roles
-ApturoLedgerStaging      ledger-staging.<zone>: CloudFront, S3 console, Fargate service, waker, sleeper
+                         security groups, the ledger's way into the database, GitHub deploy roles,
+                         the alerts topic, the database server's memory alarm, the monthly budget
+ApturoLedgerStaging      ledger-staging.<zone>: CloudFront, S3 console, Fargate service, waker, sleeper,
+                         nightly backup, alarms
 ApturoLedgerProduction   ledger.<zone>: the same
 ```
 
@@ -18,14 +20,28 @@ ApturoLedgerProduction   ledger.<zone>: the same
 | `lambda/sleeper.mjs`, `lambda/sleep-rules.mjs` | Every 5 minutes: sets it to 0 when the ledger has been idle long enough |
 | `scripts/create-database.sh` | Makes an environment's database and login, and stores the connection string in SSM |
 | `scripts/push-image.sh` | Builds the ledger image for Arm and pushes it to ECR |
+| `scripts/kill-switch.sh` | Emergency stop: stops an environment and stops anything waking it |
+| `scripts/deploy-check.mjs` | The deploy workflow's "is a race running?" wait and its smoke test |
+| `backup/` | The nightly backup's image: `pg_dump` to S3 |
 
 ## Settings
 
 Nothing about Apturo's account is in the code. Copy `apturo.env.example` to `apturo.env` (ignored by git) and fill it in, or set the same names as GitHub environment variables for the deploy workflow.
 
+`APTURO_ALERT_EMAIL`, `APTURO_DB_INSTANCE` and `APTURO_BUDGET_USD` are only used by `ApturoLedgerShared`, which is deployed by hand, so the workflows don't need them. Without them there's no alert email, memory alarm or budget.
+
 ## Deploying
 
-**Staging deploys itself** on every merge to `main` that touches more than docs (`.github/workflows/deploy.yml`): it builds and pushes the image (tag = the commit), waits until no race is running, deploys `ApturoLedgerStaging`, then wakes it and checks the new release answers (`scripts/deploy-check.mjs`). It runs in the GitHub environment `staging`, which only `main` can use; Apturo's settings are that environment's secrets and variables. You can also start it from the Actions tab (**Deploy staging → Run workflow**).
+**Staging deploys itself** on every merge to `main` that touches more than docs (`.github/workflows/deploy.yml`, which runs `deploy-ledger.yml`): it builds and pushes the image (tag = the commit), waits until no race is running, deploys `ApturoLedgerStaging`, then wakes it and checks the new release answers (`scripts/deploy-check.mjs`). It runs in the GitHub environment `staging`, which only `main` can use; Apturo's settings are that environment's secrets and variables. You can also start it from the Actions tab (**Deploy staging → Run workflow**).
+
+**Production deploys on a release tag** (`.github/workflows/release.yml`), once a maintainer approves it in the run's page on GitHub:
+
+```sh
+git tag ledger-v0.1.0 <a commit on main>   # usually the one staging is running
+git push origin ledger-v0.1.0
+```
+
+It's the same image staging ran, so it isn't built again. The tag must be on `main`, and the deploy waits for any race running on production to finish, as staging's does.
 
 `ApturoLedgerShared` changes rarely and affects production too, so it's always deployed by hand.
 
@@ -54,8 +70,49 @@ Apturo's hosting turns on Apturo's quiet link (`PROMOTION=apturo` on the ledger,
 
 A deploy never changes how many containers are running: the waker and sleeper own that. A new task definition is used the next time the ledger starts. The deploy workflow wakes it to run new migrations straight away.
 
+## Alarms
+
+Alarms email `APTURO_ALERT_EMAIL` through the SNS topic `apturo-ledger-alerts` (AWS first sends a confirmation link, which must be clicked), both when they go off and when they clear:
+
+| Alarm | Goes off when |
+| --- | --- |
+| `apturo-ledger-<env>-unhealthy` | The ledger is awake but failing its health check for 5 minutes |
+| `apturo-ledger-<env>-wake-failing` | The waker fails (people and uploaders stuck on "Starting") |
+| `apturo-ledger-<env>-sleep-failing` | The sleeper fails for 15 minutes (the ledger may never sleep) |
+| `apturo-ledger-<env>-backup-missing` | No backup has worked for 30 hours |
+| `apturo-ledger-database-memory` | The database server has had under 50 MB free for 15 minutes |
+
+The **budget** `apturo-ledger` (`APTURO_BUDGET_USD`, US$50 a month by default) emails at 80% of actual spend and when the month's forecast passes it. It counts everything tagged `Project=apturo-ledger`, which needs turning on once in **Billing → Cost allocation tags** (the tag appears there about a day after the first deploy).
+
+## Backups
+
+Each night at 14:00 UTC a Fargate task (`apturo-ledger-<env>-backup`) runs `pg_dump` of the environment's database into its own S3 bucket (the stack's `BackupBucket` output), kept 90 days for production and 14 for staging. That's on top of the database server's own 7 days of automatic backups. The bucket is kept even if the stack is deleted.
+
+To run one now, or to restore:
+
+```sh
+aws ecs run-task --cluster apturo-ledger --task-definition apturo-ledger-production-backup --launch-type FARGATE \
+  --network-configuration 'awsvpcConfiguration={subnets=[<a public subnet>],securityGroups=[<the ledger security group>],assignPublicIp=ENABLED}'
+aws s3 cp s3://<BackupBucket>/production/2026/12/apturo-ledger-production-2026-12-21T1400Z.dump .
+createdb scratch && pg_restore --no-owner --dbname=scratch apturo-ledger-production-2026-12-21T1400Z.dump
+```
+
+Restore into a fresh database to look at one race, rather than over the live one.
+
+## Kill switch
+
+```sh
+infra/scripts/kill-switch.sh production on       # stop it now, and nothing can wake it
+infra/scripts/kill-switch.sh production off      # back to normal: the next visit wakes it
+infra/scripts/kill-switch.sh production status
+```
+
+While it's on, the console says "Starting the ledger" and uploaders keep every time on disk; they send them all once it's off and the ledger wakes.
+
+## The first start
+
 The first time an environment starts with no accounts, the ledger writes a one-time setup link to its log (`/apturo-ledger/<env>` in CloudWatch). Open it to create the first admin.
 
 ## Tests
 
-`pnpm test` checks the sleep rules and the synthesised templates without touching AWS. For example, it checks that the service has no desired count, `/metrics` isn't routed, the load balancer is internal, GitHub can deploy only from its own environment, and the console gets the same Content Security Policy as the ledger's own.
+`pnpm test` checks the sleep rules and the synthesised templates without touching AWS. For example, it checks that the service has no desired count and runs only in the load balancer's zones, `/metrics` isn't routed, the load balancer is internal, GitHub can deploy only from its own environment, the console gets the same Content Security Policy as the ledger's own, and every environment has its nightly backup and alarms.

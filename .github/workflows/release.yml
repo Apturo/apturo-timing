@@ -1,0 +1,23 @@
+name: Release to production
+
+# A ledger-v* tag on a commit from main deploys it to Apturo's production ledger
+# (ledger.apturo.app) with deploy-ledger.yml, after a maintainer approves it in GitHub:
+#
+#   git tag ledger-v0.1.0 <commit on main> && git push origin ledger-v0.1.0
+#
+# It's the same image staging ran (tags are commits). See docs/hosting-plan.md.
+
+on:
+  push:
+    tags: ['ledger-v*']
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  production:
+    uses: ./.github/workflows/deploy-ledger.yml
+    with:
+      environment: production
+    secrets: inherit

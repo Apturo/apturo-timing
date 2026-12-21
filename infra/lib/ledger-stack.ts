@@ -1,9 +1,12 @@
 import { existsSync } from 'node:fs';
 import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
+import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
+import * as cwactions from 'aws-cdk-lib/aws-cloudwatch-actions';
 import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
+import { Platform } from 'aws-cdk-lib/aws-ecr-assets';
 import * as ecs from 'aws-cdk-lib/aws-ecs';
 import * as elbv2 from 'aws-cdk-lib/aws-elasticloadbalancingv2';
 import * as events from 'aws-cdk-lib/aws-events';
@@ -22,6 +25,7 @@ import { CONSOLE_CSP } from './console-headers.js';
 import type { SharedStack } from './shared-stack.js';
 
 const LAMBDA_DIR = repoPath('infra', 'lambda');
+const BACKUP_DIR = repoPath('infra', 'backup');
 const CONSOLE_DIR = repoPath('apps', 'ledger-console', 'dist');
 
 export interface LedgerStackProps extends StackProps {
@@ -35,7 +39,7 @@ export interface LedgerStackProps extends StackProps {
 /**
  * One environment of the hosted ledger (docs/hosting-plan.md): the console on S3, the
  * ledger on Fargate (0 or 1 containers), CloudFront in front of both, and the
- * waker and sleeper that start and stop it.
+ * waker and sleeper that start and stop it, a nightly backup, and alarms.
  */
 export class LedgerStack extends Stack {
   constructor(scope: Construct, id: string, props: LedgerStackProps) {
@@ -87,10 +91,11 @@ export class LedgerStack extends Stack {
       secrets: { DATABASE_URL: ecs.Secret.fromSsmParameter(databaseUrl) },
     });
     // SecureString parameters use the account's default SSM key.
-    task.addToExecutionRolePolicy(new iam.PolicyStatement({
+    const ssmDecrypt = new iam.PolicyStatement({
       actions: ['kms:Decrypt'], resources: [`arn:aws:kms:${this.region}:${this.account}:key/*`],
       conditions: { StringEquals: { 'kms:ViaService': `ssm.${this.region}.amazonaws.com` } },
-    }));
+    });
+    task.addToExecutionRolePolicy(ssmDecrypt);
     task.addToTaskRolePolicy(new iam.PolicyStatement({
       actions: ['ses:SendEmail', 'ses:SendRawEmail'],
       resources: [`arn:aws:ses:${this.region}:${this.account}:identity/*`],
@@ -147,6 +152,71 @@ export class LedgerStack extends Stack {
     });
     sleeper.addToRolePolicy(ecsAccess);
     new events.Rule(this, 'EveryFiveMinutes', { schedule: events.Schedule.rate(Duration.minutes(5)), targets: [new targets.LambdaFunction(sleeper)] });
+
+    // ---------- the nightly backup ----------
+    // A pg_dump of this environment's database, on top of the server's own 7 days of backups,
+    // so one race can be checked or restored without restoring the whole server.
+    const backupDays = e.name === 'production' ? 90 : 14;
+    const backups = new s3.Bucket(this, 'Backups', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL, encryption: s3.BucketEncryption.S3_MANAGED, enforceSSL: true,
+      lifecycleRules: [{ expiration: Duration.days(backupDays) }],
+      // Kept if the stack is ever removed: it's the last copy of the times.
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    const backupTask = new ecs.FargateTaskDefinition(this, 'BackupTask', {
+      family: `apturo-ledger-${e.name}-backup`,
+      cpu: 256,
+      memoryLimitMiB: 512,
+      runtimePlatform: { cpuArchitecture: ecs.CpuArchitecture.ARM64, operatingSystemFamily: ecs.OperatingSystemFamily.LINUX },
+    });
+    backupTask.addContainer('backup', {
+      image: ecs.ContainerImage.fromAsset(BACKUP_DIR, { platform: Platform.LINUX_ARM64 }),
+      logging: ecs.LogDrivers.awsLogs({ logGroup, streamPrefix: 'backup' }),
+      environment: { BUCKET: backups.bucketName, ENV_NAME: e.name, AWS_DEFAULT_REGION: this.region },
+      secrets: { DATABASE_URL: ecs.Secret.fromSsmParameter(databaseUrl) },
+    });
+    backupTask.addToExecutionRolePolicy(ssmDecrypt);
+    backups.grantPut(backupTask.taskRole);
+    backupTask.addToTaskRolePolicy(new iam.PolicyStatement({
+      actions: ['cloudwatch:PutMetricData'], resources: ['*'],
+      conditions: { StringEquals: { 'cloudwatch:namespace': 'ApturoLedger' } },
+    }));
+    new events.Rule(this, 'Nightly', {
+      description: `Back up the ${e.name} ledger's database`,
+      // 14:00 UTC: 2 or 3 in the morning in New Zealand. pg_dump reads a snapshot, so a race still running isn't disturbed.
+      schedule: events.Schedule.cron({ minute: '0', hour: '14' }),
+      targets: [new targets.EcsTask({
+        cluster: shared.cluster, taskDefinition: backupTask,
+        assignPublicIp: true, subnetSelection: { subnetType: ec2.SubnetType.PUBLIC }, securityGroups: [shared.tasksSg],
+      })],
+    });
+
+    // ---------- alarms (by email, through the shared topic) ----------
+    const alarm = (id: string, description: string, props: Omit<cloudwatch.AlarmProps, 'alarmName' | 'alarmDescription'>) => {
+      const a = new cloudwatch.Alarm(this, id, { alarmName: `apturo-ledger-${e.name}-${id.replace(/[A-Z]/g, (c, i: number) => (i ? '-' : '') + c.toLowerCase())}`, alarmDescription: description, ...props });
+      a.addAlarmAction(new cwactions.SnsAction(shared.alerts));
+      a.addOkAction(new cwactions.SnsAction(shared.alerts));
+      return a;
+    };
+    const atLeastOne = { threshold: 1, comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD };
+    alarm('Unhealthy', `The ${e.name} ledger has been awake but failing its health check for 5 minutes (it can't reach its database, or won't start).`, {
+      metric: targetGroup.metrics.unhealthyHostCount({ statistic: 'Maximum', period: Duration.minutes(1) }),
+      ...atLeastOne, evaluationPeriods: 5, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
+    alarm('WakeFailing', `Waking the ${e.name} ledger failed: people and uploaders may be stuck on "Starting".`, {
+      metric: waker.metricErrors({ statistic: 'Sum', period: Duration.minutes(5) }),
+      ...atLeastOne, evaluationPeriods: 1, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
+    alarm('SleepFailing', `The ${e.name} ledger's sleeper has failed for 15 minutes, so it may never go back to sleep (and costs more).`, {
+      metric: sleeper.metricErrors({ statistic: 'Sum', period: Duration.minutes(5) }),
+      ...atLeastOne, evaluationPeriods: 3, treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
+    // Missing counts as failing: no backup at all for 30 hours is what this is for.
+    alarm('BackupMissing', `No backup of the ${e.name} ledger's database has worked for 30 hours. See the backup lines in the /apturo-ledger/${e.name} logs.`, {
+      metric: new cloudwatch.Metric({ namespace: 'ApturoLedger', metricName: 'BackupSucceeded', dimensionsMap: { Environment: e.name }, statistic: 'Sum', period: Duration.hours(6) }),
+      threshold: 1, comparisonOperator: cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
+      evaluationPeriods: 5, treatMissingData: cloudwatch.TreatMissingData.BREACHING,
+    });
 
     // ---------- the console and the front door ----------
     const bucket = new s3.Bucket(this, 'Console', {
@@ -232,5 +302,7 @@ export class LedgerStack extends Stack {
     new CfnOutput(this, 'Cluster', { value: shared.cluster.clusterName });
     new CfnOutput(this, 'ServiceName', { value: service.serviceName });
     new CfnOutput(this, 'DistributionId', { value: distribution.distributionId });
+    new CfnOutput(this, 'BackupBucket', { value: backups.bucketName });
+    new CfnOutput(this, 'BackupTaskFamily', { value: backupTask.family });
   }
 }

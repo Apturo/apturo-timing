@@ -37,6 +37,14 @@ export interface Settings {
   certRegional: string;
   mailFrom: string;
   githubRepo: string;
+  /**
+   * Who gets alarm emails, the database server (for its memory alarm) and the monthly budget.
+   * Only ApturoLedgerShared uses them, and it's deployed by hand from infra/apturo.env, so the
+   * deploy workflows don't need them.
+   */
+  alertEmail?: string;
+  dbInstance?: string;
+  budgetUsd: number;
   envs: LedgerEnv[];
 }
 
@@ -68,6 +76,9 @@ export function loadSettings(env: NodeJS.ProcessEnv = process.env): Settings {
     certRegional: need('APTURO_CERT_REGIONAL'),
     mailFrom: need('APTURO_MAIL_FROM'),
     githubRepo: need('APTURO_GITHUB_REPO'),
+    ...(env.APTURO_ALERT_EMAIL?.trim() ? { alertEmail: env.APTURO_ALERT_EMAIL.trim() } : {}),
+    ...(env.APTURO_DB_INSTANCE?.trim() ? { dbInstance: env.APTURO_DB_INSTANCE.trim() } : {}),
+    budgetUsd: Number(env.APTURO_BUDGET_USD?.trim() || 50),
     envs: [
       // A wildcard certificate covers one level, hence ledger-staging rather than staging.ledger.
       { name: 'staging', host: `ledger-staging.${zoneName}`, priority: 10, siteName: 'Apturo Timing (staging)' },

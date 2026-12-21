@@ -7,13 +7,15 @@ import { CONSOLE_CSP } from '../lib/console-headers.js';
 import { LedgerStack } from '../lib/ledger-stack.js';
 import { SharedStack } from '../lib/shared-stack.js';
 
-const settings = loadSettings({
+const env = {
   APTURO_ACCOUNT: '123456789012', APTURO_REGION: 'us-west-2', APTURO_VPC_ID: 'vpc-12345',
   APTURO_PRIVATE_CIDRS: '10.0.64.0/20,10.0.80.0/20', APTURO_DB_SECURITY_GROUP: 'sg-db',
   APTURO_ZONE_ID: 'Z1', APTURO_ZONE_NAME: 'example.org',
   APTURO_CERT_CLOUDFRONT: 'arn:aws:acm:us-east-1:123456789012:certificate/a', APTURO_CERT_REGIONAL: 'arn:aws:acm:us-west-2:123456789012:certificate/b',
   APTURO_MAIL_FROM: 'Timing <timing@example.org>', APTURO_GITHUB_REPO: 'Apturo@371644791/apturo-timing@1505019493',
-});
+  APTURO_ALERT_EMAIL: 'alerts@example.org', APTURO_DB_INSTANCE: 'db-1', APTURO_BUDGET_USD: '40',
+};
+const settings = loadSettings(env);
 
 // Like the real VPC: public subnets in four zones (made-up IDs).
 const ZONES = ['us-west-2a', 'us-west-2b', 'us-west-2c', 'us-west-2d'];
@@ -25,14 +27,15 @@ const vpcLookup = {
   }],
 };
 
-function synth() {
+function synth(s = settings) {
   const app = new App({ context: {
     '@aws-cdk/aws-ecs:removeDefaultDesiredCount': true,
     'vpc-provider:account=123456789012:filter.vpc-id=vpc-12345:region=us-west-2:returnAsymmetricSubnets=true': vpcLookup,
   } });
-  const shared = new SharedStack(app, 'Shared', settings);
-  const staging = new LedgerStack(app, 'Staging', { shared, ledger: settings.envs[0]!, settings, imageTag: 'abc123' });
-  return { shared: Template.fromStack(shared), staging: Template.fromStack(staging) };
+  const shared = new SharedStack(app, 'Shared', s);
+  const staging = new LedgerStack(app, 'Staging', { shared, ledger: s.envs[0]!, settings: s, imageTag: 'abc123' });
+  const production = new LedgerStack(app, 'Production', { shared, ledger: s.envs[1]!, settings: s, imageTag: 'abc123' });
+  return { shared: Template.fromStack(shared), staging: Template.fromStack(staging), production: Template.fromStack(production) };
 }
 
 describe('the hosted ledger', () => {
@@ -98,5 +101,59 @@ describe('the hosted ledger', () => {
     const src = readFileSync(new URL('../../apps/ledger/src/common/security-headers.ts', import.meta.url), 'utf8');
     const ledgerCsp = [...src.matchAll(/^\s*"([^"]+)",?$/gm)].map((m) => m[1]).join('; ');
     expect(CONSOLE_CSP).toBe(ledgerCsp);
+  });
+
+  it('backs up each database nightly to its own bucket, kept 90 days in production', () => {
+    for (const [tpl, days] of [[t.staging, 14], [t.production, 90]] as const) {
+      tpl.hasResourceProperties('AWS::Events::Rule', {
+        ScheduleExpression: 'cron(0 14 * * ? *)',
+        Targets: [Match.objectLike({ EcsParameters: Match.objectLike({ LaunchType: 'FARGATE', NetworkConfiguration: { AwsVpcConfiguration: Match.objectLike({ AssignPublicIp: 'ENABLED' }) } }) })],
+      });
+      tpl.hasResource('AWS::S3::Bucket', {
+        DeletionPolicy: 'Retain',
+        Properties: Match.objectLike({ LifecycleConfiguration: { Rules: [Match.objectLike({ ExpirationInDays: days, Status: 'Enabled' })] } }),
+      });
+    }
+    t.production.hasResourceProperties('AWS::ECS::TaskDefinition', {
+      Family: 'apturo-ledger-production-backup',
+      ContainerDefinitions: [Match.objectLike({
+        Environment: Match.arrayWith([{ Name: 'ENV_NAME', Value: 'production' }]),
+        Secrets: [Match.objectLike({ Name: 'DATABASE_URL' })],
+      })],
+    });
+  });
+
+  it('emails an alarm when the ledger is unhealthy, waking or sleeping fails, or a backup is missing', () => {
+    const topic = Object.keys(t.shared.findResources('AWS::SNS::Topic'))[0]!;
+    t.shared.hasResourceProperties('AWS::SNS::Subscription', { Protocol: 'email', Endpoint: 'alerts@example.org', TopicArn: { Ref: topic } });
+    const alarms = t.production.findResources('AWS::CloudWatch::Alarm');
+    const names = Object.values(alarms).map((a) => (a as { Properties: { AlarmName: string } }).Properties.AlarmName).sort();
+    expect(names).toEqual(['apturo-ledger-production-backup-missing', 'apturo-ledger-production-sleep-failing',
+      'apturo-ledger-production-unhealthy', 'apturo-ledger-production-wake-failing']);
+    for (const a of Object.values(alarms) as { Properties: { AlarmActions: unknown[]; OKActions: unknown[] } }[]) {
+      expect(a.Properties.AlarmActions).toHaveLength(1);
+      expect(a.Properties.OKActions).toHaveLength(1);
+    }
+    t.production.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      AlarmName: 'apturo-ledger-production-backup-missing', MetricName: 'BackupSucceeded', Namespace: 'ApturoLedger',
+      Dimensions: [{ Name: 'Environment', Value: 'production' }], TreatMissingData: 'breaching',
+    });
+  });
+
+  it("watches the database server's memory and keeps a monthly budget for what's tagged as the ledger", () => {
+    t.shared.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      MetricName: 'FreeableMemory', Dimensions: [{ Name: 'DBInstanceIdentifier', Value: 'db-1' }], Threshold: 50 * 1024 * 1024,
+    });
+    t.shared.hasResourceProperties('AWS::Budgets::Budget', {
+      Budget: Match.objectLike({ BudgetLimit: { Amount: 40, Unit: 'USD' }, CostFilters: { TagKeyValue: ['user:Project$apturo-ledger'] } }),
+    });
+  });
+
+  it('leaves out the email, memory alarm and budget when they are not set', () => {
+    const bare = synth(loadSettings({ ...Object.fromEntries(Object.entries(env).filter(([k]) => !/ALERT|DB_INSTANCE|BUDGET/.test(k))) }));
+    bare.shared.resourceCountIs('AWS::SNS::Topic', 1);
+    bare.shared.resourceCountIs('AWS::SNS::Subscription', 0);
+    bare.shared.resourceCountIs('AWS::Budgets::Budget', 0);
+    bare.shared.resourceCountIs('AWS::CloudWatch::Alarm', 0);
   });
 });

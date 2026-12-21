@@ -1,0 +1,111 @@
+name: Deploy the ledger
+
+# Deploys one environment of Apturo's hosted ledger (docs/hosting-plan.md): build the
+# ledger image (or reuse it: tags are commits and never change), wait until no race is
+# running there, deploy, then wake it and check the new release is the one answering.
+#
+# Called by deploy.yml (merge to main → staging) and release.yml (ledger-v* tag →
+# production). Runs in that GitHub environment, whose secrets and variables hold
+# Apturo's account settings; AWS trusts each environment for its own role only.
+# Production's environment needs a maintainer's approval before the job starts.
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: staging or production
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.environment }}
+    # Arm, like the ledger's containers, so the image builds natively.
+    runs-on: ubuntu-24.04-arm
+    # Up to 5 hours waiting for a race to finish, then the deploy itself.
+    timeout-minutes: 330
+    # One deploy per environment at a time; a newer one waiting replaces an older one waiting.
+    concurrency:
+      group: deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    environment:
+      name: ${{ inputs.environment }}
+      url: https://${{ inputs.environment == 'production' && 'ledger' || 'ledger-staging' }}.${{ vars.APTURO_ZONE_NAME }}
+    env:
+      APTURO_ACCOUNT: ${{ secrets.APTURO_ACCOUNT }}
+      APTURO_REGION: ${{ vars.APTURO_REGION }}
+      APTURO_VPC_ID: ${{ secrets.APTURO_VPC_ID }}
+      APTURO_PRIVATE_CIDRS: ${{ vars.APTURO_PRIVATE_CIDRS }}
+      APTURO_DB_SECURITY_GROUP: ${{ secrets.APTURO_DB_SECURITY_GROUP }}
+      APTURO_ZONE_ID: ${{ secrets.APTURO_ZONE_ID }}
+      APTURO_ZONE_NAME: ${{ vars.APTURO_ZONE_NAME }}
+      APTURO_CERT_CLOUDFRONT: ${{ secrets.APTURO_CERT_CLOUDFRONT }}
+      APTURO_CERT_REGIONAL: ${{ secrets.APTURO_CERT_REGIONAL }}
+      APTURO_MAIL_FROM: ${{ vars.APTURO_MAIL_FROM }}
+      APTURO_GITHUB_REPO: ${{ vars.APTURO_GITHUB_REPO }}
+      LEDGER_URL: https://${{ inputs.environment == 'production' && 'ledger' || 'ledger-staging' }}.${{ vars.APTURO_ZONE_NAME }}
+      STACK: ${{ inputs.environment == 'production' && 'ApturoLedgerProduction' || 'ApturoLedgerStaging' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # Production only ever runs what's been merged to main (and so has been on staging).
+      - name: Check the release is on main
+        if: inputs.environment == 'production'
+        run: |
+          git merge-base --is-ancestor HEAD origin/main \
+            || { echo "::error::$GITHUB_REF_NAME isn't on main. Tag a commit that has been merged."; exit 1; }
+
+      - name: Release tag
+        id: tag
+        run: echo "tag=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.APTURO_ACCOUNT }}:role/apturo-ledger-deploy-${{ inputs.environment }}
+          aws-region: ${{ vars.APTURO_REGION }}
+
+      - name: Build and push the ledger image
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          registry="$APTURO_ACCOUNT.dkr.ecr.$APTURO_REGION.amazonaws.com"
+          image="$registry/apturo-ledger:$TAG"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          # Tags never change once pushed: a rerun reuses the image.
+          if docker manifest inspect "$image" > /dev/null 2>&1; then
+            echo "apturo-ledger:$TAG is already in the repository."
+          else
+            docker build -f apps/ledger/Dockerfile -t "$image" .
+            docker push "$image"
+          fi
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter "@apturo-timing/infra..." --filter "@apturo-timing/ledger-console..."
+      - run: pnpm --filter "@apturo-timing/ledger-console..." --filter @apturo-timing/infra build
+
+      - name: Wait until no race is running
+        run: node infra/scripts/deploy-check.mjs wait-quiet "$LEDGER_URL"
+
+      # Credentials last an hour, and waiting may have taken longer.
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.APTURO_ACCOUNT }}:role/apturo-ledger-deploy-${{ inputs.environment }}
+          aws-region: ${{ vars.APTURO_REGION }}
+
+      - name: Deploy
+        working-directory: infra
+        # Only this environment: ApturoLedgerShared (used by both) is deployed by hand.
+        run: pnpm exec cdk deploy "$STACK" --exclusively --require-approval never --no-notices -c imageTag=${{ steps.tag.outputs.tag }}
+
+      - name: Smoke test
+        run: node infra/scripts/deploy-check.mjs smoke "$LEDGER_URL" ${{ steps.tag.outputs.tag }}
