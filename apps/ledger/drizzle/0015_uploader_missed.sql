@@ -1,0 +1,1 @@
+ALTER TABLE "ledger"."uploader_status" ADD COLUMN "missed" jsonb;

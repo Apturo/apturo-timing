@@ -1,0 +1,13 @@
+packages:
+  - apps/*
+  - packages/*
+  - tools/*
+
+# These packages ship prebuilt platform binaries (serialport covers macOS,
+# Linux including Raspberry Pi, and Windows), so their install scripts aren't needed.
+allowBuilds:
+  '@serialport/bindings-cpp': false
+  '@swc/core': false
+  esbuild: false
+  # Squirrel installers for Windows; the desktop uploader is packaged with NSIS instead.
+  electron-winstaller: false

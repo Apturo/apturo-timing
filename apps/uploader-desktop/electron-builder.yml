@@ -1,0 +1,35 @@
+# Installers for Apturo Uploader. Built by scripts/package.mjs, which
+# prepares app/ (the project directory electron-builder sees, so it finds no
+# node_modules to copy) first. Unsigned for now: signing comes in phase 2.
+appId: app.apturo.uploader
+productName: Apturo Uploader
+copyright: Copyright © Apturo
+directories:
+  output: ../release
+  buildResources: ../pack
+asar: true
+asarUnpack:
+  - prebuilds/**
+mac:
+  target:
+    - target: dmg
+      arch: [universal]
+  category: public.app-category.sports
+  icon: ../pack/icon.png
+  identity: null
+  extendInfo:
+    # Lives in the menu bar; the Dock icon only shows while a window is open.
+    LSUIElement: true
+dmg:
+  title: Apturo Uploader
+  artifactName: Apturo-Uploader-${version}-mac.dmg
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: ../pack/icon.png
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: Apturo-Uploader-${version}-windows-setup.exe
+  shortcutName: Apturo Uploader

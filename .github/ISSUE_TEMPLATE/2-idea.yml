@@ -1,0 +1,32 @@
+name: Idea or request
+description: Something you'd like it to do, or do differently.
+labels: [idea]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas from people who time real races are the most valuable kind. Tell us about the problem; we'll work out the solution together.
+  - type: textarea
+    id: want
+    attributes:
+      label: What would you like to be able to do?
+      placeholder: I'd like to see each boat's split time next to the leader's…
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help?
+      description: What happens at your races today, and what this would change.
+    validations:
+      required: true
+  - type: input
+    id: sport
+    attributes:
+      label: Which sport, and what kind of event?
+      placeholder: Canoe slalom, club race with about 80 boats
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: How another program does it, a sketch, a sample spreadsheet (with no personal details).

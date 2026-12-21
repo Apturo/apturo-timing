@@ -1,0 +1,46 @@
+{
+  "name": "@apturo-timing/auth",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Accounts, passkey sign-in and sessions for network mode. Shared by the ledger and later race control.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./api": {
+      "types": "./dist/api.d.ts",
+      "default": "./dist/api.js"
+    },
+    "./schema": {
+      "types": "./dist/schema.d.ts",
+      "default": "./dist/schema.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@apturo-timing/mail": "workspace:*",
+    "@simplewebauthn/server": "^14.2.0",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "drizzle-orm": "^0.45.4"
+  }
+}

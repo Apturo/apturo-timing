@@ -1,0 +1,63 @@
+name: Something went wrong
+description: Something didn't work as you expected, at a race, in training or while trying it out.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to tell us. You don't need to know anything about code. Please don't include competitors' personal details: issues are public.
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options:
+        - Apturo Uploader (the Mac or Windows app)
+        - The race sheet (ledger console in the browser)
+        - Signing in, accounts or people
+        - The command-line uploader or Raspberry Pi
+        - The ledger itself (running or installing it)
+        - AI assistant (Claude, MCP)
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: doing
+    attributes:
+      label: What were you doing?
+      description: The steps that led to it, as best you remember.
+      placeholder: I pasted the start list for the Finals and pressed Make live, then…
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened instead?
+      description: Include any message you saw, word for word if you can. Screenshots help a lot (drag them in here).
+    validations:
+      required: true
+  - type: dropdown
+    id: when
+    attributes:
+      label: Did it affect a race?
+      options:
+        - "Yes: during a race"
+        - "In training or testing"
+        - "No: just trying it out"
+  - type: textarea
+    id: setup
+    attributes:
+      label: Your setup (if you know)
+      description: Mac or Windows, the uploader app's version (Settings shows it), the browser, the Timy model, how the Timy is connected.
+      placeholder: "MacBook, Apturo Uploader 0.1.0, Chrome, Timy3 on a USB cable"
+  - type: textarea
+    id: log
+    attributes:
+      label: Log (optional)
+      description: In Apturo Uploader, open Log and press Copy, then paste here. Check it doesn't contain anything private first.
+      render: text

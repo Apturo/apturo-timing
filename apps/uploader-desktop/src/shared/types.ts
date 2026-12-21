@@ -1,0 +1,149 @@
+/**
+ * What the main process, the background uploaders and the window share.
+ * Types only (and a few plain constants), so the window can import it.
+ */
+
+export const APTURO_URL = 'https://ledger.apturo.app';
+
+/** One uploader: a Timy and the ledger it sends to. */
+export interface UploaderSettings {
+  id: string;
+  name: string;
+  /** tcp://host:port or serial:///dev/...?baud=9600 */
+  timy: string;
+  /** Null until set-up has chosen a ledger. */
+  ledgerUrl: string | null;
+  ledgerKind: LedgerKind | null;
+  paused: boolean;
+  /** Commands sent to the Timy after connecting, comma separated. */
+  timyInit: string;
+  /** Set the Timy's clock from this computer on connect. */
+  syncClock: boolean;
+}
+
+export type LedgerKind = 'apturo' | 'network';
+
+export interface AppSettings {
+  version: 1;
+  uploaders: UploaderSettings[];
+  startAtLogin: boolean;
+  keepAwake: boolean;
+  /** Where the Apturo button points. */
+  apturoUrl: string;
+}
+
+/** The uploader's own figures, as reported by the background process. */
+export interface EngineStats {
+  pairingCode: string | null;
+  uploaderName: string | null;
+  lastCheckIn: string | null;
+  timyConnected: boolean;
+  queued: number;
+  delivered: number;
+  conflicts: number;
+  rejected: number;
+  lastTick: string | null;
+  clockOffsetMs: number | null;
+  computerOffsetMs: number | null;
+  lastError: string | null;
+  lastImpulse: { channel: string; time: string; at: string } | null;
+  lastLedgerContact: string | null;
+  keyRefused: boolean;
+  missed: { from: number; to: number; noticedAt: string }[];
+}
+
+export type Health = 'green' | 'amber' | 'red' | 'grey';
+
+export interface UploaderView {
+  settings: UploaderSettings;
+  /** stopped: paused or not set up. restarting: the background process stopped unexpectedly and is coming back. */
+  run: 'stopped' | 'starting' | 'running' | 'restarting';
+  stats: EngineStats | null;
+  health: Health;
+  /** One line for the menu and the settings page. */
+  summary: string;
+  /** Problems worth reading, in plain words. */
+  problems: string[];
+  codes: ProblemCode[];
+}
+
+export type ProblemCode = 'restarting' | 'key' | 'timy' | 'rejected' | 'disk' | 'pairing' | 'ledger' | 'queued' | 'missed';
+
+export interface AppView {
+  settings: AppSettings;
+  uploaders: UploaderView[];
+  health: Health;
+  platform: NodeJS.Platform;
+  version: string;
+  dataDir: string;
+  computerName: string;
+  /** Free space where the queues live, in bytes. */
+  freeBytes: number | null;
+}
+
+export interface SerialPortChoice {
+  path: string;
+  label: string;
+  detail: string;
+  likely: boolean;
+}
+
+export type ProbeEvent =
+  | { type: 'connected' }
+  | { type: 'failed'; message: string }
+  | { type: 'disconnected' }
+  | { type: 'tick'; timy: string; offsetMs: number | null }
+  | { type: 'impulse'; channel: string; time: string; number: number }
+  | { type: 'unknown'; raw: string };
+
+export type LedgerProblem =
+  | 'no-network'
+  | 'no-internet'
+  | 'not-available'
+  | 'not-found'
+  | 'refused'
+  | 'unreachable'
+  | 'timeout'
+  | 'tls'
+  | 'not-a-ledger'
+  | 'database'
+  | 'bad-address'
+  | 'other';
+
+export type LedgerCheck =
+  | {
+      ok: true;
+      url: string;
+      siteName: string;
+      mode: 'local' | 'network';
+      roundTripMs: number;
+      /** This computer's clock minus the ledger's, in ms. */
+      clockOffsetMs: number | null;
+    }
+  | { ok: false; url: string | null; problem: LedgerProblem; message: string; hints: string[] };
+
+/** What the window can ask of the main process. */
+export interface Bridge {
+  state(): Promise<AppView>;
+  onState(cb: (v: AppView) => void): () => void;
+  listPorts(): Promise<SerialPortChoice[]>;
+  /** Listen to a Timy. Impulses heard go into that uploader's queue. */
+  probeStart(uploaderId: string, timy: string): Promise<void>;
+  probeStop(): Promise<void>;
+  onProbe(cb: (e: ProbeEvent) => void): () => void;
+  checkLedger(kind: LedgerKind, address: string): Promise<LedgerCheck>;
+  /** Make an uploader that isn't set up yet, to hold anything heard while testing. */
+  createDraft(): Promise<UploaderSettings>;
+  update(id: string, patch: Partial<Omit<UploaderSettings, 'id'>>): Promise<void>;
+  /** Choose the ledger and start uploading (pairing if needed). */
+  connect(id: string, kind: LedgerKind, url: string): Promise<void>;
+  setPaused(id: string, paused: boolean): Promise<void>;
+  /** Drop the key and get a new one (pair again). */
+  forgetKey(id: string): Promise<void>;
+  remove(id: string): Promise<void>;
+  setApp(patch: Partial<Pick<AppSettings, 'startAtLogin' | 'keepAwake' | 'apturoUrl'>>): Promise<void>;
+  log(id: string | null): Promise<string[]>;
+  openExternal(url: string): Promise<void>;
+  showDataFolder(): Promise<void>;
+  closeWindow(): Promise<void>;
+}

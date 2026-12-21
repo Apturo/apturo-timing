@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/apturo/apturo-timing/security/advisories/new
+    about: Please report security problems privately, not as an issue.
+  - name: How Apturo Timing works
+    url: https://github.com/apturo/apturo-timing/blob/main/docs/overview.md
+    about: An overview of the parts and how they fit together.

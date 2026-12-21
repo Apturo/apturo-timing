@@ -1,0 +1,15 @@
+node_modules/
+dist/
+build/
+coverage/
+*.log
+.env
+.env.*
+*.sqlite
+*.sqlite3
+*.db
+.DS_Store
+.claude/settings.local.json
+apps/uploader-desktop/app/
+apps/uploader-desktop/pack/
+apps/uploader-desktop/release/

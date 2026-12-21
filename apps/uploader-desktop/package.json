@@ -1,0 +1,31 @@
+{
+  "name": "@apturo-timing/uploader-desktop",
+  "productName": "Apturo Uploader",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Apturo Uploader: the uploader as a desktop app for macOS and Windows, with a set-up wizard, settings and a menu bar or tray icon.",
+  "type": "module",
+  "main": "dist/main/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node scripts/ensure-electron.mjs && electron .",
+    "test": "node scripts/ensure-electron.mjs && vitest run",
+    "package": "pnpm build && node scripts/ensure-electron.mjs && node scripts/package.mjs"
+  },
+  "dependencies": {
+    "@apturo-timing/timy": "workspace:*",
+    "@apturo-timing/uploader": "workspace:*",
+    "serialport": "^13.0.0"
+  },
+  "devDependencies": {
+    "@apturo-timing/ledger": "workspace:*",
+    "@apturo-timing/ledger-client": "workspace:*",
+    "@apturo-timing/simulators": "workspace:*",
+    "electron": "^45.8.2",
+    "electron-builder": "26.18.1",
+    "esbuild": "0.28.2",
+    "playwright-core": "^1.66.1"
+  }
+}

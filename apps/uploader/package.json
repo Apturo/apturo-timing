@@ -1,0 +1,37 @@
+{
+  "name": "@apturo-timing/uploader",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Reads a Timy and sends every impulse to the ledger, buffering on disk when offline.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "apturo-uploader": "dist/main.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/main.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@apturo-timing/ledger-client": "workspace:*",
+    "@apturo-timing/timy": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@apturo-timing/ledger": "workspace:*",
+    "@apturo-timing/simulators": "workspace:*"
+  },
+  "optionalDependencies": {
+    "serialport": "^13.0.0"
+  }
+}

@@ -1,0 +1,147 @@
+import { sql } from 'drizzle-orm';
+import {
+  bigint, bigserial, boolean, check, doublePrecision, index, integer, jsonb, pgSchema, primaryKey, smallint, text, timestamp, uuid,
+} from 'drizzle-orm/pg-core';
+import { users } from '@apturo-timing/auth/schema';
+import type { MissedImpulses } from '@apturo-timing/ledger-client';
+
+/** Everything the ledger owns lives in the `ledger` schema. Apps built on it use their own schemas. */
+export const ledger = pgSchema('ledger');
+
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+
+/**
+ * What sends impulses to the ledger: one uploader per device (a Timy, a
+ * button, a camera), or people keying times in. The device itself is only a note.
+ */
+export const uploaders = ledger.table('uploaders', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  kind: text('kind').notNull(),
+  description: text('description'),
+  device: text('device'),
+  /** Set when made by cloning another uploader. */
+  clonedFrom: uuid('cloned_from'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+/** Who looks after an uploader (network mode): only they can change it or see its keys. */
+export const uploaderAdmins = ledger.table(
+  'uploader_admins',
+  {
+    uploaderId: uuid('uploader_id').notNull().references(() => uploaders.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    addedAt: ts('added_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.uploaderId, t.userId] }), index('uploader_admins_user_idx').on(t.userId)],
+);
+
+/** API keys for uploaders. Only a hash of each key is stored. */
+export const uploaderKeys = ledger.table('uploader_keys', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  uploaderId: uuid('uploader_id').notNull().references(() => uploaders.id),
+  prefix: text('prefix').notNull().unique(),
+  hash: text('hash').notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  revokedAt: ts('revoked_at'),
+});
+
+/**
+ * A person's keys for AI assistants and other MCP clients (network mode):
+ * `apt_<prefix>_<secret>`, shown once. Only a hash is stored. A key acts as
+ * its person, through the MCP tools only; read-only keys get only the
+ * reading tools.
+ */
+export const personalKeys = ledger.table('personal_keys', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  prefix: text('prefix').notNull().unique(),
+  hash: text('hash').notNull(),
+  readOnly: boolean('read_only').notNull().default(false),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  lastUsedAt: ts('last_used_at'),
+  revokedAt: ts('revoked_at'),
+}, (t) => [index('personal_keys_user_idx').on(t.userId)]);
+
+/**
+ * An uploader asking for a key (network mode): it holds the key already, but
+ * the key only works once a signed-in person types the code into the console.
+ * Only a hash of the key is stored. Codes last 15 minutes.
+ */
+export const pairings = ledger.table(
+  'pairings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    code: text('code').notNull().unique(),
+    keyPrefix: text('key_prefix').notNull().unique(),
+    keyHash: text('key_hash').notNull(),
+    name: text('name'),
+    device: text('device'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    expiresAt: ts('expires_at').notNull(),
+    claimedAt: ts('claimed_at'),
+    claimedBy: uuid('claimed_by').references(() => users.id, { onDelete: 'set null' }),
+    uploaderId: uuid('uploader_id').references(() => uploaders.id, { onDelete: 'set null' }),
+  },
+);
+
+/** What each uploader said when it last checked in (one row per uploader, replaced each time). */
+export const uploaderStatus = ledger.table('uploader_status', {
+  uploaderId: uuid('uploader_id').primaryKey().references(() => uploaders.id, { onDelete: 'cascade' }),
+  checkedInAt: ts('checked_in_at').notNull(),
+  deviceConnected: boolean('device_connected'),
+  /** Device clock minus the uploader computer's clock, ms. */
+  clockOffsetMs: doublePrecision('clock_offset_ms'),
+  /** Uploader computer's clock minus the ledger's, ms. */
+  computerOffsetMs: doublePrecision('computer_offset_ms'),
+  queued: integer('queued'),
+  software: text('software'),
+  /** Gaps in the device's impulse numbers the uploader noticed (MissedImpulses[]). */
+  missed: jsonb('missed').$type<MissedImpulses[]>(),
+});
+
+/** Rate-limit counts per key (e.g. "signin|ip:1.2.3.4") in fixed windows. Expired rows are swept. */
+export const rateLimits = ledger.table('rate_limits', {
+  key: text('key').primaryKey(),
+  hits: integer('hits').notNull(),
+  resetAt: ts('reset_at').notNull(),
+});
+
+/**
+ * Append-only. A trigger (see the append_only migration) rejects UPDATE,
+ * DELETE and TRUNCATE, and another sends NOTIFY ledger_impulse on insert.
+ */
+export const impulses = ledger.table(
+  'impulses',
+  {
+    seq: bigserial('seq', { mode: 'bigint' }).primaryKey(),
+    id: uuid('id').notNull().unique(),
+    uploaderId: uuid('uploader_id').notNull().references(() => uploaders.id),
+    channel: text('channel').notNull(),
+    /** Exactly as the device reported it. */
+    deviceTime: text('device_time').notNull(),
+    /** Microseconds since midnight: exact for up to 6 decimals. */
+    timeMicros: bigint('time_micros', { mode: 'bigint' }).notNull(),
+    decimals: smallint('decimals').notNull(),
+    deviceNumber: integer('device_number'),
+    flags: text('flags').array().notNull().default(sql`'{}'::text[]`),
+    raw: text('raw'),
+    deviceReceivedAt: ts('device_received_at'),
+    receivedAt: ts('received_at').notNull().defaultNow(),
+    /** Who crossed, when the device knows (a bib from a camera, a chip). Optional. */
+    identifier: text('identifier'),
+    meta: jsonb('meta').$type<Record<string, unknown>>(),
+  },
+  (t) => [
+    index('impulses_uploader_seq_idx').on(t.uploaderId, t.seq),
+    check('impulses_time_micros_range', sql`${t.timeMicros} >= 0 AND ${t.timeMicros} < 86400000000`),
+    check('impulses_decimals_range', sql`${t.decimals} BETWEEN 0 AND 6`),
+  ],
+);
+
+export type ImpulseRow = typeof impulses.$inferSelect;
+export type NewImpulseRow = typeof impulses.$inferInsert;
+
+export * from './console-schema.js';
+export * from '@apturo-timing/auth/schema';

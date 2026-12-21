@@ -1,0 +1,31 @@
+{
+  "name": "@apturo-timing/simulators",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Hardware simulators for development and tests. Starts with the ALGE Timy.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "timy-sim": "dist/timy-cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "timy": "node dist/timy-cli.js"
+  },
+  "dependencies": {
+    "@apturo-timing/timy": "workspace:*"
+  }
+}

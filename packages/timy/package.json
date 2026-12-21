@@ -1,0 +1,17 @@
+{
+  "name": "@apturo-timing/timy",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "ALGE Timy protocol: decode lines from the Timy and build commands for it. No I/O.",
+  "type": "module",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  }
+}

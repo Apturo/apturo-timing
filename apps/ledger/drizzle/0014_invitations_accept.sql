@@ -1,0 +1,2 @@
+ALTER TABLE "console"."event_invites" ADD COLUMN "user_id" uuid;--> statement-breakpoint
+ALTER TABLE "console"."event_invites" ADD CONSTRAINT "event_invites_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "auth"."users"("id") ON DELETE cascade ON UPDATE no action;

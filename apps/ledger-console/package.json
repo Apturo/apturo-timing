@@ -1,0 +1,24 @@
+{
+  "name": "@apturo-timing/ledger-console",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "The ledger's web page: race sheets for pairing impulses with bibs, and a beam activity view.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@apturo-timing/auth": "workspace:*",
+    "@apturo-timing/exact-time": "workspace:*",
+    "@apturo-timing/ledger-client": "workspace:*",
+    "@apturo-timing/race-sheet": "workspace:*",
+    "@simplewebauthn/browser": "^14.2.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
+  }
+}

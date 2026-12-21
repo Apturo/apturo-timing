@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Race sheet mock-up</title>
+<meta name="claude:search" content="A working mock-up of a canoe slalom race sheet for pairing start, split and finish times from a timing device with competitor bibs. A built-in timer simulator fires beam impulses; the operator voids false times, groups primary beam, backup beam and push-button channels into one crossing, drags times between rows, renames and reorders channel columns and copies elapsed times for Excel. Similar to a timing console or results spreadsheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#e4f3f8);--card:light-dark(#fff,#0b3142);--line:light-dark(#c6e0e9,#1c4a5c);--q:light-dark(#47656f,#93b6c2);--acc:#ff2e7e;--accbg:light-dark(#ffe3ee,#4a1430);--course:light-dark(#edf8fb,#0f3b4d);--btn:light-dark(#eef7fa,#123f52)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1480px;margin:0 auto;padding:20px 16px 40px}
+h1{font:500 34px/1.05 'Space Grotesk',Inter,sans-serif;margin:0 0 6px}
+.lead{margin:0 0 4px;max-width:70ch}
+.note{color:var(--q);font-size:13px;margin:0 0 16px}
+.scroll{overflow-x:auto}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--btn);border:1px solid var(--line);border-radius:8px;padding:6px 12px;min-height:36px;cursor:pointer}
+button:hover{border-color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.panel{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.lab{color:var(--q);font-size:13px;margin-right:2px}
+.clock{font:500 22px 'Space Grotesk',Inter,sans-serif;font-variant-numeric:tabular-nums;min-width:9.5ch}
+.fire{font-weight:600;min-width:52px}
+.fire small{font-weight:400;color:var(--q);margin-left:4px}
+.selbar{background:var(--accbg);border-color:var(--acc)}
+.main{display:block}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.sheet{background:var(--card);border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:middle;white-space:nowrap}
+th{font-weight:600;background:var(--card);position:sticky;top:0}
+th.ch{min-width:150px}
+th.ch.over{box-shadow:inset 3px 0 0 var(--acc)}
+.hd,.hd2{display:flex;gap:4px;align-items:center}
+.hd2{margin-top:4px;font-weight:400;font-size:13px;color:var(--q)}
+.grip{cursor:grab;padding:4px 6px;border-radius:6px;color:var(--q);user-select:none;font-size:13px;letter-spacing:-2px}
+.grip:hover{background:var(--btn);color:var(--ink)}
+input.nm{font-weight:600;border:1px solid transparent;background:transparent;border-radius:6px;padding:3px 5px;width:100%;min-width:70px}
+input.nm:hover,input.nm:focus{border-color:var(--line);background:var(--bg)}
+th button,td button{min-height:28px;padding:2px 8px;font-size:13px}
+select{background:var(--btn);border:1px solid var(--line);border-radius:6px;padding:3px 4px;font-size:13px}
+input.bib{width:4.5em;font-weight:600;border:1px solid transparent;background:transparent;border-radius:6px;padding:3px 5px}
+input.bib:hover,input.bib:focus{border-color:var(--line);background:var(--bg)}
+td.c{cursor:pointer;min-width:136px}
+td.c:hover{background:var(--btn)}
+tr.course td{background:var(--course)}
+tr.out td{color:var(--q)}
+td.next{box-shadow:inset 0 0 0 2px var(--acc);background:var(--accbg)!important}
+.nx{color:var(--acc);font-weight:600;font-size:13px}
+.tm{display:inline-block;padding:2px 6px;border-radius:6px;cursor:grab;border:1px solid transparent}
+.tm.pin{border-color:var(--ink)}
+.tm.sel,.ti.sel{background:var(--acc);color:#fff}
+.vx{margin-left:6px;opacity:.55}
+.hand{font-size:11px;font-weight:600;color:var(--acc);border:1px solid var(--acc);border-radius:4px;padding:0 4px;margin-left:4px;vertical-align:1px}
+input.key{width:12ch;font-size:16px;padding:6px 8px;border:2px solid var(--acc);border-radius:8px;background:var(--card);font-variant-numeric:tabular-nums}
+.err{color:var(--acc);font-weight:600}
+.vx:hover{opacity:1}
+.q{color:var(--q);font-size:13px}
+.run{color:var(--q);font-size:15px;font-weight:600}
+.el{font-weight:600}
+.new{animation:flash 3s ease-out}
+@keyframes flash{0%,40%{background:var(--acc);color:#fff}100%{background:transparent}}
+@media(prefers-reduced-motion:reduce){.new{animation:none;outline:2px solid var(--acc)}}
+#menu{position:fixed;z-index:20;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px;min-width:210px;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+#menu button{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:6px}
+#menu button:hover,#menu button:focus-visible{background:var(--btn)}
+#rec{max-width:min(680px,94vw)}
+#recList{max-height:60vh;overflow:auto;margin:8px 0}
+.ri{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:6px 0}
+.ri.likely{border:2px solid var(--acc)}
+.ri .rt{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.ri .rt b{font-size:17px;font-variant-numeric:tabular-nums}
+.ri .rc{display:flex;gap:6px;align-items:center;flex-wrap:nowrap;margin-top:6px;overflow-x:auto}
+.ri .rc .harr{color:var(--q);font-size:18px;line-height:1;flex:none}
+.ri .rc button,.ri .rc .miss{flex:none;white-space:nowrap}
+.ri .rc .lv0{font-size:15px;padding:7px 12px}
+.ri .rc .lv1{font-size:13px;padding:5px 9px;min-height:0}
+.ri .rc .lv2{font-size:12px;padding:4px 8px;min-height:0}
+.ri .rc button.k-backup{border-color:var(--ambi)}
+.ri .rc button.k-button{border-color:var(--vioi)}
+.ri .rc button{font-variant-numeric:tabular-nums}
+.ri .rc button.use{box-shadow:inset 0 0 0 2px var(--ink)}
+.ri.cur{border:2px solid var(--ink);background:var(--btn)}
+.ri.cur .rc button.use{background:var(--ink);color:var(--bg)}
+.curtag{background:var(--ink);color:var(--bg);font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;letter-spacing:.02em}
+.reccur{margin:8px 0 0;padding:8px 12px;border-radius:8px;background:var(--btn);font-size:14px}
+.reccur b{font-size:17px;font-variant-numeric:tabular-nums}
+.ri .miss{color:var(--q);font-size:13px;text-decoration:line-through;align-self:center}
+.ri.vd .rt b{text-decoration:line-through}
+aside{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+aside h2{font:500 18px 'Space Grotesk',Inter,sans-serif;margin:0 0 2px}
+aside.over{box-shadow:0 0 0 2px var(--acc)}
+.ti{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);margin-top:6px;cursor:grab;font-variant-numeric:tabular-nums}
+.ti.vd .t{text-decoration:line-through}
+.ti .q{flex-basis:100%}
+.ti.sel .q{color:#fff}
+.ti button{margin-left:auto;min-height:28px;padding:2px 8px;font-size:13px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.show{opacity:1}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);max-width:min(520px,92vw);width:100%}
+dialog textarea{width:100%;min-height:200px;font:14px/1.4 ui-monospace,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
+dialog .grp{justify-content:flex-end;margin-top:10px}
+details{margin-top:14px;font-size:14px}
+details li{margin:2px 0}
+:root{--amb:light-dark(#fff1cf,#4a3a0c);--ambi:light-dark(#8a5a00,#ffd27a);--vio:light-dark(#ece4ff,#33285c);--vioi:light-dark(#5b3fc4,#c9b8ff);--handbg:light-dark(#ffe3ee,#4a1430)}
+td.c.k-backup,.ti.k-backup,.sw.backup{background:var(--amb)!important}
+td.c.k-button,.ti.k-button,.sw.button{background:var(--vio)!important}
+td.c.k-hand,.ti.k-hand,.sw.handc{background:var(--handbg)!important}
+.tag{font-size:11px;font-weight:600;border:1px solid;border-radius:4px;padding:0 4px;margin-left:4px;vertical-align:1px}
+.tag.backup,.tag.not{color:var(--ambi)}.tag.button{color:var(--vioi)}.tag.hand{color:var(--acc)}
+.chips{margin-left:6px;white-space:nowrap}.chip+.chip{margin-left:2px}
+.chip{display:inline-block;font-size:10.5px;line-height:1;padding:3px 4px!important;min-height:0!important;border-radius:4px;border:1px solid var(--line);background:transparent;color:var(--q)}
+.chip.use{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip.miss{text-decoration:line-through;opacity:.5;border-style:dashed}
+button.chl{font-size:12px;padding:2px 6px;min-height:26px}
+input.num{width:5em;padding:5px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.legend{color:var(--q);font-size:13px;margin:8px 2px}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid var(--line);vertical-align:-2px;margin:0 4px 0 10px;background:var(--card)}
+.sw:first-child{margin-left:0}
+td.c{min-width:132px}
+.cw{display:flex;align-items:center;gap:4px;white-space:nowrap;min-width:max-content}.cw>*{flex:none}.cw .vx{margin-left:auto}
+.sets{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}
+.sets .tab{border-radius:10px 10px 4px 4px;font-weight:600}
+.sets .tab.view{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sets .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc);margin-right:6px;vertical-align:1px}
+.sets .gap{flex:1}
+th.sch,td.sch{color:var(--q);font-size:13px;font-variant-numeric:tabular-nums}
+input.setname{display:block;width:100%;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);margin:4px 0 4px}
+th.runc,td.runc{padding-inline:4px}
+input.runl{width:6.5em;font-weight:600;border:1px solid transparent;background:transparent;border-radius:6px;padding:3px 5px}
+input.schi{width:6.2em;color:var(--q);font-size:13px;border:1px solid transparent;background:transparent;border-radius:6px;padding:3px 5px;font-variant-numeric:tabular-nums}
+input.schi:hover,input.schi:focus{border-color:var(--line);background:var(--bg);color:var(--ink)}
+input.runl::placeholder{color:var(--ink);opacity:1}
+input.runl:hover,input.runl:focus{border-color:var(--line);background:var(--bg)}
+td.stc{padding-inline:4px}
+tr.locked td{background-image:linear-gradient(var(--lockt),var(--lockt))}
+:root{--lockt:light-dark(rgba(6,34,46,.04),rgba(255,255,255,.035))}
+tr.locked td.c{cursor:not-allowed}tr.locked td.c:hover{background:inherit}
+tr.locked input:disabled,tr.locked select:disabled{opacity:.75;cursor:not-allowed}
+td.elc{white-space:nowrap}
+button.lk{padding:2px 7px;min-height:28px;vertical-align:-3px;color:var(--ink)}
+.pmode{display:flex;flex-direction:column;gap:6px;margin:8px 0}.pmode label{display:flex;gap:8px;align-items:flex-start}
+.pmode input{margin-top:4px}
+#act{margin-bottom:16px}
+.actbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
+.actbar .gap{flex:1}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-bottom:12px}
+.tile{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card)}
+.tile .ch{font:600 20px 'Space Grotesk',Inter,sans-serif}
+.tile .what{font-size:12px;color:var(--q);min-height:1.3em}
+.tile .last{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:4px;min-height:1.3em}
+.tile .n{font-size:12px;color:var(--q)}
+.tile.quiet{opacity:.55}
+.tile.hit{animation:hit 1.2s ease-out}
+@keyframes hit{0%{background:var(--acc);color:var(--bg)}100%{background:var(--card)}}
+.log{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.log th,.log td{text-align:left;padding:5px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.log th{font-size:12px;color:var(--q);font-weight:600}
+.log td.lt{font-weight:600;font-size:15px}
+.log tr.v td{opacity:.5;text-decoration:line-through}
+.logwrap{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+.views{display:flex;border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px;background:var(--card)}
+.views button{border:0;border-radius:9px;font-weight:600}
+.livebar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px 10px 8px 14px;margin:0 0 10px;background:var(--card)}
+.livebar .gap{flex:1}
+.livebar .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--acc);margin-right:8px;vertical-align:0;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+.livebar.stopped{border-color:var(--ambi);background:var(--amb)}
+.livebar.stopped .dot{background:var(--ambi);animation:none;border-radius:2px}
+button.stop{background:#c62828;border-color:#c62828;color:#fff;font-weight:700}
+button.stop:hover{background:#a51f1f}
+@media (prefers-reduced-motion:reduce){.livebar .dot{animation:none}}
+:root{--warn:light-dark(#c62828,#ff6b5e);--warnbg:light-dark(rgba(198,40,40,.08),rgba(255,107,94,.12))}
+td.c.wbad,td.c.wmiss{position:relative;box-shadow:inset 0 0 0 2px var(--warn)}
+td.c.wmiss{box-shadow:none;outline:2px dashed var(--warn);outline-offset:-4px;background-color:var(--warnbg)}
+td.c.wmiss.next{outline-offset:-6px}
+.wico{position:absolute;top:3px;right:3px;width:16px;height:16px;border-radius:50%;background:var(--warn);color:#fff;font:700 11px/16px Inter,sans-serif;text-align:center;pointer-events:auto;z-index:1}
+td.c.wbad .vx{margin-right:14px}
+.wtxt{color:var(--warn);font-weight:700;font-size:13px}
+.legend .sw.wb{box-shadow:inset 0 0 0 2px var(--warn)}.legend .sw.wm{outline:2px dashed var(--warn);outline-offset:-2px}
+tr.hidrow td{padding:6px 12px;color:var(--q);font-size:13px;background:var(--btn)}
+tr.hidrow button{margin-left:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="top"><h1 id="ttl">Race sheet</h1><div class="views" role="group" aria-label="View"><button id="vSheet" class="on" aria-pressed="true">Race sheet</button><button id="vAct" aria-pressed="false">Beam activity</button></div></div>
+<p class="lead">A working mock-up of the ledger console. Times arrive from the simulator, drop onto the next row, and you fix whatever went wrong on the course.</p>
+<p class="note">Sample race: bibs 11 to 30 from a built-in Timy simulator, not real hardware. Simulator wiring (a placeholder until the shed is checked): start C0 primary, C1 backup, C2 button · split 1 C3 · split 2 C4 · finish C5 primary, C6 backup, C7 button.</p>
+
+<div class="panel">
+  <div class="grp"><span class="lab">Timy clock</span><span class="clock" id="clock">--:--:--</span></div>
+  <div class="grp"><span class="lab">Speed</span><button data-speed="1">1×</button><button data-speed="5">5×</button><button data-speed="20">20×</button></div>
+  <div class="grp"><span class="lab">Fire a channel</span><span class="grp" id="fireBtns"></span></div>
+  <div class="grp"><button id="auto">Auto race</button><button id="reset">New demo race</button></div>
+</div>
+
+<div class="panel" id="sheetPanel">
+  <div class="grp"><button id="undo">Undo</button><button id="paste">Add to start list…</button><button id="addbib">Add bib</button></div>
+  <div class="grp"><span class="lab">Columns</span><button id="preset">Shed preset</button><button id="ungroup">One column per channel</button></div>
+  <div class="grp"><button id="copyall">Copy all</button></div>
+  <div class="grp"><button id="autohide" aria-pressed="false">Auto-hide copied rows: off</button><label class="lab" for="keepN">keep last</label><input id="keepN" type="number" min="0" max="20" value="3" style="width:4em"><span class="lab">visible</span></div>
+  <div class="grp" id="hiddenGrp"></div>
+</div>
+
+<div class="panel selbar" id="selbar" hidden></div>
+
+<div id="livebar" class="livebar"></div>
+<div class="sets" id="sets"></div>
+<div id="act" hidden></div>
+<div class="main" id="mainv">
+  <div>
+    <div class="sheet scroll"><table id="t"></table></div>
+    <p class="legend"><span class="sw"></span>Primary beam <span class="sw backup"></span>Backup beam <span class="sw button"></span>Push button <span class="sw handc"></span>Keyed in by hand <span class="sw wb"></span>Out of order <span class="sw wm"></span>Probably missed · right-click a cell to see every channel's time and pick another</p>
+  </div>
+</div>
+
+<details>
+<summary>What to try</summary>
+<ul>
+<li><b>Primary, backup and button:</b> a start or finish column listens to several channels, highest priority first. When the primary beam fires, its time is used. If it doesn't, the backup beam's time is used and the cell turns amber; if only the button fired, the cell turns violet. Press C1 and C2 without C0 to see it.</li>
+<li><b>Set up the channels:</b> press the channel list under a column name (for example C0 › C1 › C2) and type the channels in priority order. Or press One column per channel to see the raw channels, then Shed preset to group them again.</li>
+<li><b>Pick a different source:</b> right-click the cell, choose Recover time, and pick another channel's time for that crossing.</li>
+<li><b>Sets of runs:</b> each set (Heats, Semi-finals, Finals) has its own start list of bibs and start times, pasted from Excel with + New set or Edit start list. Click a tab to view a set. The live set (pink dot) receives new times; press Make live when the next set starts. You can review the heats while the semis are running.</li>
+<li><b>Two runs each:</b> a bib can appear more than once in a set's start list, each time with its own start time. Repeated bibs get a Run column (1, 2) in order, and Copy all adds a run column. See the Club race tab.</li>
+<li><b>Reruns:</b> right-click a bib and choose Add rerun. A new row for that bib is added as the next start, labelled Rerun. Type any label in the Run column (Rerun, Re-ride, Run 1 again); a blank label means automatic numbering. Right-click a bib to move or remove a row. A start list pasted from Excel can carry a label in a third column.</li>
+<li><b>Locked rows:</b> copying a row's time (Copy, or Copy all for finished rows) locks it, shown by a padlock. A locked row ignores clicks, drags and voids, and times can't shift into or out of it. Click the padlock, or right-click the bib, to unlock.</li>
+<li><b>Adding bibs later:</b> Add to start list adds pasted rows to the end by default, for example the second-run bibs. Rows that already have times are never changed by a paste, and rows already in the list are skipped.</li>
+<li><b>Stop:</b> the bar above the tabs shows which set is live. Press Stop if the beams misbehave (for example a faulty beam firing over and over) or while testing: impulses are still recorded in the ledger but go on no sheet. Make a set live to resume.</li>
+<li><b>Testing beams:</b> switch to Beam activity at the top to see every impulse on every channel as it arrives, with a tile per channel, the gap since the last impulse and an optional beep. Press Stop so test impulses don't land on a race sheet; they're still kept in the ledger.</li>
+<li><b>Order warnings:</b> times in a row should run start, splits, finish. A time earlier than a column before it gets a red outline and a ! (hover for which). An empty cell where a later column already has a time, such as a finish with no start, gets a dashed red outline and "missed?", and Elapsed reads "no start". Nothing is blocked; recover or key in the missing time and the warning clears.</li>
+<li><b>Auto-hide:</b> turn on Auto-hide copied rows and each copied row drops off the sheet, except the most recent few (keep last 3 by default), so only the boats still in play are on screen. A bar at the top says how many are hidden; Show all rows brings them back. Unlocking a row shows it again.</li>
+<li><b>Name and order the columns:</b> click a heading's name to rename it. Drag the ⋮⋮ grip, or use ‹ ›, to reorder. Set the role so elapsed time knows which columns are start and finish.</li>
+<li><b>Competitor didn't start:</b> click the start cell of the next bib that really is starting. The marker jumps there and skipped bibs show DNS.</li>
+<li><b>False start or finish:</b> press × on the time, or select it and press V. All channels of that crossing are voided together, and later automatic times move up.</li>
+<li><b>Overtaking:</b> drag a finish time onto the other boat's finish cell and the two swap. Or click a time, then click the cell it belongs in.</li>
+<li><b>Beam missed a boat entirely:</b> click (or right-click) the empty cell, type the backup stopwatch time (time of day, or a run time such as 2:15.33) and press Enter.</li>
+<li><b>Recover a time:</b> right-click a cell (or select it and press Recover time) to see every time recorded on that column's channels. Times that fit between the neighbouring boats are highlighted. Choose one, or one channel's time within it, and it goes into the cell. Use this for a time voided by mistake, or one that never landed on a row.</li>
+<li>A boxed time is <b>pinned</b> (placed by a person) and stays put when other times shift.</li>
+</ul>
+</details>
+</div>
+
+<dialog id="dlg"><form method="dialog"><h2 id="dlgT" style="margin-top:0;font:500 20px 'Space Grotesk',Inter,sans-serif"></h2><p id="dlgP" class="q"></p><textarea id="dlgX"></textarea><div class="grp"><button value="cancel">Close</button><button value="ok" id="dlgOk" class="on">OK</button></div></form></dialog>
+<dialog id="rec"><h2 id="recT" style="margin:0;font:500 20px 'Space Grotesk',Inter,sans-serif"></h2><div id="recCur" class="reccur"></div><p id="recP" class="q" style="margin:6px 0 0"></p><div id="recList"></div><div class="grp" style="justify-content:flex-end"><button id="recClose">Close</button></div></dialog>
+<div id="menu" hidden role="menu"></div>
+<dialog id="setDlg"><form method="dialog"><h2 id="setT" style="margin-top:0;font:500 20px 'Space Grotesk',Inter,sans-serif"></h2><label class="lab" for="setName">Name</label><input id="setName" class="setname" autocomplete="off" placeholder="Heats"><p class="q">Paste from Excel: a bib and a start time on each line, in start order, for example <b>14&nbsp;&nbsp;10:02:00</b>. A header row is skipped. The start time is optional. A bib can appear more than once, for example two runs each.</p><textarea id="setList" placeholder="11	10:00:00&#10;12	10:01:00"></textarea><div class="pmode" id="pmode" hidden><label><input type="radio" name="pmode" value="append" checked><span><b>Add to the end</b> of the start list, for example the second-run bibs.</span></label><label><input type="radio" name="pmode" value="replace"><span><b>Replace rows that have no times yet.</b> Rows with times, a status or a lock are kept.</span></label></div><p class="q" id="setInfo"></p><div class="grp"><button value="cancel">Cancel</button><button value="ok" class="on" id="setOk">Save</button></div></form></dialog>
+<div class="toast" id="toast"></div>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const p2 = n => String(n).padStart(2, '0');
+const KEY = 'raceSheetMock.v3';
+const CHANS = ['C0', 'C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7'];
+const KIND = ['primary', 'backup', 'button'];   // a channel's kind = its place in the column's priority list
+
+// ---------- simulated Timy clock ----------
+const tod = () => { const d = new Date(); return d.getHours()*3600 + d.getMinutes()*60 + d.getSeconds() + d.getMilliseconds()/1000; };
+let speed = 5, base = tod(), p0 = performance.now();
+const simAbs = () => base + (performance.now() - p0) / 1000 * speed;
+const now = () => simAbs() % 86400;
+const setSpeed = v => { base = simAbs(); p0 = performance.now(); speed = v; };
+const fmtT = x => { x = ((x % 86400) + 86400) % 86400; const ms = Math.floor(x * 1000); return `${p2(Math.floor(ms/3600000))}:${p2(Math.floor(ms/60000)%60)}:${p2(Math.floor(ms/1000)%60)}.${String(ms%1000).padStart(3,'0')}`; };
+
+// ---------- exact time arithmetic (no rounding) ----------
+const parse = t => { const [hms, fr = ''] = t.split('.'); const [h, m, s] = hms.split(':').map(Number); return {sec: h*3600 + m*60 + s, fr}; };
+const secs = t => { const p = parse(t); return p.sec + (p.fr ? Number('0.' + p.fr) : 0); };
+const units = (p, d) => p.sec * 10**d + Number((p.fr + '0'.repeat(d)).slice(0, d) || 0);
+const diff = (a, b) => { const pa = parse(a), pb = parse(b), d = Math.max(pa.fr.length, pb.fr.length); let u = units(pb, d) - units(pa, d); if (u < 0) u += 86400 * 10**d; return {u, d}; };
+const fmtE = ({u, d}) => { const sc = 10**d, whole = Math.floor(u / sc), fr = d ? '.' + String(u % sc).padStart(d, '0') : ''; return whole + fr; };   // elapsed always in seconds, e.g. 95.432
+const fromUnits = (u, d) => { const sc = 10**d, day = 86400 * sc; u = ((u % day) + day) % day; const w = Math.floor(u / sc), fr = d ? '.' + String(u % sc).padStart(d, '0') : ''; return `${p2(Math.floor(w/3600))}:${p2(Math.floor(w/60)%60)}:${p2(w%60)}${fr}`; };
+const runUnits = t => { const m = t.match(/^(?:(\d+):)?(\d+)(?:\.(\d+))?$/); if (!m) return null; const fr = m[3] || '', d = fr.length; return {u: ((+m[1] || 0) * 60 + +m[2]) * 10**d + (fr ? +fr : 0), d}; };
+const mss = s => Math.floor(s/60) + ':' + p2(Math.floor(s % 60));
+
+// ---------- state ----------
+let S, Q = [], auto = true, nextBoat = 0, undo = [], sel = null, pending = null, cellSel = null, keyText = '', keyErr = '';
+const recent = new Map();
+const fresh = () => ({sets: [], live: null, view: null, nextSet: 1, pts: [], imps: [], choice: {}, fmt: 'sec', win: 1, autoHide: false, keep: 3, nextSeq: 1, nextRow: 21, nextPt: 1});
+const V = () => S.sets.find(x => x.id === S.view) || S.sets.find(x => x.id === S.live) || S.sets[0];
+const liveSet = () => S.sets.find(x => x.id === S.live);
+function attach(o) {
+  Object.defineProperty(o, 'bibs', {get: () => V().rows, set: v => { V().rows = v; }, enumerable: false, configurable: true});
+  Object.defineProperty(o, 'ptr', {get: () => V().ptr, set: v => { V().ptr = v; }, enumerable: false, configurable: true});
+  return o;
+}
+const isTime = t => /^\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(t);
+function parseList(txt) {
+  const out = [];
+  for (const line of txt.split(/\r?\n/)) {
+    const tok = line.split(/[\t,;]+|\s+/).map(x => x.trim()).filter(Boolean);
+    if (!tok.length || !/\d/.test(tok[0]) || isTime(tok[0])) continue;   // skip headers and blank lines
+    const ti = tok.findIndex((x, k) => k > 0 && isTime(x));
+    out.push({bib: tok[0], sched: ti > 0 ? tok[ti] : '', label: ti > 0 ? tok.slice(ti + 1).join(' ') : tok.slice(1).join(' ')});
+  }
+  return out;
+}
+function makeSet(name, list) {
+  const st = {id: 'S' + S.nextSet++, name, rows: list.map(x => ({id: S.nextRow++, bib: x.bib, sched: x.sched, label: x.label || '', status: ''})), ptr: []};
+  S.sets.push(st); return st;
+}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+const pt = id => S.pts.find(p => p.id === id);
+const ptOf = ch => S.pts.find(p => p.chans.includes(ch));
+const kindOf = (p, ch) => KIND[Math.min(p.chans.indexOf(ch), 2)] || 'button';
+const roleGuess = ch => ch === 'C0' ? 'start' : ch === 'C5' ? 'finish' : 'split';
+const newPt = (name, role, chans) => { const p = {id: 'P' + S.nextPt++, name, role, chans, hidden: false}; S.pts.push(p); return p; };
+function ensurePts() { for (const m of S.imps) if (!m.hand && !ptOf(m.ch)) newPt(m.ch, roleGuess(m.ch), [m.ch]); }
+function preset() {
+  const want = [['Start', 'start', ['C0', 'C1', 'C2']], ['Split 1', 'split', ['C3']], ['Split 2', 'split', ['C4']], ['Finish', 'finish', ['C5', 'C6', 'C7']]];
+  const old = S.pts; S.pts = [];
+  for (const [name, role, chans] of want) { const keep = old.find(p => p.chans[0] === chans[0]); const p = newPt(name, role, chans); if (keep) p.id = keep.id; }
+  ensurePts();
+}
+function ungroup() {
+  const old = S.pts; S.pts = [];
+  for (const ch of CHANS) if (S.imps.some(m => m.ch === ch)) { const keep = old.find(p => p.chans[0] === ch); const p = newPt(ch, roleGuess(ch), [ch]); if (keep) { p.id = keep.id; p.name = keep.chans.length === 1 ? keep.name : ch; } }
+}
+
+function addImp(ch, t, quiet) {
+  const seq = S.nextSeq++;
+  S.imps.push({seq, ch, t: fmtT(t), void: false, pin: null, set: S.live});
+  ensurePts();
+  if (!quiet) { recent.set(seq, performance.now()); if (beep && mode === 'act') beepNow(ch); }
+}
+
+// ---------- simulator: double beams plus a push button at start and finish ----------
+function crossing(t, prim, back, btn, opts = {}) {
+  const r = Math.random;
+  const both = r() < 0.04;                                     // both beams miss: only the button
+  if (!both && !(r() < 0.08)) Q.push({t, ch: prim});           // primary misses 8% of the time
+  if (!both && !(r() < 0.05)) Q.push({t: t + 0.001 + r() * 0.003, ch: back});
+  if (!opts.noButton && !(r() < 0.03)) Q.push({t: t - 0.08 + r() * 0.5, ch: btn});
+}
+function planBoat(st) {
+  const r = Math.random;
+  if (r() < 0.07) return;                                      // did not start
+  const dur = 112 + r() * 40, dnf = r() < 0.05;
+  if (r() < 0.02) {} else crossing(st, 'C0', 'C1', 'C2');      // 2%: nothing fires at all; key it in by hand
+  Q.push({t: st + dur * (0.3 + r() * 0.06), ch: 'C3'});
+  if (!dnf) { Q.push({t: st + dur * (0.62 + r() * 0.06), ch: 'C4'}); crossing(st + dur, 'C5', 'C6', 'C7'); }
+  if (r() < 0.1) { const t = st + 20 + r() * 30; Q.push({t, ch: 'C0'}); if (r() < 0.6) Q.push({t: t + 0.002, ch: 'C1'}); }      // splash: beams, no button
+  if (r() < 0.12) { const t = st + dur - 12 - r() * 25; Q.push({t, ch: 'C5'}); if (r() < 0.5) Q.push({t: t + 0.002, ch: 'C6'}); } // false finish
+}
+function seed() {
+  S = attach(fresh()); Q = []; undo = []; sel = null; cellSel = null;
+  const n = simAbs(), hm = x => fmtT(x).slice(0, 8);
+  S.nextRow = 1;
+  const heats = makeSet('Heats', Array.from({length: 20}, (_, i) => ({bib: String(11 + i), sched: hm(n - 340 + 60 * i)})));
+  const semiBibs = [23, 17, 29, 12, 25, 20, 14, 28, 19, 11, 26, 16];
+  makeSet('Semi-finals', semiBibs.map((b, i) => ({bib: String(b), sched: hm(n + 2400 + 60 * i)})));
+  const club = [41, 42, 43, 44, 45, 46, 47, 48];
+  makeSet('Club race, 2 runs', [...club.map((b, i) => ({bib: String(b), sched: hm(n + 9000 + 60 * i)})), ...club.map((b, i) => ({bib: String(b), sched: hm(n + 16200 + 60 * i)}))]);
+  makeSet('Finals', Array.from({length: 10}, (_, i) => ({bib: String(110 - i), sched: hm(n + 5400 + 90 * i)})));
+  S.live = S.view = heats.id;
+  for (let k = 6; k >= 1; k--) planBoat(n - k * 60 + 20);
+  Q.sort((a, b) => a.t - b.t);
+  while (Q.length && Q[0].t <= n) { const e = Q.shift(); addImp(e.ch, e.t, true); }
+  addImp('C0', n - 290, true); addImp('C1', n - 289.998, true);
+  S.imps.slice(-2).forEach(m => { m.void = true; });            // a splash the operator already voided
+  S.imps.sort((a, b) => secs(a.t) - secs(b.t)); S.imps.forEach((m, i) => { m.seq = i + 1; }); S.nextSeq = S.imps.length + 1;
+  preset();
+  nextBoat = n + 20;
+  save();
+}
+
+// ---------- undo: operator actions only, never arrived impulses ----------
+const snap = () => JSON.stringify({sets: S.sets, live: S.live, view: S.view, nextSet: S.nextSet, pts: S.pts, choice: S.choice, fmt: S.fmt, win: S.win, autoHide: S.autoHide, keep: S.keep, nextRow: S.nextRow, nextPt: S.nextPt, ip: S.imps.map(m => [m.seq, m.void, m.pin])});
+function restore(js) {
+  const s = JSON.parse(js);
+  Object.assign(S, {sets: s.sets, live: s.live, view: s.view, nextSet: s.nextSet, pts: s.pts, choice: s.choice, fmt: s.fmt, win: s.win, autoHide: s.autoHide, keep: s.keep ?? 3, nextRow: s.nextRow, nextPt: s.nextPt});
+  const mp = new Map(s.ip.map(a => [a[0], a]));
+  for (const m of S.imps) { const a = mp.get(m.seq); m.void = a ? a[1] : !!m.hand; m.pin = a ? a[2] : m.hand ? m.pin : null; }
+  ensurePts();
+}
+function act(fn, before) { undo.push(before || snap()); if (undo.length > 300) undo.shift(); fn(); save(); render(); }
+
+// ---------- crossings: impulses on one column's channels within the window are one crossing ----------
+function crossings() {
+  const by = new Map(), out = [];
+  const vid = V().id;
+  for (const m of S.imps) { if (m.set !== vid) continue; const p = m.hand ? pt(m.pt) : ptOf(m.ch); if (!p) continue; if (!by.has(p.id)) by.set(p.id, []); by.get(p.id).push(m); }
+  for (const p of S.pts) {
+    let g = null;
+    for (const m of (by.get(p.id) || []).sort((a, b) => secs(a.t) - secs(b.t) || a.seq - b.seq)) {
+      if (!m.hand && g && !g.hand && !g.imps.some(x => x.ch === m.ch) && secs(m.t) - g.t0 <= S.win) g.imps.push(m);
+      else { g = {p, imps: [m], t0: secs(m.t), hand: !!m.hand}; out.push(g); }
+    }
+  }
+  for (const g of out) {
+    g.key = Math.min(...g.imps.map(m => m.seq));
+    g.void = g.imps.some(m => m.void);
+    const pm = g.imps.find(m => m.pin != null); g.pin = pm ? pm.pin : null;
+    const want = S.choice[g.key], ranked = [...g.imps].sort((a, b) => g.p.chans.indexOf(a.ch) - g.p.chans.indexOf(b.ch));
+    const c = (want && g.imps.find(m => m.ch === want)) || ranked[0];
+    g.ch = c.ch; g.t = c.t; g.picked = !!(want && c.ch === want);
+    g.kind = g.hand ? 'hand' : kindOf(g.p, c.ch);
+  }
+  return out;
+}
+
+// ---------- replay: derive where every crossing sits ----------
+function replay() {
+  const G = crossings(), byKey = new Map(G.map(g => [g.key, g]));
+  const cell = new Map(), loc = new Map(), rows = S.bibs, ridx = new Map(rows.map((r, i) => [r.id, i]));
+  const K = (rid, pid) => rid + '|' + pid;
+  const startPt = S.pts.find(p => p.role === 'start' && !p.hidden);
+  const finPts = S.pts.filter(p => p.role === 'finish' && !p.hidden);
+  const off = p => !p || p.hidden || p.role === 'ignored';
+  for (const g of G) {
+    if (g.void) { loc.set(g.key, {tray: 'voided'}); continue; }
+    if (off(g.p)) { loc.set(g.key, {tray: 'hidden or ignored column'}); continue; }
+    if (g.pin != null && ridx.has(g.pin) && !cell.has(K(g.pin, g.p.id))) { cell.set(K(g.pin, g.p.id), g); loc.set(g.key, {row: g.pin, pinned: true}); }
+  }
+  const over = {}, ptrs = [...S.ptr].sort((a, b) => a.before - b.before);
+  let pi = 0, lastStart = -1;
+  function target(p, t) {
+    if (over[p.id] != null) { const i = ridx.get(over[p.id]); delete over[p.id]; if (i != null && !rows[i].locked && !cell.has(K(rows[i].id, p.id))) return i; }
+    if (p.role === 'start') {
+      for (let i = lastStart + 1; i < rows.length; i++) { const r = rows[i]; if (r.status || r.locked) continue; if (!cell.has(K(r.id, p.id))) return i; }
+      return -1;
+    }
+    if (!startPt) return -1;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if (r.status || r.locked || cell.has(K(r.id, p.id))) continue;
+      const s = cell.get(K(r.id, startPt.id)); if (!s) continue;
+      if (p.role === 'split' && finPts.some(f => cell.has(K(r.id, f.id)))) continue;
+      if (t != null && secs(s.t) >= secs(t)) continue;
+      return i;
+    }
+    return -1;
+  }
+  for (const g of [...G].sort((a, b) => a.key - b.key)) {
+    while (pi < ptrs.length && ptrs[pi].before <= g.key) { over[ptrs[pi].pt] = ptrs[pi].row; pi++; }
+    if (loc.has(g.key)) continue;
+    const i = target(g.p, g.t);
+    if (i < 0) { loc.set(g.key, {tray: 'no row waiting for it'}); continue; }
+    cell.set(K(rows[i].id, g.p.id), g); loc.set(g.key, {row: rows[i].id});
+    if (g.p.role === 'start') lastStart = Math.max(lastStart, i);
+  }
+  while (pi < ptrs.length) { over[ptrs[pi].pt] = ptrs[pi].row; pi++; }
+  const next = {};
+  for (const p of S.pts) if (!off(p)) next[p.id] = target(p, null);
+  const dns = new Set();
+  if (startPt) {
+    let mx = -1; rows.forEach((r, i) => { if (cell.has(K(r.id, startPt.id))) mx = i; });
+    rows.forEach((r, i) => { if (i < mx && !r.status && !cell.has(K(r.id, startPt.id))) dns.add(r.id); });
+  }
+  return {G, byKey, cell, loc, next, dns, K, startPt, finPt: finPts[0]};
+}
+
+// ---------- render ----------
+let R;
+const tag = g => g.kind === 'primary' ? '' : `<span class="tag ${g.kind}">${g.kind}</span>`;
+function chips(g) {
+  if (g.hand || g.p.chans.length < 2) return '';
+  return '<span class="chips">' + g.p.chans.map(ch => {
+    const m = g.imps.find(x => x.ch === ch), k = kindOf(g.p, ch);
+    if (!m) return `<span class="chip miss" title="${ch} (${k}) did not fire">${ch}</span>`;
+    return `<button class="chip${ch === g.ch ? ' use' : ''}" data-pick="${g.key}|${ch}" title="${ch} (${k}): ${m.t}${ch === g.ch ? ', in use' : ', click to use this time'}">${ch}</button>`;
+  }).join('') + '</span>';
+}
+let showHidden = false, mode = 'sheet', actFrom = 0, beep = false, actSeen = 0, actx = null;
+function beepNow(ch) {
+  try { actx = actx || new AudioContext(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 600 + 80 * (CHANS.indexOf(ch) + 1); g.gain.value = 0.15; o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.12); } catch (e) {}
+}
+function chanInfo(ch) {
+  if (ch === 'hand') return 'keyed in by hand';
+  const p = S.pts.find(q => q.chans.includes(ch));
+  if (!p) return 'not in any column';
+  return p.role === 'ignored' ? `${esc(p.name)} (ignored)` : `${esc(p.name)}${p.chans.length > 1 ? ' ' + kindOf(p, ch) : ''}`;
+}
+function renderAct() {
+  const ls = liveSet(), imps = S.imps.filter(m => m.seq >= actFrom);
+  const shown = [...CHANS, ...(imps.some(m => m.ch === 'hand') ? ['hand'] : [])];
+  const tnow = performance.now();
+  const tiles = shown.map(ch => {
+    const on = imps.filter(m => m.ch === ch), last = on.at(-1), prev = on.at(-2);
+    const hot = last && recent.has(last.seq) && tnow - recent.get(last.seq) < 1200;
+    return `<div class="tile${on.length ? '' : ' quiet'}${hot ? ' hit' : ''}"><div class="ch">${ch === 'hand' ? 'Hand' : ch}</div><div class="what">${chanInfo(ch)}</div><div class="last">${last ? last.t : '–'}</div><div class="n">${on.length} impulse${on.length === 1 ? '' : 's'}${prev ? ` · gap ${fmtE(diff(prev.t, last.t))}` : ''}</div></div>`;
+  }).join('');
+  const prevAny = new Map(), prevCh = new Map(), lastBy = {};
+  imps.forEach((m, i) => { if (i) prevAny.set(m.seq, imps[i - 1]); if (lastBy[m.ch]) prevCh.set(m.seq, lastBy[m.ch]); lastBy[m.ch] = m; });
+  const setName = id => id == null ? '<span class="q">not on a sheet (stopped)</span>' : esc((S.sets.find(x => x.id === id) || {name: 'deleted set'}).name);
+  const rows = imps.slice(-300).reverse().map(m => {
+    const pa = prevAny.get(m.seq), pc = prevCh.get(m.seq);
+    return `<tr class="${m.void ? 'v' : ''}"><td class="q">${m.seq}</td><td><b>${m.ch === 'hand' ? 'Hand' : m.ch}</b></td><td class="lt">${m.t}</td><td>${pc ? fmtE(diff(pc.t, m.t)) : ''}</td><td>${pa ? fmtE(diff(pa.t, m.t)) : ''}</td><td>${chanInfo(m.ch)}</td><td>${setName(m.set)}${m.void ? ' · voided' : ''}</td></tr>`;
+  }).join('');
+  $('#act').innerHTML = `<div class="actbar"><span class="lab">Every impulse on every channel, whether or not a set is live. Use it to walk and test the beams.</span><span class="gap"></span><button id="beep" class="${beep ? 'on' : ''}" aria-pressed="${beep}">Beep on impulse: ${beep ? 'on' : 'off'}</button><button id="actclear">Clear view</button></div>
+  <div class="tiles">${tiles}</div>
+  <div class="logwrap"><table class="log"><thead><tr><th>#</th><th>Channel</th><th>Timy time</th><th>Since last on channel</th><th>Since last impulse</th><th>Column</th><th>Went to</th></tr></thead><tbody>${rows || '<tr><td colspan="7" class="q">Waiting for impulses. Break a beam or press a button (or use the Fire buttons above).</td></tr>'}</tbody></table></div>`;
+}
+// Times in a row should run start < split 1 < split 2 < finish. Flag times out of order,
+// and empty cells where a later column already has a time (a beam probably missed the boat).
+function orderWarn(r, vis, K, dns) {
+  const ord = [...vis.filter(p => p.role === 'start'), ...vis.filter(p => p.role === 'split'), ...vis.filter(p => p.role === 'finish')];
+  const tm = ord.map(p => { const g = R.cell.get(K(r.id, p.id)); return g ? secs(g.t) : null; });
+  const W = {}, add = (p, msg, miss) => { (W[p.id] = W[p.id] || {msgs: [], miss}).msgs.push(msg); };
+  ord.forEach((p, j) => {
+    if (tm[j] == null) {
+      if (r.status || dns) return;
+      const later = ord.find((q, k) => k > j && tm[k] != null);
+      if (later) add(p, `No ${p.name} time, but ${later.name} has one: the ${p.name} beam probably missed this boat`, true);
+      return;
+    }
+    for (let i = 0; i < j; i++) if (tm[i] != null && tm[i] > tm[j]) {
+      add(p, `${p.name} is earlier than ${ord[i].name}`, false);
+      add(ord[i], `${ord[i].name} is later than ${p.name}`, false);
+    }
+  });
+  return W;
+}
+function render() {
+  const a = document.activeElement, key = a && a.dataset && a.dataset.key, ss = key && a.selectionStart, se = key && a.selectionEnd;
+  R = replay();
+  const vis = S.pts.filter(p => !p.hidden), K = R.K;
+  const roles = p => ['start', 'split', 'finish', 'ignored'].map(r => `<option${r === p.role ? ' selected' : ''}>${r}</option>`).join('');
+  const runs = runNos(S.bibs), hasRuns = runs.some(Boolean);
+  let h = `<thead><tr><th>Bib</th>${hasRuns ? '<th class="runc">Run</th>' : ''}<th></th><th class="sch">Sched.</th>${vis.map(p => `<th class="ch" data-pt="${p.id}"><div class="hd"><span class="grip" draggable="true" data-col="${p.id}" title="Drag to reorder">⋮⋮</span><input class="nm" data-key="nm-${p.id}" data-nm="${p.id}" value="${esc(p.name)}" aria-label="Column name"><button data-hide="${p.id}" title="Hide column" aria-label="Hide">×</button></div><div class="hd2"><button class="chl" data-chans="${p.id}" title="Channels, highest priority first. Click to change.">${p.chans.join(' › ')}</button><select data-role="${p.id}" aria-label="Role">${roles(p)}</select><button data-mv="${p.id}" data-d="-1" aria-label="Move left">‹</button><button data-mv="${p.id}" data-d="1" aria-label="Move right">›</button></div></th>`).join('')}<th>Elapsed</th></tr></thead><tbody>`;
+  const tnow = performance.now();
+  const copiedIdx = S.bibs.map((r, i) => r.copied && r.locked ? i : -1).filter(i => i >= 0);
+  const hideIdx = new Set(S.autoHide ? copiedIdx.slice(0, Math.max(0, copiedIdx.length - (S.keep ?? 3))) : []);
+  const ncols = 4 + (hasRuns ? 1 : 0) + vis.length;
+  if (hideIdx.size) h += `<tr class="hidrow"><td colspan="${ncols}">${showHidden ? `Showing ${hideIdx.size} copied row${hideIdx.size === 1 ? '' : 's'} that auto-hide would hide. <button id="showhid">Hide them again</button>` : `${hideIdx.size} copied row${hideIdx.size === 1 ? '' : 's'} hidden. <button id="showhid">Show all rows</button>`}</td></tr>`;
+  S.bibs.forEach((r, i) => {
+    if (hideIdx.has(i) && !showHidden) return;
+    const st = R.startPt && R.cell.get(K(r.id, R.startPt.id)), fi = R.finPt && R.cell.get(K(r.id, R.finPt.id));
+    const dns = r.status === 'DNS' || R.dns.has(r.id), dnf = r.status === 'DNF';
+    const course = st && R.finPt && !fi && !r.status;
+    const L = r.locked ? ' disabled' : '';
+    h += `<tr class="${course ? 'course' : dns || dnf ? 'out' : ''}${r.locked ? ' locked' : ''}"><td class="bibc" data-row="${r.id}"><input class="bib" data-key="bib-${r.id}" data-bib="${r.id}" value="${esc(r.bib)}" aria-label="Bib"${L}></td>${hasRuns ? `<td class="runc"><input class="runl" data-key="run-${r.id}" data-runl="${r.id}" value="${esc(r.label || '')}" placeholder="${esc(r.label ? '' : runs[i])}" aria-label="Run label" title="Type a label such as Rerun; leave blank for automatic numbering"${L}></td>` : ''}<td class="stc"><select data-status="${r.id}" aria-label="Status"${L}><option value=""${r.status ? '' : ' selected'}>–</option><option${r.status === 'DNS' ? ' selected' : ''}>DNS</option><option${r.status === 'DNF' ? ' selected' : ''}>DNF</option></select></td><td class="sch"><input class="schi" data-key="sch-${r.id}" data-sch="${r.id}" value="${esc(r.sched || '')}" placeholder="–" inputmode="numeric" aria-label="Scheduled start" title="Scheduled start time, for example 10:02:00"${L}></td>`;
+    const W = orderWarn(r, vis, K, dns);
+    for (const p of vis) {
+      const w = W[p.id], wc = w ? (w.miss ? ' wmiss' : ' wbad') : '', wt = w ? esc(w.msgs.join('. ')) : '';
+      const g = R.cell.get(K(r.id, p.id)), nx = S.view === S.live && R.next[p.id] === i && !r.locked, picked = cellSel && cellSel.row === r.id && cellSel.pt === p.id;
+      if (g) {
+        const lc = R.loc.get(g.key), age = Math.min(...g.imps.map(m => recent.has(m.seq) ? (tnow - recent.get(m.seq)) / 1000 : 9));
+        h += `<td class="c k-${g.kind}${wc}" data-row="${r.id}" data-pt="${p.id}"${w ? ` data-warn="${wt}"` : ''}>${w ? `<span class="wico" title="${wt}" aria-label="${wt}">!</span>` : ''}<div class="cw"><span class="tm${lc.pinned && !r.locked ? ' pin' : ''}${sel === g.key ? ' sel' : ''}${age < 3 ? ' new' : ''}" style="${age < 3 ? `animation-delay:-${age.toFixed(2)}s` : ''}" draggable="${r.locked ? 'false' : 'true'}" data-g="${g.key}" title="${w ? wt + '. ' : ''}${g.hand ? 'Keyed in by hand: ' + esc(g.imps[0].raw) : 'From ' + g.ch + ' (' + g.kind + ')'}${lc.pinned ? ', pinned' : ''}">${g.t}</span>${r.locked ? '' : `<button class="vx" data-void="${g.key}" aria-label="Void ${g.t}">×</button>`}</div></td>`;
+      } else if (nx || picked) {
+        h += `<td class="c next${wc}" data-row="${r.id}" data-pt="${p.id}"${w ? ` title="${wt}"` : ''}><span class="nx">next ${esc(p.name)}</span>${w ? ' <span class="wtxt">missed?</span>' : ''}</td>`;
+      } else {
+        h += `<td class="c${wc}" data-row="${r.id}" data-pt="${p.id}"${w ? ` title="${wt}"` : ''}>${w ? '<span class="wtxt">missed?</span>' : p === R.startPt && dns ? '<span class="q">DNS</span>' : p === R.finPt && dnf ? '<span class="q">DNF</span>' : ''}</td>`;
+      }
+    }
+    h += '<td class="elc">';
+    if (st && fi && secs(fi.t) < secs(st.t)) h += `<span class="wtxt" title="The finish is earlier than the start, so there's no elapsed time. Fix the start or finish.">finish before start</span>`;
+    else if (st && fi) h += `<span class="el">${fmtE(diff(st.t, fi.t))}</span> <button data-copy="${r.id}">Copy</button>`;
+    else if (course) h += `<span class="run" data-s="${secs(st.t)}"></span>`;
+    else if (dnf) h += '<span class="q">DNF</span>';
+    else if (fi && !st && !dns) h += `<span class="wtxt" title="There is a finish but no start. Recover the start or key in the backup time.">no start</span>`;
+    h += r.locked ? ` <button class="lk" data-unlock="${r.id}" title="Locked after copying. Click to unlock." aria-label="Unlock row for bib ${esc(r.bib)}"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>` : '';
+    h += '</td></tr>';
+  });
+  $('#t').innerHTML = h + '</tbody>';
+
+  const cnt = st => st.rows.length;
+  { const b = $('#autohide'); b.classList.toggle('on', !!S.autoHide); b.setAttribute('aria-pressed', !!S.autoHide); b.textContent = `Auto-hide copied rows: ${S.autoHide ? 'on' : 'off'}`; const k = $('#keepN'); if (document.activeElement !== k) k.value = S.keep ?? 3; }
+  const actV = mode === 'act', ls = liveSet();
+  $('#vSheet').classList.toggle('on', !actV); $('#vSheet').setAttribute('aria-pressed', !actV);
+  $('#vAct').classList.toggle('on', actV); $('#vAct').setAttribute('aria-pressed', actV);
+  $('#ttl').textContent = actV ? 'Beam activity' : 'Race sheet';
+  const lb = $('#livebar'); lb.classList.toggle('stopped', !ls);
+  lb.innerHTML = ls
+    ? `<span><span class="dot"></span><b>${esc(ls.name)} is live.</b> New times land on its sheet.</span><span class="gap"></span>${!actV && S.view !== S.live ? `<button data-set="${ls.id}">Show ${esc(ls.name)}</button>` : ''}<button id="stoplive" class="stop">Stop</button>`
+    : `<span><span class="dot"></span><b>Stopped.</b> Nothing is live: impulses are kept in the ledger but don't go on any sheet.</span><span class="gap"></span>${!actV ? `<button id="golive" class="on">Make ${esc(V().name)} live</button>` : ''}`;
+  $('#sets').hidden = actV; $('#sheetPanel').hidden = actV;
+  $('#sets').innerHTML = S.sets.map(st => `<button class="tab${st.id === S.view ? ' view' : ''}" data-set="${st.id}">${st.id === S.live ? '<span class="dot" title="Live: new times go here"></span>' : ''}${esc(st.name)} <span class="q">${cnt(st)}</span></button>`).join('') +
+    `<button id="newset">+ New set</button><span class="gap"></span>${S.live && S.view !== S.live ? `<button id="golive">Make ${esc(V().name)} live</button>` : ''}<button id="renameset">Rename</button>${S.view !== S.live ? '<button id="delset">Delete set</button>' : ''}`;
+  $('#act').hidden = !actV; $('#mainv').hidden = actV;
+  if (actV) { $('#selbar').hidden = true; renderAct(); }
+  const hid = S.pts.filter(p => p.hidden);
+  $('#hiddenGrp').innerHTML = hid.length ? '<span class="lab">Hidden</span>' + hid.map(p => `<button data-show="${p.id}">Show ${esc(p.name)}</button>`).join('') : '';
+
+  const sb = $('#selbar'), sg = sel != null && R.byKey.get(sel);
+  if (sg) {
+    cellSel = null;
+    const lc = R.loc.get(sg.key);
+    sb.hidden = false;
+    sb.innerHTML = `<span><b>${sg.t}</b> on ${esc(sg.p.name)} selected (${sg.hand ? 'keyed in' : sg.imps.map(m => `${m.ch} ${kindOf(sg.p, m.ch)} ${m.t}`).join(', ')}). Click a cell in that column to move it there; if the cell has a time, they swap.</span><div class="grp"><button data-void="${sg.key}">Void (V)</button>${lc.pinned ? '<button id="unpin">Unpin</button>' : ''}${lc.row != null ? `<button data-recover="${lc.row}|${sg.p.id}">Recover time…</button><button id="keyhere" data-row="${lc.row}" data-pt="${sg.p.id}">Key in backup time here</button>` : ''}<button id="desel">Cancel (Esc)</button></div>`;
+  } else if (cellSel && S.bibs.some(r => r.id === cellSel.row) && pt(cellSel.pt)) {
+    sel = null;
+    const r = S.bibs.find(x => x.id === cellSel.row), p = pt(cellSel.pt);
+    sb.hidden = false;
+    sb.innerHTML = `<span>Next <b>${esc(p.name)}</b> time will land on bib <b>${esc(r.bib)}</b>. Nothing fired? Key in the backup stopwatch time:</span><div class="grp"><input class="key" id="keyin" data-key="keyin" value="${esc(keyText)}" placeholder="10:03:15.45" inputmode="decimal" autocomplete="off" aria-label="Backup time"><button id="keysave" class="on">Save</button><button data-recover="${cellSel.row}|${cellSel.pt}">Recover time…</button><button id="desel">Cancel (Esc)</button></div><span class="q">A time of day (10:03:15.45) or a run time (2:15.33 or 135.33).${keyErr ? ` <span class="err">${esc(keyErr)}</span>` : ''}</span>`;
+  } else { sb.hidden = true; sel = null; cellSel = null; }
+
+  $('#fireBtns').innerHTML = CHANS.map((ch, i) => { const p = ptOf(ch); return `<button class="fire" data-fire="${ch}" title="${p ? esc(p.name) + ', ' + kindOf(p, ch) : ''}">${ch}<small>${i === 0 ? 'key 0' : i}</small></button>`; }).join('');
+  document.querySelectorAll('[data-speed]').forEach(b => b.classList.toggle('on', +b.dataset.speed === speed));
+  $('#auto').classList.toggle('on', auto);
+  $('#auto').textContent = auto ? 'Auto race: on' : 'Auto race: off';
+  $('#undo').disabled = !undo.length;
+  if (key) { const el = document.querySelector(`[data-key="${key}"]`); if (el) { el.focus(); try { el.setSelectionRange(ss, se); } catch (e) {} } }
+  tickRuns();
+}
+
+function tickRuns() {
+  const n = now();
+  $('#clock').textContent = fmtT(n).slice(0, 10);
+  document.querySelectorAll('.run').forEach(el => { let d = n - +el.dataset.s; if (d < 0) d += 86400; el.textContent = mss(d); });
+}
+
+// ---------- actions ----------
+let toastT;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2400); }
+function dialog(title, text, para, ok) {
+  $('#dlgT').textContent = title; $('#dlgP').textContent = para; $('#dlgX').value = text;
+  $('#dlgOk').hidden = !ok; const d = $('#dlg');
+  d.onclose = () => { if (ok && d.returnValue === 'ok') ok($('#dlgX').value); };
+  d.showModal(); if (!ok) $('#dlgX').select();
+}
+async function copy(text, label) {
+  try { await navigator.clipboard.writeText(text); toast('Copied ' + label); }
+  catch (e) { dialog('Copy', text, 'Your browser blocked the clipboard. Press Ctrl or Cmd+C to copy.'); }
+}
+const voidG = g => g.imps.forEach(m => { m.void = true; });
+const pinG = (g, row) => g.imps.forEach(m => { m.void = false; m.pin = row; });
+function moveTo(key, rowId, pid) {
+  const g = R.byKey.get(key), fromRow = R.loc.get(key).row;
+  if (isLocked(rowId) || (fromRow != null && isLocked(fromRow))) { sel = null; toast(LOCKED_MSG); render(); return; }
+  if (g.p.id !== pid) { toast(`That time belongs to ${g.p.name}; it can only go in its own column`); return; }
+  const occ = R.cell.get(R.K(rowId, pid));
+  if (occ === g) { sel = null; render(); return; }
+  const from = R.loc.get(g.key);
+  sel = null;
+  act(() => { if (occ) { if (from.row != null) pinG(occ, from.row); else voidG(occ); } pinG(g, rowId); });
+}
+function voidKey(key) { const fr = R.byKey.get(key) && R.loc.get(key).row; if (fr != null && isLocked(fr)) { toast(LOCKED_MSG); return; } if (sel === key) sel = null; const g = R.byKey.get(key); act(() => voidG(g)); }
+function keyIn() {
+  if (!cellSel) return;
+  const txt = keyText.trim(), r = S.bibs.find(x => x.id === cellSel.row), p = pt(cellSel.pt), K = R.K;
+  const stT = R.startPt && R.cell.get(K(r.id, R.startPt.id)), fiT = R.finPt && R.cell.get(K(r.id, R.finPt.id));
+  let t = null;
+  if (/^\d{1,2}:\d{2}:\d{2}(\.\d+)?$/.test(txt)) t = txt.replace(/^(\d):/, '0$1:');
+  else {
+    const run = runUnits(txt);
+    if (!run) { keyErr = 'Not a time I understand.'; render(); return; }
+    const isStart = p === R.startPt, other = isStart ? fiT : stT;
+    if (!other) { keyErr = isStart ? 'A run time needs a finish time on this row.' : 'A run time needs a start time on this row.'; render(); return; }
+    const op = parse(other.t), d = Math.max(op.fr.length, run.d), ru = run.u * 10**(d - run.d), ou = units(op, d);
+    t = fromUnits(isStart ? ou - ru : ou + ru, d);
+  }
+  const ahead = (x, y) => { let d = secs(y) - secs(x); if (d < 0) d += 86400; return d > 0 && d < 43200; };
+  if (p !== R.startPt && stT && !ahead(stT.t, t)) { keyErr = `${t} is before this boat's start (${stT.t}).`; render(); return; }
+  if (p === R.startPt && fiT && !ahead(t, fiT.t)) { keyErr = `${t} is after this boat's finish (${fiT.t}).`; render(); return; }
+  const occ = R.cell.get(K(r.id, p.id)), row = r.id, raw = txt;
+  cellSel = null; keyText = keyErr = '';
+  act(() => {
+    if (occ && R.loc.get(occ.key).pinned) voidG(occ);   // a pinned time is replaced; an automatic one moves down to the next boat
+    const seq = S.nextSeq++;
+    S.imps.push({seq, ch: 'hand', pt: p.id, t, void: false, pin: row, hand: true, raw, set: V().id});
+    recent.set(seq, performance.now());
+  });
+  toast(`Backup time ${t} keyed in for bib ${r.bib}`);
+}
+function setChans(p, txt) {
+  const list = [...new Set((txt.toUpperCase().match(/C?\d/g) || []).map(x => 'C' + x.replace('C', '')))].filter(ch => CHANS.includes(ch));
+  if (!list.length) { toast('No channels recognised. Type them like C0, C1, C2.'); return; }
+  act(() => {
+    const dropped = p.chans.filter(ch => !list.includes(ch));
+    for (const o of S.pts) if (o !== p) o.chans = o.chans.filter(ch => !list.includes(ch));
+    S.pts = S.pts.filter(o => o === p || o.chans.length);
+    p.chans = list;
+    for (const ch of dropped) newPt(ch, 'split', [ch]);
+    if (p.name === dropped[0] || /^C\d$/.test(p.name)) p.name = p.name;
+  });
+  toast(`${p.name} now listens to ${list.join(' › ')}: ${list.map((ch, i) => `${ch} ${KIND[Math.min(i, 2)]}`).join(', ')}`);
+}
+function moveCol(id, beforeId) {
+  act(() => { const p = pt(id); S.pts = S.pts.filter(x => x !== p); const j = S.pts.findIndex(x => x.id === beforeId); S.pts.splice(j < 0 ? S.pts.length : j, 0, p); });
+}
+function openRecover(rowId, pid) {
+  hideMenu();
+  const p = pt(pid), rows = S.bibs, idx = rows.findIndex(r => r.id === rowId), r = rows[idx], K = R.K;
+  const tAt = i => { const g = R.cell.get(K(rows[i].id, pid)); return g && g.key !== undefined ? g : null; };
+  let lo = -Infinity, hi = Infinity;
+  for (let i = idx - 1; i >= 0; i--) { const g = tAt(i); if (g) { lo = secs(g.t); break; } }
+  for (let i = idx + 1; i < rows.length; i++) { const g = tAt(i); if (g) { hi = secs(g.t); break; } }
+  const st = R.startPt && p !== R.startPt && R.cell.get(K(rowId, R.startPt.id)); if (st) lo = Math.max(lo, secs(st.t));
+  const list = R.G.filter(g => g.p.id === pid).sort((a, b) => secs(a.t) - secs(b.t));
+  $('#recT').textContent = `Recover a time for bib ${r.bib}, ${p.name}`;
+  const cur = R.cell.get(K(rowId, pid));
+  $('#recCur').innerHTML = cur ? `In this cell now: <b>${cur.t}</b> <span class="q">${cur.hand ? 'keyed in by hand' : `${cur.ch} ${kindOf(p, cur.ch)}`}</span>` : '<span class="q">This cell is empty.</span>';
+  $('#recP').textContent = `Every time recorded on ${p.chans.join(' › ')}, oldest first. Each crossing reads in priority order, primary first; the one in use is filled or outlined. Highlighted times fall between the neighbouring boats. Choosing one puts it in this cell: the time already there is voided, or swaps if the chosen time came from another row.`;
+  $('#recList').innerHTML = list.length ? list.map(g => {
+    const lc = R.loc.get(g.key), sec = secs(g.t), likely = sec > lo && sec < hi && lc.row !== rowId;
+    const isCur = lc.row === rowId;
+    const status = isCur ? '<span class="curtag">IN THIS CELL NOW</span>' : lc.row != null ? `on bib ${esc(rows.find(x => x.id === lc.row).bib)}` : lc.tray === 'voided' ? 'voided' : 'not on any row';
+    const chans = g.hand ? `<button data-rec="${g.key}|hand|${rowId}|${pid}">Use keyed-in time <b>${g.t}</b></button>` : g.p.chans.map((ch, ci) => { const m = g.imps.find(x => x.ch === ch), lv = ` lv${Math.min(ci, 2)} k-${kindOf(g.p, ch)}`, arr = ci ? '<span class="harr" aria-hidden="true">›</span>' : ''; return arr + (m ? `<button class="${ch === g.ch ? 'use' : ''}${lv}" data-rec="${g.key}|${ch}|${rowId}|${pid}" title="${isCur && ch === g.ch ? 'In use now' : 'Use the ' + kindOf(g.p, ch) + ' time'}">${ch} ${kindOf(g.p, ch)} <b>${m.t}</b></button>` : `<span class="miss${lv}">${ch} did not fire</span>`); }).join('');
+    return `<div class="ri k-${g.kind}${isCur ? ' cur' : ''}${likely ? ' likely' : ''}${g.void ? ' vd' : ''}"><div class="rt"><b>${g.t}</b>${tag(g)}<span class="q">${status}</span></div><div class="rc">${chans}</div></div>`;
+  }).join('') : '<p class="q">Nothing has been recorded on these channels yet.</p>';
+  const d = $('#rec'); d.showModal();
+  const first = d.querySelector('.ri.cur') || d.querySelector('.ri.likely'); if (first) first.scrollIntoView({block: 'center'});
+}
+function recover(key, ch, rowId, pid) {
+  $('#rec').close();
+  const g = R.byKey.get(key), occ = R.cell.get(R.K(rowId, pid)), from = R.loc.get(key), r = S.bibs.find(x => x.id === rowId);
+  if (r.locked || (from.row != null && from.row !== rowId && isLocked(from.row))) { toast(from.row != null && isLocked(from.row) ? `That time is on a locked row (bib ${rowOf(from.row).bib}). Unlock it first.` : LOCKED_MSG); return; }
+  if (occ === g && (ch === 'hand' || S.choice[key] === ch || g.ch === ch)) return;
+  sel = null; cellSel = null;
+  act(() => { if (occ && occ !== g) { if (from.row != null && from.row !== rowId) pinG(occ, from.row); else voidG(occ); } if (ch !== 'hand') S.choice[key] = ch; pinG(g, rowId); });
+  toast(`${g.imps.find(m => m.ch === ch) ? g.imps.find(m => m.ch === ch).t : g.t} recovered into bib ${r.bib}`);
+}
+const LOCKED_MSG = 'This row is locked because its time was copied. Click the padlock to unlock it.';
+const rowOf = id => S.bibs.find(q => q.id === id);
+const isLocked = id => { const r = rowOf(id); return !!(r && r.locked); };
+const hasData = r => r.locked || r.status || S.pts.some(p => R.cell.get(R.K(r.id, p.id)));
+function lockRows(rows, copied) {   // pin every time in the row so nothing can shift into or out of it, then lock it
+  for (const r of rows) { for (const p of S.pts) { const g = R.cell.get(R.K(r.id, p.id)); if (g) pinG(g, r.id); } r.locked = true; if (copied) r.copied = true; }
+}
+function hideMenu() { $('#menu').hidden = true; }
+function showMenu(x, y, rowId, pid) {
+  const g = R.cell.get(R.K(rowId, pid)), lc = g && R.loc.get(g.key), m = $('#menu');
+  m.innerHTML = isLocked(rowId) ? `<button data-unlock="${rowId}">Unlock row</button>` : `<button data-recover="${rowId}|${pid}">Recover time…</button><button data-keyat="${rowId}|${pid}">Key in backup time…</button>${g ? `<button data-void="${g.key}">Void time</button>` : ''}${lc && lc.pinned ? `<button data-unpin="${g.key}">Unpin</button>` : ''}`;
+  m.hidden = false;
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.min(x, innerWidth - w - 8) + 'px'; m.style.top = Math.min(y, innerHeight - h - 8) + 'px';
+  m.querySelector('button').focus();
+}
+function showRowMenu(x, y, rowId) {
+  const r = S.bibs.find(q => q.id === rowId), m = $('#menu');
+  m.innerHTML = `<button data-rerun="${rowId}">Add rerun for bib ${esc(r.bib)}</button>${r.locked ? `<button data-unlock="${rowId}">Unlock row</button>` : `<button data-lock="${rowId}">Lock row</button>`}<button data-rowmv="${rowId}|-1">Move row up</button><button data-rowmv="${rowId}|1">Move row down</button>${r.locked ? '' : `<button data-rowdel="${rowId}">Remove row</button>`}`;
+  m.hidden = false;
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.min(x, innerWidth - w - 8) + 'px'; m.style.top = Math.min(y, innerHeight - h - 8) + 'px';
+  m.querySelector('button').focus();
+}
+function addRerun(rowId) {
+  const r = S.bibs.find(q => q.id === rowId);
+  const nx = R.startPt && S.view === S.live ? R.next[R.startPt.id] : -1;
+  let at = nx >= 0 ? nx : S.bibs.length;
+  act(() => { S.bibs.splice(at, 0, {id: S.nextRow++, bib: r.bib, sched: '', label: 'Rerun', status: ''}); });
+  toast(`Rerun for bib ${r.bib} added ${nx >= 0 ? 'as the next start' : 'at the end'}. Rename it in the Run column, or move the row.`);
+}
+document.addEventListener('contextmenu', e => {
+  const bc = e.target.closest('td.bibc');
+  if (bc) { e.preventDefault(); showRowMenu(e.clientX, e.clientY, +bc.dataset.row); return; }
+  const td = e.target.closest('td.c'); if (!td) return;
+  e.preventDefault(); showMenu(e.clientX, e.clientY, +td.dataset.row, td.dataset.pt);
+});
+document.addEventListener('scroll', hideMenu, true);
+function setDialog(title, name, text, ok, opts = {}) {
+  $('#setT').textContent = title; $('#setName').value = name; $('#setList').value = text; $('#setInfo').textContent = '';
+  $('#setList').hidden = !!opts.nameOnly; $('#setDlg .q').hidden = !!opts.nameOnly; $('#pmode').hidden = !opts.mode;
+  if (opts.mode) $('#pmode input[value=append]').checked = true;
+  const d = $('#setDlg');
+  const upd = () => { if (opts.nameOnly) return; const l = parseList($('#setList').value); $('#setInfo').textContent = `${l.length} competitors read${l.length ? `, ${l.filter(x => x.sched).length} with start times` : ''}.${opts.kept ? ` ${opts.kept} rows already have times or are locked; a paste never changes them.` : ''}`; };
+  $('#setList').oninput = upd; upd();
+  d.onclose = () => { if (d.returnValue === 'ok') ok($('#setName').value.trim() || 'Untitled', parseList($('#setList').value), (document.querySelector('#pmode input:checked') || {}).value); };
+  d.showModal(); (opts.mode ? $('#setList') : $('#setName')).focus();
+}
+function runNos(rows) {   // a bib listed more than once in a set gets run 1, run 2, ...
+  const seen = {}, total = {}; rows.forEach(r => { if (!r.label) total[r.bib] = (total[r.bib] || 0) + 1; });
+  return rows.map(r => r.label ? r.label : total[r.bib] > 1 ? String(seen[r.bib] = (seen[r.bib] || 0) + 1) : '');
+}
+const listText = st => st.rows.map(r => r.bib + (r.sched ? '\t' + r.sched : '') + (r.label ? '\t' + r.label : '')).join('\n');
+function fire(ch) { addImp(ch, simAbs()); save(); render(); }
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('#menu')) hideMenu();
+  const b = e.target.closest('button');
+  if (b) {
+    const d = b.dataset;
+    if (b.closest('#menu')) hideMenu();
+    if (d.unlock) { const r = rowOf(+d.unlock); act(() => { r.locked = false; r.copied = false; }); toast(`Bib ${r.bib} unlocked. Its times stay where they are.`); return; }
+    if (d.lock) { const r = rowOf(+d.lock); act(() => lockRows([r])); toast(`Bib ${r.bib} locked`); return; }
+    if (d.rerun) { addRerun(+d.rerun); return; }
+    if (d.rowmv) { const [rid, dd] = d.rowmv.split('|').map(Number); act(() => { const i = S.bibs.findIndex(q => q.id === rid), j = i + dd; if (j < 0 || j >= S.bibs.length) return; [S.bibs[i], S.bibs[j]] = [S.bibs[j], S.bibs[i]]; }); return; }
+    if (d.rowdel) { if (isLocked(+d.rowdel)) { toast(LOCKED_MSG); return; } const rid = +d.rowdel, r = S.bibs.find(q => q.id === rid); act(() => { S.bibs = S.bibs.filter(q => q.id !== rid); }); toast(`Row for bib ${r.bib} removed. Undo brings it back.`); return; }
+    if (d.recover) { const [rw, pd] = d.recover.split('|'); openRecover(+rw, pd); return; }
+    if (d.rec) { const [k, ch, rw, pd] = d.rec.split('|'); recover(+k, ch, +rw, pd); return; }
+    if (d.keyat) { const [rw, pd] = d.keyat.split('|'); sel = null; cellSel = {row: +rw, pt: pd}; keyText = keyErr = ''; render(); { const ki = $('#keyin'); if (ki) ki.focus(); } return; }
+    if (d.unpin) { const g = R.byKey.get(+d.unpin); act(() => g.imps.forEach(m => { m.pin = null; })); return; }
+    if (d.set) { S.view = d.set; sel = null; cellSel = null; save(); render(); return; }
+    if (d.fire) { fire(d.fire); return; }
+    if (d.speed) { setSpeed(+d.speed); render(); return; }
+    if (d.fmt) { act(() => { S.fmt = d.fmt; }); return; }
+    if (d.void) { voidKey(+d.void); return; }
+    if (d.pick) { const [k, ch] = d.pick.split('|'); act(() => { S.choice[k] = ch; }); return; }
+    if (d.restore) { const g = R.byKey.get(+d.restore); act(() => g.imps.forEach(m => { m.void = false; m.pin = null; })); return; }
+    if (d.hide) { act(() => { pt(d.hide).hidden = true; }); return; }
+    if (d.show) { act(() => { pt(d.show).hidden = false; }); return; }
+    if (d.chans) { const p = pt(d.chans); dialog(`Channels for ${p.name}`, p.chans.join(', '), 'Highest priority first: primary beam, then backup beam, then push button. A split usually has just one channel. Channels listed here are taken out of any other column.', txt => setChans(p, txt)); return; }
+    if (d.mv) { act(() => { const vis = S.pts.filter(p => !p.hidden), vi = vis.findIndex(p => p.id === d.mv), tgt = vis[vi + +d.d]; if (!tgt) return; const i = S.pts.findIndex(p => p.id === d.mv), [p] = S.pts.splice(i, 1); S.pts.splice(S.pts.indexOf(tgt) + (+d.d > 0 ? 1 : 0), 0, p); }); return; }
+    if (d.copy) { const r = S.bibs.find(x => x.id === +d.copy), st = R.cell.get(R.K(r.id, R.startPt.id)), fi = R.cell.get(R.K(r.id, R.finPt.id)); copy(fmtE(diff(st.t, fi.t)), `bib ${r.bib}'s time; row locked`); if (!r.locked || !r.copied) act(() => lockRows([r], true)); if (S.autoHide) toast(`Bib ${r.bib} copied and locked. It hides once ${S.keep ?? 3} newer rows have been copied.`); return; }
+    switch (b.id) {
+      case 'recClose': $('#rec').close(); return;
+      case 'auto': auto = !auto; if (auto) nextBoat = Math.max(nextBoat, simAbs() + 3); render(); return;
+      case 'reset': seed(); render(); toast('New demo race'); return;
+      case 'undo': if (undo.length) { restore(undo.pop()); sel = null; cellSel = null; save(); render(); } return;
+      case 'unpin': { const g = R.byKey.get(sel); act(() => g.imps.forEach(m => { m.pin = null; })); sel = null; render(); return; }
+      case 'desel': sel = null; cellSel = null; keyText = keyErr = ''; render(); return;
+      case 'keysave': keyIn(); return;
+      case 'keyhere': cellSel = {row: +d.row, pt: d.pt}; sel = null; keyText = keyErr = ''; render(); { const ki = $('#keyin'); if (ki) ki.focus(); } return;
+      case 'addbib': act(() => { const last = S.bibs.at(-1), n = last && /^\d+$/.test(last.bib) ? String(+last.bib + 1) : ''; S.bibs.push({id: S.nextRow++, bib: n, sched: '', status: ''}); }); return;
+      case 'preset': act(preset); toast('Start C0 › C1 › C2, Split 1 C3, Split 2 C4, Finish C5 › C6 › C7'); return;
+      case 'ungroup': act(ungroup); toast('One column per channel. Press Shed preset to group them again.'); return;
+      case 'paste': {
+        const st = V(), kept = st.rows.filter(hasData).length;
+        setDialog(`Add to ${st.name}`, st.name, '', (name, list, mode) => {
+          const k = x => x.bib + '|' + (x.sched || '');
+          const keep = mode === 'replace' ? st.rows.filter(hasData) : st.rows;
+          const have = new Set(keep.filter(r => r.sched).map(k));
+          const add = list.filter(x => !(x.sched && have.has(k(x)))), skipped = list.length - add.length;
+          const made = add.map(x => ({id: S.nextRow++, bib: x.bib, sched: x.sched, label: x.label || '', status: ''}));
+          act(() => { st.name = name; st.rows = keep.concat(made); });
+          toast(`${made.length} rows ${mode === 'replace' ? 'now follow the rows with times' : 'added to the end'}${skipped ? `; ${skipped} already in the list were skipped` : ''}. Rows with times were not changed.`);
+        }, {mode: true, kept});
+        return;
+      }
+      case 'newset': setDialog('New set', '', '', (name, list) => { act(() => { const st = makeSet(name, list); S.view = st.id; }); toast(`${name} added with ${list.length} competitors. Press Make live when it starts.`); }); return;
+      case 'stoplive': { const n = liveSet().name; act(() => { S.live = null; }); toast(`${n} stopped. Impulses are still recorded but won't go on any sheet until you make a set live.`); return; }
+      case 'vSheet': mode = 'sheet'; render(); return;
+      case 'vAct': mode = 'act'; render(); return;
+      case 'beep': beep = !beep; if (beep) beepNow('C0'); render(); return;
+      case 'actclear': actFrom = S.nextSeq; render(); toast('View cleared. Nothing was deleted; the ledger keeps every impulse.'); return;
+      case 'autohide': act(() => { S.autoHide = !S.autoHide; }); showHidden = false; toast(S.autoHide ? `Copied rows now hide, except the last ${S.keep ?? 3} copied.` : 'Auto-hide off: every row is shown'); return;
+      case 'showhid': showHidden = !showHidden; render(); return;
+      case 'golive': act(() => { S.live = S.view; }); toast(`${V().name} is live: new times land here`); return;
+      case 'renameset': { const st = V(); setDialog(`Rename ${st.name}`, st.name, '', name => act(() => { st.name = name; }), {nameOnly: true}); return; }
+      case 'delset': { const st = V(); act(() => { S.sets = S.sets.filter(x => x !== st); S.view = S.live || (S.sets[0] || {}).id; }); toast(`${st.name} deleted. Undo brings it back.`); return; }
+      case 'copyall': {
+        const vis = S.pts.filter(p => !p.hidden && p.role !== 'ignored');
+        const rn = runNos(S.bibs), dup = rn.some(Boolean);  // run number or label, e.g. Rerun
+        const lines = S.bibs.map((r, ri) => { const st = R.startPt && R.cell.get(R.K(r.id, R.startPt.id)), fi = R.finPt && R.cell.get(R.K(r.id, R.finPt.id)); return [r.bib, ...(dup ? [rn[ri] || ''] : []), ...vis.map(p => (R.cell.get(R.K(r.id, p.id)) || {}).t || ''), st && fi ? (secs(fi.t) < secs(st.t) ? 'CHECK' : fmtE(diff(st.t, fi.t))) : r.status || (R.dns.has(r.id) ? 'DNS' : '')].join('\t'); });
+        const done = S.bibs.filter(r => !r.locked && (r.status || R.dns.has(r.id) || (R.startPt && R.finPt && R.cell.get(R.K(r.id, R.startPt.id)) && R.cell.get(R.K(r.id, R.finPt.id)))));
+        copy(lines.join('\n'), `${S.bibs.length} rows; ${done.length} finished rows locked`); if (done.length) act(() => lockRows(done, true)); return;
+      }
+    }
+    return;
+  }
+  const t = e.target.closest('[data-g]');
+  if (t && t.closest('tr.locked')) { toast(LOCKED_MSG); return; }
+  if (t) { const k = +t.dataset.g; sel = sel === k ? null : k; cellSel = null; render(); return; }
+  const ic = e.target.closest('td.runc,td.sch'); if (ic && !e.target.closest('input')) { const i = ic.querySelector('input'); if (i) i.focus(); return; }
+  const td = e.target.closest('td.c');
+  if (td && !e.target.closest('input,select')) {
+    const rowId = +td.dataset.row, pid = td.dataset.pt, g = R.cell.get(R.K(rowId, pid));
+    if (isLocked(rowId)) { toast(LOCKED_MSG); return; }
+    if (sel != null) { moveTo(sel, rowId, pid); return; }
+    if (g) { sel = g.key; cellSel = null; render(); return; }
+    cellSel = {row: rowId, pt: pid}; keyText = keyErr = '';
+    act(() => { S.ptr.push({pt: pid, row: rowId, before: S.nextSeq}); });
+    const ki = $('#keyin'); if (ki) ki.focus();
+  }
+});
+
+document.addEventListener('focusin', e => { if (e.target.matches('input.nm,input.bib,input.runl,input.schi')) pending = snap(); });
+document.addEventListener('input', e => {
+  const d = e.target.dataset;
+  if (e.target.id === 'keyin') { keyText = e.target.value; return; }
+  if (d.nm) { pt(d.nm).name = e.target.value; save(); }
+  if (d.bib) { S.bibs.find(r => r.id === +d.bib).bib = e.target.value; save(); }
+  if (d.runl) { S.bibs.find(r => r.id === +d.runl).label = e.target.value; save(); }
+  if (d.sch) { S.bibs.find(r => r.id === +d.sch).sched = e.target.value.trim(); save(); }
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'keepN') { const n = Math.max(0, Math.min(20, parseInt(e.target.value, 10) || 0)); act(() => { S.keep = n; }); return; }
+  const d = e.target.dataset;
+  if (d.runl) S.bibs.find(r => r.id === +d.runl).label = e.target.value.trim();
+  if (d.sch && e.target.value.trim() && !isTime(e.target.value.trim())) toast('Start times look like 10:02:00');
+  if (d.nm || d.bib || d.runl || d.sch) { if (pending) { undo.push(pending); pending = snap(); } render(); return; }
+  if (d.role) { act(() => { pt(d.role).role = e.target.value; }); return; }
+  if (d.status) { act(() => { S.bibs.find(r => r.id === +d.status).status = e.target.value; }); }
+});
+document.addEventListener('keydown', e => {
+  const el = e.target && e.target.nodeType === 1 ? e.target : document.body;
+  if (el.id === 'keyin') { if (e.key === 'Enter') keyIn(); if (e.key === 'Escape') $('#desel').click(); return; }
+  if (el.matches('input,select,textarea')) { if (e.key === 'Enter' && el.matches('input')) el.blur(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $('#undo').click(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^[0-7]$/.test(e.key)) { fire('C' + e.key); return; }
+  if (sel != null && ['v', 'V', 'Delete', 'Backspace'].includes(e.key)) { e.preventDefault(); voidKey(sel); return; }
+  if (e.key === 'Escape' && !$('#menu').hidden) { hideMenu(); return; }
+  if (e.key === 'Escape' && (sel != null || cellSel)) { sel = null; cellSel = null; keyText = keyErr = ''; render(); }
+});
+
+// drag and drop: times between cells and the tray, columns by their grip
+let drag = null;
+document.addEventListener('dragstart', e => {
+  const g = e.target.closest && e.target.closest('[data-col]'), s = e.target.closest && e.target.closest('[data-g]');
+  drag = g ? {col: g.dataset.col} : s ? {g: +s.dataset.g} : null;
+  if (drag) { e.dataTransfer.setData('text/plain', JSON.stringify(drag)); e.dataTransfer.effectAllowed = 'move'; }
+});
+const dropTarget = e => drag && (drag.col ? e.target.closest('th.ch') : e.target.closest('td.c'));
+document.addEventListener('dragover', e => { const t = dropTarget(e); if (t) { e.preventDefault(); document.querySelectorAll('.over').forEach(x => x !== t && x.classList.remove('over')); if (!t.matches('td')) t.classList.add('over'); } });
+document.addEventListener('dragend', () => { drag = null; document.querySelectorAll('.over').forEach(x => x.classList.remove('over')); });
+document.addEventListener('drop', e => {
+  const t = dropTarget(e); if (!t) return; e.preventDefault();
+  const dg = drag; drag = null; document.querySelectorAll('.over').forEach(x => x.classList.remove('over'));
+  if (dg.col) { if (t.dataset.pt !== dg.col) moveCol(dg.col, t.dataset.pt); return; }
+  if (isLocked(+t.dataset.row)) { toast(LOCKED_MSG); return; }
+  moveTo(dg.g, +t.dataset.row, t.dataset.pt);
+});
+
+// ---------- run ----------
+function tick() {
+  const n = simAbs();
+  if (auto) while (nextBoat <= n + 2) { planBoat(nextBoat); nextBoat += 60; }
+  Q.sort((a, b) => a.t - b.t);
+  let fired = false;
+  while (Q.length && Q[0].t <= n) { const e = Q.shift(); addImp(e.ch, e.t); fired = true; }
+  if (fired) { save(); render(); } else tickRuns();
+}
+
+let loaded = null;
+try { loaded = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+if (loaded && loaded.imps && loaded.sets) { S = attach(loaded); S.win = 1; S.fmt = 'sec'; nextBoat = simAbs() + 5; } else seed();
+render();
+setInterval(tick, 100);
+}
+</script>
+</body>
+</html>

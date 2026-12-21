@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Race sheet</title>
+<link rel="icon" href="data:,">
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<div id="menu" hidden role="menu"></div>
+<dialog id="dlg"><form method="dialog"><h2 id="dlgT" style="margin-top:0;font:500 20px 'Space Grotesk',Inter,sans-serif"></h2><p id="dlgP" class="q"></p><textarea id="dlgX"></textarea><div class="grp"><button value="cancel">Close</button><button value="ok" id="dlgOk" class="on">OK</button></div></form></dialog>
+<dialog id="ppl" class="ppl"><h2 style="margin-top:0;font:500 20px 'Space Grotesk',Inter,sans-serif">People on this event</h2><div id="pplB"></div><form method="dialog" class="grp" style="justify-content:flex-end;margin-top:12px"><button>Close</button></form></dialog>
+<dialog id="ask"><form method="dialog"><h2 id="askT" style="margin-top:0;font:500 20px 'Space Grotesk',Inter,sans-serif"></h2><div id="askB"></div><div class="grp"><button value="cancel">Cancel</button><button value="ok" id="askOk" class="on">OK</button></div></form></dialog>
+<dialog id="rec"><h2 id="recT" style="margin:0;font:500 20px 'Space Grotesk',Inter,sans-serif"></h2><div id="recCur" class="reccur"></div><p id="recP" class="q" style="margin:6px 0 0"></p><div id="recList"></div><div class="grp" style="justify-content:flex-end"><button id="recClose">Close</button></div></dialog>
+<dialog id="setDlg"><form method="dialog"><h2 id="setT" style="margin-top:0;font:500 20px 'Space Grotesk',Inter,sans-serif"></h2><label class="lab" for="setName">Name</label><input id="setName" class="setname" autocomplete="off" placeholder="Heats"><p class="q" id="setHelp">Paste from Excel, one competitor per line in start order: the bib, and optionally the name, start time and a run label such as Rerun, for example <b>14&nbsp;&nbsp;Jane Smith&nbsp;&nbsp;10:02:00</b>. Include the header row (Bib, Name, Start, Run) and other columns, such as Club or Class, are ignored; first name and surname can be separate columns. A bib can appear more than once, for example two runs each.</p><textarea id="setList" placeholder="Bib	Name	Start&#10;11	Jane Smith	10:00:00&#10;12	Kim Lee	10:01:00"></textarea><div class="pmode" id="pmode" hidden><label><input type="radio" name="pmode" value="append" checked><span><b>Add to the end</b> of the start list, for example the second-run bibs.</span></label><label><input type="radio" name="pmode" value="replace"><span><b>Replace rows that have no times yet.</b> Rows with times, a status or a lock are kept.</span></label></div><p class="q" id="setInfo"></p><div class="grp"><button value="cancel">Cancel</button><button value="ok" class="on" id="setOk">Save</button></div></form></dialog>
+<div class="toast" id="toast"></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
