@@ -256,8 +256,9 @@ Every fix is one click or one drag, with no confirmation dialogs, and every fix 
 
 | What happens | What the operator does | What the sheet does |
 | --- | --- | --- |
-| False start (a bird or splash breaks the beam) | Clicks the time and voids it | The time is voided and can be brought back with Recover time. Later automatic start times move up one row. |
-| False finish, seen in the shed or called on the radio | Voids the time | The same as a false start, in the finish column. |
+| False start (a bird or splash breaks the beam) | Right-clicks the time, False time | The time is voided and can be brought back with Recover time. Later automatic start times move up one row. |
+| A time is wrong and the right one is known | Clicks × on the time | The time is voided and the cell is **cleared**: it stays empty and takes no automatic time, so nothing else moves. The key-in box opens on it; a keyed, dragged or recovered time can still go there. Right-click → Let automatic times land here again undoes the clearing. |
+| False finish, seen in the shed or called on the radio | False time | The same as a false start, in the finish column. |
 | One boat passes another | Drags one finish time onto the other boat's row | The two finish times swap. Both become pinned so they don't move again. |
 | A competitor doesn't start, for example 14 of 13, 14, 15 | Clicks bib 15's start cell | The start marker jumps to 15, so the next start lands on 15. Bib 14 is marked DNS. |
 | A marker is in the wrong place | Clicks the cell where the next time should go | The marker moves there. Clicking the cell below moves it down one. |

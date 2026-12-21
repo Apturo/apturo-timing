@@ -85,7 +85,8 @@ Every fix is one move, with no "are you sure?" boxes, and everything can be undo
 
 | What happened | What to do |
 | --- | --- |
-| A splash or a bird broke the beam | Right-click the time, **Void** |
+| A time is wrong and you have the right one | Click **×** on it. The cell is cleared and stays empty (nothing else moves), and the box to key in the right time opens |
+| A splash or a bird broke the beam | Right-click the time, **False time**. Later times move up a boat |
 | A boat didn't start | Click the next boat's start cell; the skipped one shows DNS |
 | Times are on the wrong boat, or a boat overtook | Drag the time to the right row (two times swap) |
 | A time went missing | Right-click the cell, **Recover time**, and pick it from every time recorded around then. It shows a **probable time** and marks the closest one |

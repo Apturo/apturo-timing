@@ -1275,10 +1275,11 @@ function sheetTable(R: Replay): string {
         const how = g.hand ? `Keyed in by hand${g.used.note ? ': ' + esc(g.used.note) : ''}` : `From ${esc(chLabel(g.used))} (${g.kind})`;
         h += `<td class="c k-${g.kind}${wc}" ${attrs}${w ? ` data-warn="${wt}"` : ''}>${w ? `<span class="wico" title="${wt}" aria-label="${wt}">!</span>` : ''}<div class="cw"><span class="tm${pinned && !r.locked ? ' pin' : ''}${sel === g.key ? ' sel' : ''}${age < 3 ? ' new' : ''}" style="${age < 3 ? `animation-delay:-${age.toFixed(2)}s` : ''}" draggable="${r.locked || e.state.finished ? 'false' : 'true'}" data-g="${esc(g.key)}" title="${w ? wt + '. ' : ''}${how}${pinned ? ', pinned' : ''}">${g.time.text}${dayTag(R, g)}</span>${r.locked || e.state.finished ? '' : `<button class="vx" data-void="${esc(g.key)}" aria-label="Void ${g.time.text}">×</button>`}</div></td>`;
       } else if (nx || picked) {
-        const paused = nx && R.held.has(c.id);
-        h += `<td class="c next${paused ? ' paused' : ''}${wc}" ${attrs} title="${w ? wt + '. ' : ''}${paused ? `${esc(c.name)} is paused: new times are kept but land on no boat. Click to resume.` : nx ? `The next ${esc(c.name)} time lands here. Click to pause ${esc(c.name)}.` : ''}"><span class="nx">${paused ? `${esc(c.name)} paused` : `next ${esc(c.name)}`}</span>${w ? ' <span class="wtxt">missed?</span>' : ''}</td>`;
+        const paused = nx && R.held.has(c.id), clr = !nx && R.cleared(r.id, c.id);
+        h += `<td class="c next${paused ? ' paused' : ''}${clr ? ' cleared' : ''}${wc}" ${attrs} title="${w ? wt + '. ' : ''}${paused ? `${esc(c.name)} is paused: new times are kept but land on no boat. Click to resume.` : nx ? `The next ${esc(c.name)} time lands here. Click to pause ${esc(c.name)}.` : clr ? 'Cleared: no automatic time lands here. Key in the right time below.' : ''}"><span class="nx">${paused ? `${esc(c.name)} paused` : clr ? 'cleared: key in below' : `next ${esc(c.name)}`}</span>${w ? ' <span class="wtxt">missed?</span>' : ''}</td>`;
       } else {
-        h += `<td class="c${wc}" ${attrs}${w ? ` title="${wt}"` : ''}>${w ? '<span class="wtxt">missed?</span>' : c === R.start && dns ? '<span class="q">DNS</span>' : c === R.finish && dnf ? '<span class="q">DNF</span>' : ''}</td>`;
+        const clr = R.cleared(r.id, c.id);
+        h += `<td class="c${wc}${clr ? ' cleared' : ''}" ${attrs}${w || clr ? ` title="${clr ? 'Cleared: no automatic time lands here. Click to key in a time, or right-click for Recover time.' : ''}${w ? (clr ? ' ' : '') + wt : ''}"` : ''}>${w ? '<span class="wtxt">missed?</span>' : clr ? '<span class="clr">cleared</span>' : c === R.start && dns ? '<span class="q">DNS</span>' : c === R.finish && dnf ? '<span class="q">DNF</span>' : ''}</td>`;
       }
     }
     h += '<td class="elc">';
@@ -1300,13 +1301,13 @@ function selBar(R: Replay): string {
     const pl = R.placement.get(sg.key)!;
     const onRow = 'row' in pl ? pl.row : null;
     const detail = sg.hand ? 'keyed in' : sg.imps.map((m) => `${chLabel(m)} ${kindOf(sg.column, m)} ${m.time.text}`).join(', ');
-    return `<div class="panel selbar" id="selbar"><span><b>${sg.time.text}</b> on ${esc(sg.column.name)} selected (${esc(detail)}). Click a cell in that column to move it there; if the cell has a time, they swap.</span><div class="grp"><button data-void="${esc(sg.key)}">Void (V)</button>${'row' in pl && pl.pinned ? '<button id="unpin">Unpin</button>' : ''}${onRow ? `<button data-recover="${esc(onRow)}|${esc(sg.column.id)}">Recover time…</button><button data-keyat="${esc(onRow)}|${esc(sg.column.id)}">Key in backup time here</button>` : ''}<button id="desel">Cancel (Esc)</button></div></div>`;
+    return `<div class="panel selbar" id="selbar"><span><b>${sg.time.text}</b> on ${esc(sg.column.name)} selected (${esc(detail)}). Click a cell in that column to move it there; if the cell has a time, they swap.</span><div class="grp"><button data-void="${esc(sg.key)}" title="Void it and leave the cell empty for the right time">Clear (V)</button><button data-falsetime="${esc(sg.key)}" title="For a splash or a bird: later automatic times move up a boat">False time</button>${'row' in pl && pl.pinned ? '<button id="unpin">Unpin</button>' : ''}${onRow ? `<button data-recover="${esc(onRow)}|${esc(sg.column.id)}">Recover time…</button><button data-keyat="${esc(onRow)}|${esc(sg.column.id)}">Key in backup time here</button>` : ''}<button id="desel">Cancel (Esc)</button></div></div>`;
   }
   sel = null;
   if (cellSel && rowOf(cellSel.row) && colOf(cellSel.pt)) {
     const r = rowOf(cellSel.row)!, c = colOf(cellSel.pt)!;
-    const paused = R.held.has(c.id) && isLive();
-    return `<div class="panel selbar" id="selbar"><span>${paused ? `<b>${esc(c.name)} is paused</b>: new times are kept but land on no boat. Click the marked cell to resume. Key in a backup time for bib <b>${esc(r.bib)}</b>:` : `Next <b>${esc(c.name)}</b> time will land on bib <b>${esc(r.bib)}</b>. Nothing fired? Key in the backup stopwatch time:`}</span><div class="grp"><input class="key" id="keyin" data-key="keyin" value="${esc(keyText)}" placeholder="10:03:15.45" inputmode="decimal" autocomplete="off" aria-label="Backup time"><button id="keysave" class="on">Save</button><button data-recover="${esc(cellSel.row)}|${esc(cellSel.pt)}">Recover time…</button><button id="desel">Cancel (Esc)</button></div><span class="q">A time of day (10:03:15.45) or a run time (2:15.33 or 135.33).${keyErr ? ` <span class="err">${esc(keyErr)}</span>` : ''}</span></div>`;
+    const paused = R.held.has(c.id) && isLive(), clr = R.cleared(r.id, c.id) && !R.cell(r.id, c.id);
+    return `<div class="panel selbar" id="selbar"><span>${clr ? `Bib <b>${esc(r.bib)}</b>'s <b>${esc(c.name)}</b> is cleared: no automatic time lands there. Key in the right time:` : paused ? `<b>${esc(c.name)} is paused</b>: new times are kept but land on no boat. Click the marked cell to resume. Key in a backup time for bib <b>${esc(r.bib)}</b>:` : `Next <b>${esc(c.name)}</b> time will land on bib <b>${esc(r.bib)}</b>. Nothing fired? Key in the backup stopwatch time:`}</span><div class="grp"><input class="key" id="keyin" data-key="keyin" value="${esc(keyText)}" placeholder="10:03:15.45" inputmode="decimal" autocomplete="off" aria-label="Backup time"><button id="keysave" class="on">Save</button><button data-recover="${esc(cellSel.row)}|${esc(cellSel.pt)}">Recover time…</button><button id="desel">Cancel (Esc)</button></div><span class="q">A time of day (10:03:15.45) or a run time (2:15.33 or 135.33).${keyErr ? ` <span class="err">${esc(keyErr)}</span>` : ''}</span></div>`;
   }
   cellSel = null;
   return '';
@@ -1613,6 +1614,10 @@ function moveTo(key: string, rowId: string, colId: string) {
   void send(acts.length === 1 ? acts[0]! : { type: 'many', actions: acts as never });
 }
 
+/**
+ * × on a time (and V or Delete): clear its cell. The time is voided and the cell kept empty, so
+ * nothing else moves into it; the key-in box opens there for the right time (or Recover time).
+ */
 function voidKey(key: string) {
   const R = ev!.R!;
   const g = R.byKey.get(key);
@@ -1620,7 +1625,27 @@ function voidKey(key: string) {
   const pl = R.placement.get(key);
   if (pl && 'row' in pl && isLocked(pl.row)) { toast(LOCKED_MSG); return; }
   if (sel === key) sel = null;
-  void send({ type: 'void', seqs: seqsOf(g) });
+  if (!pl || !('row' in pl)) { void send({ type: 'void', seqs: seqsOf(g) }); return; }
+  const row = pl.row, pt = g.column.id;
+  void send({ type: 'many', actions: [{ type: 'void', seqs: seqsOf(g) }, { type: 'cell.clear', setId: ev!.view!, row, pt, on: true }] as never }).then((ok) => {
+    if (!ok) return;
+    cellSel = { row, pt };
+    keyText = keyErr = '';
+    render();
+    document.getElementById('keyin')?.focus();
+    toast(`${g.time.text} cleared. Key in the right time, or Recover time to pick one. Nothing else moved.`);
+  });
+}
+
+/** A false time (a splash, a bird): void it and let the later automatic times move up a boat. */
+function falseTime(key: string) {
+  const R = ev!.R!;
+  const g = R.byKey.get(key);
+  if (!g) return;
+  const pl = R.placement.get(key);
+  if (pl && 'row' in pl && isLocked(pl.row)) { toast(LOCKED_MSG); return; }
+  if (sel === key) sel = null;
+  void send({ type: 'void', seqs: seqsOf(g) }).then((ok) => ok && toast(`${g.time.text} voided as a false time: later ${g.column.name} times moved up a boat.`));
 }
 
 /** Read a typed run time: 2:15.33, 135.33 or 1:02:15.3. */
@@ -1768,7 +1793,7 @@ function placeMenu(x: number, y: number) {
 function showMenu(x: number, y: number, rowId: string, colId: string) {
   const R = ev!.R!, g = R.cell(rowId, colId), pl = g && R.placement.get(g.key);
   $('#menu').innerHTML = isLocked(rowId) ? `<button data-unlock="${esc(rowId)}">Unlock row</button>`
-    : `<button data-recover="${esc(rowId)}|${esc(colId)}">Recover time…</button><button data-keyat="${esc(rowId)}|${esc(colId)}">Key in backup time…</button>${g ? `<button data-void="${esc(g.key)}">Void time</button>` : ''}${g && pl && 'row' in pl && pl.pinned ? `<button data-unpin="${esc(g.key)}">Unpin</button>` : ''}`;
+    : `<button data-recover="${esc(rowId)}|${esc(colId)}">Recover time…</button><button data-keyat="${esc(rowId)}|${esc(colId)}">Key in backup time…</button>${g ? `<button data-void="${esc(g.key)}">Clear (key in or recover a time)</button><button data-falsetime="${esc(g.key)}" title="For a splash or a bird: later automatic times move up a boat">False time: void, later times move up</button>` : R.cleared(rowId, colId) ? `<button data-unclear="${esc(rowId)}|${esc(colId)}">Let automatic times land here again</button>` : ''}${g && pl && 'row' in pl && pl.pinned ? `<button data-unpin="${esc(g.key)}">Unpin</button>` : ''}`;
   placeMenu(x, y);
 }
 function showRowMenu(x: number, y: number, rowId: string) {
@@ -2076,6 +2101,8 @@ document.addEventListener('click', (e) => {
     if (d.keyat) { const [rw, pd] = d.keyat.split('|'); sel = null; cellSel = { row: rw!, pt: pd! }; keyText = keyErr = ''; render(); document.getElementById('keyin')?.focus(); return; }
     if (d.unpin) { const g = R?.byKey.get(d.unpin); if (g) void send({ type: 'unpin', seqs: seqsOf(g) }); return; }
     if (d.void) { voidKey(d.void); return; }
+    if (d.falsetime) { falseTime(d.falsetime); return; }
+    if (d.unclear) { const [rw, pt] = d.unclear.split('|'); void send({ type: 'cell.clear', setId: ev.view!, row: rw!, pt: pt!, on: false }); return; }
     if (d.hide) { const id = d.hide; editColumns((cols) => { const c = cols.find((x) => x.id === id); if (c) c.hidden = true; }); return; }
     if (d.show) { const id = d.show; editColumns((cols) => { const c = cols.find((x) => x.id === id); if (c) c.hidden = false; }); return; }
     if (d.chans) { const c = colOf(d.chans); if (c) textDialog(`Channels for ${c.name}`, c.channels.map((x) => x.channel).join(', '), 'Highest priority first: primary beam, then backup beam, then push button. A split usually has just one channel. Channels listed here are taken out of any other column.', (txt) => setChans(c.id, txt)); return; }

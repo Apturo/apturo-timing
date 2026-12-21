@@ -159,6 +159,8 @@ export interface Replay {
   dns: Set<string>;
   /** Columns paused now: their new times land on no boat until someone resumes them. */
   held: Set<string>;
+  /** Whether a cell was cleared (× on its time): no automatic time lands in it. */
+  cleared(rowId: string, columnId: string): boolean;
   start: SheetColumn | undefined;
   finish: SheetColumn | undefined;
   cell(rowId: string, columnId: string): Crossing | undefined;
@@ -293,6 +295,7 @@ export function replay(state: SheetState, setId: string, impulses: readonly Shee
     }
   }
 
+  const cleared = set?.cleared ?? new Set<string>();
   const over = new Map<string, string>();
   const ptrs = [...(set?.pointers ?? [])].sort((a, b) => cmpBig(a.afterSeq, b.afterSeq));
   let pi = 0, lastStart = -1;
@@ -308,7 +311,7 @@ export function replay(state: SheetState, setId: string, impulses: readonly Shee
     if (c.role === 'start') {
       for (let i = lastStart + 1; i < rows.length; i++) {
         const r = rows[i]!;
-        if (r.status || r.locked) continue;
+        if (r.status || r.locked || cleared.has(cellKey(r.id, c.id))) continue;
         if (!cells.has(cellKey(r.id, c.id))) return i;
       }
       return -1;
@@ -316,7 +319,7 @@ export function replay(state: SheetState, setId: string, impulses: readonly Shee
     if (!start) return -1;
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i]!;
-      if (r.status || r.locked || cells.has(cellKey(r.id, c.id))) continue;
+      if (r.status || r.locked || cells.has(cellKey(r.id, c.id)) || cleared.has(cellKey(r.id, c.id))) continue;
       const s = cells.get(cellKey(r.id, start.id));
       if (!s) continue;
       if (c.role === 'split' && finishes.some((f) => cells.has(cellKey(r.id, f.id)))) continue;
@@ -365,7 +368,7 @@ export function replay(state: SheetState, setId: string, impulses: readonly Shee
   if (start) {
     let last = -1;
     rows.forEach((r, i) => { if (cells.has(cellKey(r.id, start.id))) last = i; });
-    rows.forEach((r, i) => { if (i < last && !r.status && !cells.has(cellKey(r.id, start.id))) dns.add(r.id); });
+    rows.forEach((r, i) => { if (i < last && !r.status && !cells.has(cellKey(r.id, start.id)) && !cleared.has(cellKey(r.id, start.id))) dns.add(r.id); });
   }
 
   // Days counted from the set's first day, for showing "+1d" on times past midnight.
@@ -374,6 +377,7 @@ export function replay(state: SheetState, setId: string, impulses: readonly Shee
 
   return {
     rows, columns, crossings: G, byKey, cells, placement, next, dns, held, start, finish: finishes[0],
+    cleared: (rowId, columnId) => cleared.has(cellKey(rowId, columnId)),
     cell: (rowId, columnId) => cells.get(cellKey(rowId, columnId)),
     day: (g) => (first === null ? 0 : Number(floorDiv(g.at, DAY_MICROS) - first)),
   };

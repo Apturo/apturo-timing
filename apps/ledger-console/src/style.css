@@ -408,3 +408,6 @@ td.next.paused .nx{color:var(--ambi,#b7791f)}
 .recprob{margin-top:6px}
 .ri.probable{box-shadow:0 0 0 2px var(--ok,#1f9d55)}
 .probtag{margin-left:8px;font-size:12px;font-weight:600;color:var(--ok,#1f9d55)}
+/* A cleared cell (× on its time): empty, and no automatic time lands in it. */
+td.c.cleared{background:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--q) 10%,transparent) 6px 7px)}
+.clr{color:var(--q);font-size:12px;font-style:italic}
