@@ -54,6 +54,30 @@ export interface EngineStats {
 
 export type Health = 'green' | 'amber' | 'red' | 'grey';
 
+/** One impulse as queued for the ledger (the parts the live view shows). */
+export interface FeedImpulse {
+  id: string;
+  channel: string;
+  deviceTime: string;
+  deviceNumber: number | null;
+  flags: string[];
+  /** When this computer received it. */
+  heardAt: string;
+}
+
+/** What the ledger said about one impulse. rejected: it never will accept it. */
+export interface Delivery { id: string; seq: string | null; status: 'created' | 'duplicate' | 'conflict' | 'rejected' }
+
+/** A line in the live view: an impulse, and what's happened to it. */
+export interface FeedEntry extends FeedImpulse {
+  test: boolean;
+  /** waiting: on disk here, not yet in the ledger. */
+  status: 'waiting' | Delivery['status'];
+  /** The ledger's number for it, once it has it. */
+  seq: string | null;
+  deliveredAt: string | null;
+}
+
 export interface UploaderView {
   settings: UploaderSettings;
   /** stopped: paused or not set up. restarting: the background process stopped unexpectedly and is coming back. */
@@ -144,6 +168,13 @@ export interface Bridge {
   remove(id: string): Promise<void>;
   setApp(patch: Partial<Pick<AppSettings, 'startAtLogin' | 'keepAwake' | 'apturoUrl'>>): Promise<void>;
   log(id: string | null): Promise<string[]>;
+  /** Each new log line as it's written; `labelled` carries the uploader's name, for the Everything view. */
+  onLog(cb: (l: { id: string; line: string; labelled: string }) => void): () => void;
+  /** The latest impulses, newest last. */
+  feed(id: string): Promise<FeedEntry[]>;
+  onFeed(cb: (id: string, e: FeedEntry) => void): () => void;
+  /** Send a test impulse to the ledger (channel TEST). Resolves with its id. */
+  sendTest(id: string): Promise<string>;
   openExternal(url: string): Promise<void>;
   showDataFolder(): Promise<void>;
   closeWindow(): Promise<void>;

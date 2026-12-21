@@ -1,7 +1,7 @@
 // Gives the window a small, fixed set of things it can ask the main process
 // for. The window has no Node.js access of its own.
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { AppView, Bridge, ProbeEvent } from '../shared/types.js';
+import type { AppView, Bridge, FeedEntry, ProbeEvent } from '../shared/types.js';
 
 const call = (method: keyof Bridge, ...args: unknown[]): Promise<never> => ipcRenderer.invoke('apturo', method, ...args) as Promise<never>;
 
@@ -27,6 +27,14 @@ const bridge: Bridge = {
   remove: (id) => call('remove', id),
   setApp: (patch) => call('setApp', patch),
   log: (id) => call('log', id),
+  onLog: (cb) => listen<{ id: string; line: string; labelled: string }>('log', cb),
+  feed: (id) => call('feed', id),
+  onFeed: (cb) => {
+    const fn = (_e: IpcRendererEvent, id: string, entry: FeedEntry) => cb(id, entry);
+    ipcRenderer.on('feed', fn);
+    return () => ipcRenderer.off('feed', fn);
+  },
+  sendTest: (id) => call('sendTest', id),
   openExternal: (url) => call('openExternal', url),
   showDataFolder: () => call('showDataFolder'),
   closeWindow: () => call('closeWindow'),

@@ -14,9 +14,22 @@ export const Channel = z.string().regex(/^[A-Za-z0-9_-]{1,16}$/, 'channel: 1 to 
 /**
  * Flags describe the impulse as the device or uploader saw it. Common ones:
  * `manual` (manual impulse on the device), `keyed` (time keyed in by a person),
- * `cleared` (deleted on the device), `invalid` (device marked it invalid).
+ * `cleared` (deleted on the device), `invalid` (device marked it invalid),
+ * `test` (a test impulse, see TEST_FLAG).
  */
 export const Flag = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/, 'flag: lowercase letters, digits and -');
+
+/**
+ * A test impulse, from an uploader's Test button: it travels the same way as
+ * a real time (the uploader's queue, the ledger, an event's live stream) to
+ * show the route works, without a device. It's stored like any impulse, and
+ * shown in beam activity and when identifying uploaders, but never goes on a
+ * race sheet.
+ */
+export const TEST_FLAG = 'test';
+/** The channel test impulses use. */
+export const TEST_CHANNEL = 'TEST';
+export const isTestImpulse = (i: { flags: readonly string[] }): boolean => i.flags.includes(TEST_FLAG);
 
 export const DeviceTime = z
   .string()

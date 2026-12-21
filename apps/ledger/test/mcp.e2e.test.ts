@@ -102,7 +102,10 @@ describe('network mode', () => {
     await con.act(id, { type: 'live', setId: heats.id });
     for (const [channel, deviceTime] of [['C0', '10:00:00.1234'], ['C5', '10:01:35.5554'], ['C0', '10:01:00.2000']]) {
       await timy.postImpulses({ impulses: [impulse({ channel, deviceTime })] });
+      // A test from the uploader app mid-race: the event sees it, the results never do.
+      if (channel === 'C5') await timy.postImpulses({ impulses: [impulse({ channel: 'TEST', deviceTime: '10:01:40.000', flags: ['test'] })] });
     }
+    expect((await con.impulses(id)).map((i) => i.channel)).toEqual(['C0', 'C5', 'TEST', 'C0']);
 
     const res = await call(c, 'get_results', { eventId: id, set: heats.id });
     expect(res.data.columns).toEqual(['Start', 'Finish']);

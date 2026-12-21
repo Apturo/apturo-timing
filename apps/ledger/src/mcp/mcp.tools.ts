@@ -3,6 +3,7 @@ import { HttpException, Logger } from '@nestjs/common';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { User } from '@apturo-timing/auth';
 import { formatSeconds, tryParseTimeOfDay } from '@apturo-timing/exact-time';
+import { isTestImpulse } from '@apturo-timing/ledger-client';
 import {
   Action, AddPersonRequest, CreateEventRequest, elapsed, foldLog, fromLedger, newRowsOnly, orderWarnings, replay, type Row,
   runLabels, type RunSet, type SheetImpulse, type SheetState, Timeline,
@@ -123,7 +124,8 @@ export function buildMcpServer(caller: McpCaller, s: McpServices): McpServer {
     let after = 0n;
     for (;;) {
       const page = await s.console.impulses(eventId, after, 1000);
-      for (const i of page) out.push(fromLedger(i, timeline));
+      // Test impulses (an uploader's Test button) never go on a sheet.
+      for (const i of page) if (!isTestImpulse(i)) out.push(fromLedger(i, timeline));
       if (page.length < 1000) return out;
       after = BigInt(page.at(-1)!.seq);
     }

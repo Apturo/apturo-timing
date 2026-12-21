@@ -6,7 +6,7 @@
  * for finding a club's uploaders; network mode).
  */
 import type { User } from '@apturo-timing/auth/api';
-import type { Fired, LedgerClient, NewUploaderKey, UploaderWithKeys } from '@apturo-timing/ledger-client';
+import { type Fired, type LedgerClient, type NewUploaderKey, TEST_CHANNEL, type UploaderWithKeys } from '@apturo-timing/ledger-client';
 import {
   type Column, type ConsoleClient, type EventSummary, type LiveUploader, type Organisation, type Role, type SiteConfig, type SiteDetail, type SiteSummary, todayIn,
 } from '@apturo-timing/race-sheet';
@@ -193,7 +193,7 @@ export function initPlaces(ctx: PlacesContext) {
     ${keyForm ? keyRegister : '<button data-pl="keyForm" class="linkish">Register with a key instead</button>'}</div>`
     : `<div class="panel"><span class="q">Uploaders on this network register themselves when they start, and appear here.</span><span class="gap" style="flex:1"></span>${keyRegister}</div>`}
     <div class="panel"><input id="plUpSearch" class="search" type="search" placeholder="Search uploaders, devices, people or organisations" value="${esc(upFilter)}" aria-label="Search uploaders">
-      <span class="gap" style="flex:1"></span>${identifying ? '<span class="q"><b>Identifying:</b> break a beam or press a button on your device; the uploader it belongs to comes to the top.</span> <button data-pl="identifyStop">Stop</button>' : '<button data-pl="identify" title="Break a beam or press a button, and see which uploader it is">Identify</button>'}</div>
+      <span class="gap" style="flex:1"></span>${identifying ? '<span class="q"><b>Identifying:</b> break a beam or press a button on your device, or press <b>Send a test impulse</b> in Apturo Uploader; the uploader it belongs to comes to the top.</span> <button data-pl="identifyStop">Stop</button>' : '<button data-pl="identify" title="Break a beam or press a button, and see which uploader it is">Identify</button>'}</div>
     <div id="plUpList">${upListHtml(list)}</div>`;
   }
 
@@ -201,7 +201,7 @@ export function initPlaces(ctx: PlacesContext) {
   function upListHtml(list: UploaderWithKeys[]): string {
     const net = ctx.mode() === 'network';
     return `${list.length ? `<table class="evlist"><thead><tr><th>Uploader</th><th>Device</th>${net ? '<th>Admins</th>' : ''}<th>Status</th></tr></thead><tbody>
-    ${list.map((u) => { const hit = identified.get(u.id); return `<tr${hit ? ' class="hitrow"' : ''}><td><a href="#/uploaders/${esc(u.id)}">${esc(u.name)}</a>${isMine(u) && net ? ' <span class="pill">yours</span>' : ''}${hit ? ` <b class="fired">fired ${esc(hit.channel)}</b>` : ''}</td><td>${esc(u.device ?? '')}</td>
+    ${list.map((u) => { const hit = identified.get(u.id); return `<tr${hit ? ' class="hitrow"' : ''}><td><a href="#/uploaders/${esc(u.id)}">${esc(u.name)}</a>${isMine(u) && net ? ' <span class="pill">yours</span>' : ''}${hit ? ` <b class="fired">${hit.channel === TEST_CHANNEL ? 'sent a test' : `fired ${esc(hit.channel)}`}</b>` : ''}</td><td>${esc(u.device ?? '')}</td>
       ${net ? `<td>${esc(u.admins.map((a) => a.name).join(', '))}${u.organisations.length ? `<br>${orgText(u)}` : ''}</td>` : ''}<td>${status(u)}</td></tr>`; }).join('')}</tbody></table>`
     : `<div class="evlist empty">${allUploaders.length ? 'No uploaders match.' : net ? 'No uploaders yet. Add one with its pairing code.' : 'No uploaders yet. Start one on this network, or register one with a key.'}</div>`}`;
   }

@@ -151,6 +151,8 @@ button.lk{padding:2px 7px;min-height:28px;vertical-align:-3px;color:var(--ink)}
 .tile .ch{font:600 20px 'Space Grotesk',Inter,sans-serif}
 .tile .what{font-size:12px;color:var(--q);min-height:1.3em}
 .tile .last{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:4px;min-height:1.3em}
+.tile.test{border-style:dashed}
+table.log tr.testrow td{color:var(--q)}
 .tile .n{font-size:12px;color:var(--q)}
 .tile.quiet{opacity:.55}
 .tile.hit{animation:hit 1.2s ease-out}

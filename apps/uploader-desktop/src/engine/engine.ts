@@ -35,7 +35,17 @@ port.on('message', (e: { data: ToEngine }) => {
   const m = e.data;
   if (m.type === 'start' && !uploader) {
     try {
-      uploader = new Uploader(loadConfig({ ...m.env, STATUS_EVERY_SECONDS: '0' }), log, { software: m.software });
+      uploader = new Uploader(loadConfig({ ...m.env, STATUS_EVERY_SECONDS: '0' }), log, {
+        software: m.software,
+        onFeed: (f) => {
+          if (f.type === 'delivered') { send({ type: 'delivered', results: f.results, at: f.at }); return; }
+          const i = f.impulse;
+          send({
+            type: 'queued',
+            impulse: { id: i.id, channel: i.channel, deviceTime: i.deviceTime, deviceNumber: i.deviceNumber ?? null, flags: i.flags ?? [], heardAt: i.deviceReceivedAt ?? new Date().toISOString() },
+          });
+        },
+      });
     } catch (err) {
       send({ type: 'failed', message: (err as Error).message });
       process.exit(1);
@@ -51,6 +61,8 @@ port.on('message', (e: { data: ToEngine }) => {
     );
   } else if (m.type === 'stop') {
     void stop();
+  } else if (m.type === 'test') {
+    void uploader?.sendTest(m.id).catch((err: Error) => log(`Couldn't send a test impulse: ${err.message}`));
   } else if (m.type === 'checkin') {
     void uploader?.checkIn().catch(() => { /* the uploader logs failures */ });
   }

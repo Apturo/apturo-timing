@@ -53,7 +53,7 @@ async function launch(): Promise<Page> {
   return app.firstWindow();
 }
 
-async function impulsesFor(name: string): Promise<{ deviceTime: string }[]> {
+async function impulsesFor(name: string): Promise<{ deviceTime: string; channel: string }[]> {
   const ups = await op().listUploaders();
   const u = ups.find((x) => x.name === name);
   return u ? (await op().listImpulses({ uploaderId: u.id, limit: 1000 })).impulses : [];
@@ -116,6 +116,17 @@ it.skipIf(!canRun)('sets up a Timy with the wizard, pairs, uploads, survives a c
   const second = sim.fire(5);
   await until(async () => (await impulsesFor('Start box')).some((i) => i.deviceTime === second.time));
 
+  // The live view: an impulse appears as the Timy sends it, then shows it's in the ledger.
+  await page.click('nav >> text=Live');
+  await page.waitForSelector('#livestrip >> text=connected');
+  const live = sim.fire(4);
+  await page.waitForSelector(`#feedrows tr:has-text("${live.time}") >> text=in the ledger`);
+  // The Test button sends a TEST impulse all the way to the ledger.
+  await page.click('#sendtest');
+  await page.waitForSelector('#testmsg >> text=It reached the ledger');
+  await page.waitForSelector('#feedrows tr.test >> text=in the ledger');
+  await until(async () => (await impulsesFor('Start box')).some((i) => i.channel === 'TEST'));
+
   // Kill the background uploader: it comes back by itself, and nothing is lost.
   const settings = JSON.parse(await fs.readFile(path.join(home, 'settings.json'), 'utf8')) as { uploaders: { id: string }[] };
   const id = settings.uploaders[0]!.id;
@@ -128,6 +139,9 @@ it.skipIf(!canRun)('sets up a Timy with the wizard, pairs, uploads, survives a c
   await until(async () => (await impulsesFor('Start box')).some((i) => i.deviceTime === third.time));
   await page.click('nav >> text=Log');
   await page.waitForSelector('text=stopped unexpectedly');
+  // New lines appear as they're written.
+  await page.evaluate((uid) => (window as unknown as { apturo: { sendTest(i: string): Promise<string> } }).apturo.sendTest(uid), id);
+  await page.waitForSelector('#logtext >> text=Test impulse reached the ledger');
 
   // Quit and start again: it picks up where it was, without the wizard.
   await app!.close();
@@ -137,5 +151,6 @@ it.skipIf(!canRun)('sets up a Timy with the wizard, pairs, uploads, survives a c
   await page.waitForSelector('.card .dot.green');
   const fourth = sim.fire(2);
   await until(async () => (await impulsesFor('Start box')).some((i) => i.deviceTime === fourth.time));
-  expect((await impulsesFor('Start box')).length).toBe(4);
+  expect((await impulsesFor('Start box')).filter((i) => i.channel !== 'TEST').length).toBe(5);
+  expect((await impulsesFor('Start box')).filter((i) => i.channel === 'TEST').length).toBe(2);
 }, 120_000);

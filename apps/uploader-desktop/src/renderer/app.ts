@@ -1,9 +1,9 @@
 /**
- * The Apturo Uploader window: set-up wizard, settings and log. Plain
+ * The Apturo Uploader window: set-up wizard, live view, settings and log. Plain
  * TypeScript with no framework. Everything goes through `window.apturo`,
  * the small bridge the preload script provides.
  */
-import type { AppView, Bridge, LedgerCheck, LedgerKind, ProbeEvent, SerialPortChoice, UploaderView } from '../shared/types.js';
+import type { AppView, Bridge, FeedEntry, LedgerCheck, LedgerKind, ProbeEvent, SerialPortChoice, UploaderView } from '../shared/types.js';
 
 declare global {
   interface Window { apturo: Bridge }
@@ -70,6 +70,7 @@ type Route =
   | { page: 'timy'; id: string }
   | { page: 'ledger'; id: string }
   | { page: 'settings' }
+  | { page: 'live'; id: string | null }
   | { page: 'log'; id: string | null };
 
 function parseRoute(hash: string): Route {
@@ -78,6 +79,7 @@ function parseRoute(hash: string): Route {
   if (parts[0] === 'timy' && parts[1]) return { page: 'timy', id: parts[1] };
   if (parts[0] === 'ledger' && parts[1]) return { page: 'ledger', id: parts[1] };
   if (parts[0] === 'log') return { page: 'log', id: parts[1] || null };
+  if (parts[0] === 'live') return { page: 'live', id: parts[1] || null };
   return { page: 'settings' };
 }
 
@@ -92,6 +94,7 @@ async function go(): Promise<void> {
   renderNav();
   if (route.page === 'wizard' || route.page === 'timy' || route.page === 'ledger') await startWizard(route);
   else if (route.page === 'log') renderLog(route.id);
+  else if (route.page === 'live') await renderLive(route.id);
   else renderSettings();
 }
 
@@ -99,7 +102,7 @@ function renderNav(): void {
   const setUp = !!state?.uploaders.some((u) => u.settings.ledgerUrl);
   const p = route.page;
   nav.innerHTML = setUp || p !== 'wizard'
-    ? `<a href="#/settings" class="${p === 'settings' ? 'on' : ''}">Settings</a><a href="#/log" class="${p === 'log' ? 'on' : ''}">Log</a>`
+    ? `${setUp ? `<a href="#/live" class="${p === 'live' ? 'on' : ''}">Live</a>` : ''}<a href="#/settings" class="${p === 'settings' ? 'on' : ''}">Settings</a><a href="#/log" class="${p === 'log' ? 'on' : ''}">Log</a>`
     : '';
 }
 
@@ -664,6 +667,7 @@ function cardHtml(u: UploaderView): string {
       <button class="btn" data-act="console" data-id="${esc(s.id)}">Open the console</button>
       <button class="btn" data-act="timy" data-id="${esc(s.id)}">Change Timy</button>
       <button class="btn" data-act="ledger" data-id="${esc(s.id)}">Change ledger</button>
+      <button class="btn" data-act="live" data-id="${esc(s.id)}">Live view and test</button>
       <button class="btn" data-act="log" data-id="${esc(s.id)}">Log</button>
     </div>
     <details><summary>More</summary>
@@ -745,6 +749,7 @@ async function settingsAction(act: string, id: string | undefined, el: HTMLEleme
       case 'timy': location.hash = `#/timy/${id}`; return;
       case 'ledger': location.hash = `#/ledger/${id}`; return;
       case 'log': location.hash = `#/log/${id}`; return;
+      case 'live': location.hash = `#/live/${id}`; return;
       case 'pause': {
         const ok = await ask(`Pause ${u!.settings.name}?`, 'Times from this Timy won\'t be collected until you resume. The Timy keeps them in its memory.', 'Pause');
         if (ok) await api.setPaused(id!, true);
@@ -802,9 +807,137 @@ async function settingsAction(act: string, id: string | undefined, el: HTMLEleme
   updateSettings();
 }
 
-// ---- log --------------------------------------------------------------------
+// ---- live -------------------------------------------------------------------
 
-let logTimer: ReturnType<typeof setInterval> | null = null;
+/** How long a test may take before the page explains why it hasn't arrived. */
+const TEST_SLOW_MS = 8000;
+let liveId: string | null = null;
+let liveTest: { id: string; at: number; timer: ReturnType<typeof setTimeout> | null } | null = null;
+/** The latest of each impulse shown, so a test that's back before we know its id still counts. */
+const feedSeen = new Map<string, FeedEntry>();
+const clock = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.toLocaleTimeString([], { hour12: false })}.${String(d.getMilliseconds()).padStart(3, '0')}`;
+};
+
+function feedRow(e: FeedEntry): string {
+  const ledger = {
+    waiting: '<span class="amber">waiting to send</span>',
+    created: `<span class="ok">✓ in the ledger</span> <span class="muted">#${esc(e.seq)}</span>`,
+    duplicate: `<span class="ok">✓ already there</span> <span class="muted">#${esc(e.seq)}</span>`,
+    conflict: '<span class="red">refused: the ledger has a different impulse with this id</span>',
+    rejected: '<span class="red">refused as invalid (kept in rejected.jsonl)</span>',
+  }[e.status];
+  const flags = e.flags.filter((f) => f !== 'test');
+  return `<td>${clock(e.heardAt)}</td><td><b>${e.test ? 'Test' : esc(e.channel)}</b></td>
+    <td class="mono">${esc(e.deviceTime)}</td><td>${e.deviceNumber ?? (e.test ? '<span class="muted">from this computer</span>' : '')}</td>
+    <td>${ledger}${flags.length ? ` <span class="muted small">${esc(flags.join(', '))}</span>` : ''}</td>`;
+}
+
+async function renderLive(id: string | null): Promise<void> {
+  const live = state!.uploaders.filter((u) => u.settings.ledgerUrl);
+  if (!live.length) { location.hash = '#/wizard'; return; }
+  const u = live.find((x) => x.settings.id === id) ?? live[0]!;
+  liveId = u.settings.id;
+  main.innerHTML = `<h1>Live</h1>
+    ${live.length > 1 ? `<div class="actions mt0 mb12"><select id="livepick">${live.map((x) => `<option value="${esc(x.settings.id)}" ${x === u ? 'selected' : ''}>${esc(x.settings.name)}</option>`).join('')}</select></div>` : ''}
+    <div class="card" id="livestrip"></div>
+    <div class="card">
+      <div class="actions mt0"><button class="big primary" id="sendtest">Send a test impulse</button><span id="testmsg"></span></div>
+      <p class="small muted">It goes from this computer to the ledger the same way as a time from the Timy, on its own channel, TEST. In the console it shows in Beam activity and under Uploaders when you press Identify. It never goes on a race sheet, so it's safe to send during a race.</p>
+    </div>
+    <h2>Impulses</h2>
+    <table class="feed"><thead><tr><th>Received</th><th>Channel</th><th>Timy time</th><th>No.</th><th>Ledger</th></tr></thead><tbody id="feedrows"></tbody></table>
+    <p class="small muted" id="feedempty">Nothing yet. Fire a channel on the Timy (break a beam or press a button), or send a test.</p>`;
+  updateLiveStrip();
+  document.getElementById('livepick')?.addEventListener('change', (ev) => { location.hash = `#/live/${(ev.target as HTMLSelectElement).value}`; });
+  document.getElementById('sendtest')!.addEventListener('click', () => void sendTest());
+  const entries = await api.feed(u.settings.id);
+  for (const e of entries) showFeed(e);
+  leave = () => { liveId = null; feedSeen.clear(); if (liveTest?.timer) clearTimeout(liveTest.timer); liveTest = null; };
+}
+
+function updateLiveStrip(): void {
+  const el = document.getElementById('livestrip');
+  const u = state?.uploaders.find((x) => x.settings.id === liveId);
+  if (!el || !u) return;
+  const s = u.stats;
+  const timy = !s ? (u.settings.paused ? 'paused' : 'starting…')
+    : s.timyConnected ? `connected${s.lastTick ? ` · its clock <b class="mono">${esc(s.lastTick.slice(0, 8))}</b>` : ''}` : '<span class="red">not connected</span>';
+  const contact = s?.lastLedgerContact ? `answered ${Math.max(0, Math.round((Date.now() - Date.parse(s.lastLedgerContact)) / 1000))} s ago` : 'not reached yet';
+  el.innerHTML = `<div class="title"><span class="dot ${u.health}"></span><b>${esc(u.settings.name)}</b><span class="muted small">${esc(u.summary)}</span></div>
+    <dl class="facts"><dt>Timy</dt><dd>${timy}</dd>
+      <dt>Ledger</dt><dd>${esc(hostOf(u.settings.ledgerUrl!))} · ${contact}</dd>
+      <dt>Waiting to send</dt><dd>${s ? s.queued : '–'}</dd></dl>`;
+  const btn = document.getElementById('sendtest') as HTMLButtonElement | null;
+  if (btn) {
+    btn.disabled = u.run !== 'running';
+    btn.title = u.settings.paused ? 'Resume it first (Settings)' : u.run === 'running' ? '' : 'Starting…';
+  }
+}
+
+function showFeed(e: FeedEntry): void {
+  const body = document.getElementById('feedrows') as HTMLTableSectionElement | null;
+  if (!body) return;
+  feedSeen.set(e.id, e);
+  document.getElementById('feedempty')?.remove();
+  let tr = body.querySelector<HTMLTableRowElement>(`tr[data-id="${CSS.escape(e.id)}"]`);
+  if (!tr) {
+    tr = document.createElement('tr');
+    tr.dataset.id = e.id;
+    if (e.test) tr.className = 'test';
+    body.prepend(tr);
+    tr.classList.add('new');
+    setTimeout(() => tr!.classList.remove('new'), 1200);
+    while (body.rows.length > 300) body.lastElementChild!.remove();
+  }
+  tr.innerHTML = feedRow(e);
+  if (liveTest && e.id === liveTest.id) testProgress(e);
+}
+
+function testMsg(html: string): void {
+  const m = document.getElementById('testmsg');
+  if (m) m.innerHTML = html;
+}
+
+function testProgress(e: FeedEntry): void {
+  if (!liveTest) return;
+  if (e.status === 'waiting') { testMsg('<span class="spin inline"></span> On its way to the ledger…'); return; }
+  if (liveTest.timer) clearTimeout(liveTest.timer);
+  const ms = Date.parse(e.deliveredAt!) - liveTest.at;
+  const took = ms < 100 ? 'under 0.1' : (ms / 1000).toFixed(1);
+  testMsg(e.status === 'created' || e.status === 'duplicate'
+    ? `<span class="ok"><b>✓ It reached the ledger</b> in ${took} s.</span> Look for channel TEST in the console's Beam activity.`
+    : '<span class="red">The ledger refused it. See the log.</span>');
+  liveTest = null;
+}
+
+async function sendTest(): Promise<void> {
+  if (!liveId) return;
+  const btn = document.getElementById('sendtest') as HTMLButtonElement;
+  btn.disabled = true;
+  setTimeout(() => updateLiveStrip(), 1500);
+  try {
+    if (liveTest?.timer) clearTimeout(liveTest.timer);
+    const at = Date.now();
+    const id = await api.sendTest(liveId);
+    testMsg('<span class="spin inline"></span> Sending…');
+    liveTest = {
+      id, at,
+      timer: setTimeout(() => {
+        const u = state?.uploaders.find((x) => x.settings.id === liveId);
+        const why = u?.problems[0] ?? (u?.stats?.pairingCode ? `Type pairing code ${u.stats.pairingCode} into the console first.` : 'The ledger hasn\'t answered yet. A ledger that has been asleep takes about a minute to start.');
+        testMsg(`<span class="amber"><b>Not there yet.</b></span> ${esc(why)} It's kept here and sent as soon as the ledger answers.`);
+      }, TEST_SLOW_MS),
+    };
+    const already = feedSeen.get(id);
+    if (already) testProgress(already);
+  } catch (e) {
+    testMsg(`<span class="red">${esc(errText(e))}</span>`);
+  }
+}
+
+// ---- log --------------------------------------------------------------------
 
 function renderLog(id: string | null): void {
   const st = state!;
@@ -815,15 +948,28 @@ function renderLog(id: string | null): void {
     <pre class="log" id="logtext"></pre>`;
   const pre = document.getElementById('logtext')!;
   let lines: string[] = [];
-  const load = async () => {
-    lines = await api.log(id);
+  let loaded = false;
+  const early: string[] = [];
+  // New lines arrive as they're written; the ones before come from the main process once.
+  const off = api.onLog((l) => {
+    if (id && l.id !== id) return;
+    const text = id ? l.line : l.labelled;
+    if (!loaded) { early.push(text); return; }
     const atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 20;
-    pre.textContent = lines.join('\n') || 'Nothing yet.';
+    lines.push(text);
+    if (lines.length > 3000) lines.splice(0, lines.length - 3000);
+    if (lines.length === 1) pre.textContent = '';
+    pre.append((pre.textContent ? '\n' : '') + text);
     if (atEnd) pre.scrollTop = pre.scrollHeight;
-  };
-  void load().then(() => { pre.scrollTop = pre.scrollHeight; });
-  logTimer = setInterval(() => void load(), 2000);
-  leave = () => { if (logTimer) clearInterval(logTimer); };
+  });
+  void api.log(id).then((got) => {
+    lines = got;
+    for (const t of early) if (!lines.includes(t)) lines.push(t);
+    loaded = true;
+    pre.textContent = lines.join('\n') || 'Nothing yet.';
+    pre.scrollTop = pre.scrollHeight;
+  });
+  leave = off;
   document.getElementById('logpick')!.addEventListener('change', (e) => {
     const v = (e.target as HTMLSelectElement).value;
     location.hash = v ? `#/log/${v}` : '#/log';
@@ -839,7 +985,9 @@ api.onState((v) => {
   state = v;
   if (wiz) updateLive();
   else if (route.page === 'settings') updateSettings();
+  else if (route.page === 'live') updateLiveStrip();
 });
+api.onFeed((id, e) => { if (id === liveId) showFeed(e); });
 api.onProbe(onProbe);
 window.addEventListener('hashchange', () => void go());
 void go();

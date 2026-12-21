@@ -12,7 +12,7 @@ import { formatSeconds, formatTimeOfDay, MAX_DECIMALS, tryParseTimeOfDay } from 
 import {
   type AuditEntry, AuthClient, AuthError, type Invite, type LinkCheck, type LinkSent, type Passkey, type Session, type SiteUser, type User,
 } from '@apturo-timing/auth/api';
-import { type Impulse, LedgerClient, LedgerError, type UploaderWithKeys } from '@apturo-timing/ledger-client';
+import { type Impulse, isTestImpulse, LedgerClient, LedgerError, TEST_CHANNEL, type UploaderWithKeys } from '@apturo-timing/ledger-client';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { ago, clockText, initPlaces, isOnline, likelyFirst, missedText, plural, recentlyActive, secs, statusHtml, watchFired } from './places.js';
 import { legalLink, legalLinks, showLegal } from './legal.js';
@@ -747,6 +747,8 @@ interface Ev {
   liveOn: LiveUploader[];
   /** Channel (uploader/channel) -> its newest device impulse and when it was received, for the ready check. */
   lastFired: Map<string, { seq: string; ms: number }>;
+  /** Test impulses from uploaders' Test buttons: shown in beam activity and the ready check, never on a sheet. */
+  tests: Impulse[];
   /** Boats on the course when the live set went live (worked out once per change). */
   onCourse?: { key: string; starts: Crossing[] };
 }
@@ -781,7 +783,7 @@ async function openEvent(id: string) {
   ]);
   const e: Ev = {
     id, detail, log: [], seen: new Set(), imps: [], raw: new Map(), timeline: new Timeline(), state: foldLog([]), view: sessionStorage.getItem('console.view.' + id),
-    R: null, abort: new AbortController(), connected: false, uploaders, liveOn, lastFired: new Map(),
+    R: null, abort: new AbortController(), connected: false, uploaders, liveOn, lastFired: new Map(), tests: [],
   };
   ev = e;
   addEntries(detail.actions, false);
@@ -795,7 +797,7 @@ async function openEvent(id: string) {
 async function follow(e: Ev) {
   while (!e.abort.signal.aborted) {
     try {
-      const imp = e.imps.at(-1)?.seq ?? e.detail.floorSeq;
+      const imp = lastSeq(e) ?? e.detail.floorSeq;
       const act = e.log.at(-1)?.seq;
       e.connected = true;
       queueRender();
@@ -834,9 +836,26 @@ async function follow(e: Ev) {
   }
 }
 
+/** The newest impulse seen on this event, test or not. */
+function lastSeq(e: Ev): string | undefined {
+  const a = e.imps.at(-1)?.seq, b = e.tests.at(-1)?.seq;
+  return a && b ? (BigInt(a) > BigInt(b) ? a : b) : a ?? b;
+}
+
 function addImpulse(i: Impulse, live: boolean) {
   if (!ev || ev.raw.has(i.seq)) return;
   ev.raw.set(i.seq, i);
+  if (isTestImpulse(i)) {
+    // Never on the sheet: not in imps, so no column, placement or Recover time ever sees it.
+    ev.tests.push(i);
+    ev.tests.sort((a, b) => (BigInt(a.seq) < BigInt(b.seq) ? -1 : 1));
+    if (live) {
+      recent.set(i.seq, performance.now());
+      if (beep && mode === 'act') beepNow(i.channel);
+      queueRender();
+    }
+    return;
+  }
   const s = fromLedger(i, ev.timeline);
   insertBySeq(ev.imps, s);
   if (!i.flags.includes('keyed')) {
@@ -1103,6 +1122,13 @@ function renderAct(): string {
     const hot = last && recent.has(last.seq) && tnow - recent.get(last.seq)! < 1200;
     return `<div class="tile${on.length ? '' : ' quiet'}${hot ? ' hit' : ''}"><div class="ch">${k === 'hand' ? 'Hand' : esc(chLabel(sample))}</div><div class="what">${k === 'hand' ? 'keyed in by hand' : chanInfo(last ?? sample)}${!sample.keyed && !e.state.uploaders.includes(sample.uploaderId) && e.state.swaps.some((w) => w.from === sample.uploaderId) ? ' · swapped out' : ''}</div><div class="last">${last ? last.time.text : '–'}</div><div class="n">${on.length} impulse${on.length === 1 ? '' : 's'}${prev && last ? ` · gap ${gapText(prev, last)}` : ''}</div></div>`;
   }).join('');
+  const tests = e.tests.filter((t) => BigInt(t.seq) > actFrom);
+  const testFrom = [...new Set(e.tests.map((t) => t.uploaderId))];
+  const testTiles = testFrom.map((u) => {
+    const on = tests.filter((t) => t.uploaderId === u), last = on.at(-1);
+    const hot = last && recent.has(last.seq) && tnow - recent.get(last.seq)! < 1200;
+    return `<div class="tile test${on.length ? '' : ' quiet'}${hot ? ' hit' : ''}"><div class="ch">${esc(chLabel({ uploaderId: u, channel: TEST_CHANNEL }))}</div><div class="what">test from the uploader app · never on a sheet</div><div class="last">${last ? esc(last.deviceTime) : '–'}</div><div class="n">${on.length} test${on.length === 1 ? '' : 's'}</div></div>`;
+  }).join('');
   const prevAny = new Map<string, SheetImpulse>(), prevCh = new Map<string, SheetImpulse>(), lastBy = new Map<string, SheetImpulse>();
   imps.forEach((m, i) => {
     if (i) prevAny.set(m.seq, imps[i - 1]!);
@@ -1112,14 +1138,17 @@ function renderAct(): string {
   });
   const setName = (id: string | null) => id === null ? '<span class="q">not on a sheet (stopped)</span>' : esc(e.state.sets.find((x) => x.id === id)?.name ?? 'deleted set');
   const gap = (a: SheetImpulse | undefined, b: SheetImpulse) => (a ? gapText(a, b) : '');
-  const rowsH = imps.slice(-300).reverse().map((m) => {
+  const testRows = tests.map((t) => [BigInt(t.seq), `<tr class="testrow"><td class="q">${t.seq}</td><td><b>${esc(chLabel({ uploaderId: t.uploaderId, channel: TEST_CHANNEL }))}</b></td><td class="lt">${esc(t.deviceTime)}</td><td></td><td></td><td>a test from ${esc(srcName(t.uploaderId))}</td><td><span class="q">never on a sheet</span></td></tr>`] as const);
+  const sheetRows = imps.slice(-300).map((m) => [BigInt(m.seq), sheetRow(m)] as const);
+  const rowsH = [...sheetRows, ...testRows].sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 300).map((r) => r[1]).join('');
+  function sheetRow(m: SheetImpulse): string {
     const v = e.state.voids.has(m.seq);
     const raw = e.raw.get(m.seq);
     const devFlags = raw?.flags.filter((f) => f !== 'keyed') ?? [];
     return `<tr class="${v ? 'v' : ''}"><td class="q">${m.seq}</td><td><b>${m.keyed ? 'Hand' : esc(chLabel(m))}</b></td><td class="lt">${m.time.text}</td><td>${gap(prevCh.get(m.seq), m)}</td><td>${gap(prevAny.get(m.seq), m)}</td><td>${chanInfo(m)}</td><td>${setName(setOf(m, e.state))}${v ? ' · voided' : ''}${devFlags.length ? ` · <span class="q">${esc(devFlags.join(', '))}</span>` : ''}</td></tr>`;
-  }).join('');
+  }
   return `<div id="act"><div class="actbar"><span class="lab">Every impulse from this event's uploaders, whether or not a set is live. Use it to walk and test the beams.</span><span class="gap"></span><button id="beep" class="${beep ? 'on' : ''}" aria-pressed="${beep}">Beep on impulse: ${beep ? 'on' : 'off'}</button><button id="actclear">Clear view</button></div>
-  <div class="tiles">${tiles || '<p class="q">No channels have fired yet.</p>'}</div>
+  <div class="tiles">${tiles + testTiles || '<p class="q">No channels have fired yet.</p>'}</div>
   <div class="logwrap"><table class="log"><thead><tr><th>#</th><th>Channel</th><th>Timy time</th><th>Since last on channel</th><th>Since last impulse</th><th>Column</th><th>Went to</th></tr></thead><tbody>${rowsH || '<tr><td colspan="7" class="q">Waiting for impulses. Break a beam or press a button.</td></tr>'}</tbody></table></div></div>`;
 }
 
@@ -1155,6 +1184,8 @@ function readyHtml(e: Ev): string {
     else if (!s.online) items.push({ ok: false, html: `${n}: offline since ${esc(ago(s.checkedInAt))}. Check its power and network, or carry on without it.` });
     else if (s.deviceConnected === false) items.push({ ok: false, html: `${n}: online, but can't reach its Timy. Check the cable and that the Timy is on.` });
     else items.push({ ok: true, html: `${n}: online, heard from ${esc(ago(s.checkedInAt))}${s.queued ? `, ${plural(s.queued, 'impulse')} still to send` : ''}.` });
+    const test = e.tests.filter((t) => t.uploaderId === u.id && Date.parse(t.receivedAt) > Date.now() - BEAM_TEST_MS).at(-1);
+    if (test) items.push({ ok: true, html: `${n}: test impulse arrived ${esc(ago(test.receivedAt))}, so its route to this event works.` });
     const l = e.liveOn.find((x) => x.uploaderId === u.id && x.eventId !== e.id);
     if (l) items.push({ ok: null, html: `${n} is also live on ${esc(l.eventName)}${l.lead ? ` (${esc(l.lead)})` : ''}. Both events get its times; check it's the one in front of you (Identify, under Uploaders).` });
   }
@@ -1885,7 +1916,7 @@ document.addEventListener('click', (e) => {
       case 'autohide': showHidden = false; void send({ type: 'settings', autoHide: !ev.state.autoHide }); return;
       case 'showhid': showHidden = !showHidden; render(); return;
       case 'beep': beep = !beep; if (beep) beepNow('C0'); render(); return;
-      case 'actclear': actFrom = BigInt(ev.imps.at(-1)?.seq ?? 0); render(); toast('View cleared. Nothing was deleted; the ledger keeps every impulse.'); return;
+      case 'actclear': actFrom = BigInt(lastSeq(ev) ?? 0); render(); toast('View cleared. Nothing was deleted; the ledger keeps every impulse.'); return;
     }
     return;
   }
