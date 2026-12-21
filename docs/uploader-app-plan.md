@@ -77,7 +77,7 @@ The clock check runs too. If this computer's clock is more than a second away fr
 The uploader gets its key, using the existing pairing:
 
 - **Local-mode ledger:** it's registered straight away. ✓
-- **Apturo or network-mode ledger:** the app shows the **pairing code** in very large letters, with an **Open Apturo** button.
+- **Apturo or network-mode ledger:** the app shows the **pairing code** in very large letters, with an **Open Apturo Ledger** button and a **Copy code** button.
   - The button opens the console's Uploaders page with the code already filled in. The code isn't personal data, so it's fine in the address.
   - Whoever signs in and confirms becomes the uploader's admin.
   - The wizard ticks as soon as the ledger confirms. Impulses from step 1 queue meanwhile.

@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   app, BrowserWindow, dialog, ipcMain, Menu, type MenuItemConstructorOptions, nativeImage, Notification,
-  powerMonitor, powerSaveBlocker, shell, Tray,
+  powerMonitor, powerSaveBlocker, shell, Tray, screen,
 } from 'electron';
 import { parseTimyAddress } from '@apturo-timing/uploader';
 import { APTURO_PROMO, type AppView, type Bridge, type Health, type LedgerKind, type ProblemCode, type UploaderSettings, type UploaderView } from '../shared/types.js';
@@ -244,9 +244,11 @@ async function main(): Promise<void> {
       return;
     }
     if (process.platform === 'darwin') void app.dock?.show();
+    // Tall enough for a wizard step and its result without scrolling, on screens that fit it.
+    const height = Math.min(880, screen.getPrimaryDisplay().workAreaSize.height - 40);
     const w = new BrowserWindow({
       width: 780,
-      height: 700,
+      height,
       minWidth: 600,
       minHeight: 520,
       title: PRODUCT,

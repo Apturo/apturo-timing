@@ -103,6 +103,18 @@ it.skipIf(!canRun)('sets up a Timy with the wizard, pairs, uploads, survives a c
   // 3. Connect: type the pairing code in, as someone in the console would.
   const code = (await (await page.waitForSelector('.code')).textContent())!.trim();
   expect(code).toMatch(/^[A-Z0-9]{3}-[A-Z0-9]{3,4}$/);
+  // Copy code puts it on the clipboard, as shown.
+  await page.click('[data-act=copypair]');
+  await page.waitForSelector(`text=Copied ${code}`);
+  expect(await app!.evaluate(({ clipboard }) => clipboard.readText())).toBe(code);
+  // Open the console opens the Uploaders page with the code filled in (caught here, not opened).
+  await app!.evaluate(({ shell }) => {
+    const opened: string[] = [];
+    (globalThis as { opened?: string[] }).opened = opened;
+    shell.openExternal = async (url: string) => { opened.push(url); };
+  });
+  await page.click('[data-act=openpair]');
+  await expect.poll(() => app!.evaluate(() => (globalThis as { opened?: string[] }).opened)).toEqual([`${ledger.url}/#/pair/${code}`]);
   const up = await op().claimPairing({ code });
   expect(up.name).toBe('Start box');
   await page.waitForSelector('text=Connected as');
