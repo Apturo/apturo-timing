@@ -23,6 +23,12 @@ export const promotionReady: Promise<void> = (async () => {
   if ((await json('/v1/info'))?.promotion === 'apturo') on = true;
 })();
 
+/** The sidebar's line under your name (from the design): "Free timing from Apturo", or '' when off. */
+export function promoNavHtml(): string {
+  if (!on) return '';
+  return `<a class="m-0 text-xs text-subtle no-underline hover:text-muted" href="${apturoLink('console', 'nav')}" target="_blank" rel="noopener" title="${APTURO.line}">Free timing from <span class="font-semibold text-muted">Apturo</span></a>`;
+}
+
 /**
  * A link to Apturo, or '' when off. `spot` says where it was shown (for Apturo's counts).
  * line: one small line, for the foot of a page. card: with a second line, for the Starting screen.

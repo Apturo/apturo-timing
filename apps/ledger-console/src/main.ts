@@ -7,7 +7,7 @@
  * sheet. The sheet itself is worked out in the browser by replaying the
  * action log over the impulses (see @apturo-timing/race-sheet).
  */
-import './style.css';
+import './theme.css';
 import { formatSeconds, formatTimeOfDay, MAX_DECIMALS, tryParseTimeOfDay } from '@apturo-timing/exact-time';
 import {
   type AuditEntry, AuthClient, AuthError, type Invite, type LinkCheck, type LinkSent, type Passkey, type Session, type SiteUser, type User,
@@ -17,6 +17,14 @@ import { browserSupportsWebAuthn, startAuthentication, startRegistration } from 
 import { ago, clockText, initPlaces, isOnline, likelyFirst, missedText, plural, recentlyActive, secs, statusHtml, watchFired } from './places.js';
 import { legalLink, legalLinks, showLegal } from './legal.js';
 import { promoHtml, promotionReady } from './promotion.js';
+import { layout, needsLooking, setProblems } from './shell.js';
+
+// Dark by default (the design's); light when this computer is set to light, which reads
+// better outdoors in the sun.
+const lightQuery = matchMedia('(prefers-color-scheme: light)');
+const followScheme = () => document.documentElement.classList.toggle('light', lightQuery.matches);
+followScheme();
+lightQuery.addEventListener('change', followScheme);
 import {
   type ActionEntry, type ActionInput, type AddPersonResponse, type LiveUploader, type SiteSummary, chanKey, type EventPeople, type EventRole, type Column, ConsoleClient, type Crossing, effectiveColumns, type EventDetail, insertBySeq,
   atOf, boatsOnCourse, DAY_MICROS, eventGroup, type EventSummary, foldLog, type Invitation, todayIn, fromLedger, lastUndoable, type LiveConflict, liveSetId, newRowsOnly, orderWarnings,
@@ -120,7 +128,13 @@ async function copy(text: string, label: string) {
   }
 }
 
+/** A page's header beside the nav: its breadcrumb and title. */
 function header(crumbs: string) {
+  return `<div class="phead">${crumbs}</div>`;
+}
+
+/** The race sheet's top bar: it fills the width, with no nav beside it. */
+function wideHeader(crumbs: string) {
   const who = appMode === 'network' && me
     ? `<b>${esc(me.displayName)}</b>${me.role === 'admin' ? '<a class="btnlink" href="#/people">People</a>' : ''}<a class="btnlink" href="#/account">Account</a><button id="signout">Sign out</button>`
     : `<span class="lab">You are</span><b>${esc(actor)}</b><button id="chname" title="Every change is recorded against this name">Change</button>`;
@@ -599,19 +613,36 @@ const places = initPlaces({ $, esc, toast, errText, ask, copy, header, api, ledg
 async function route() {
   closeEvent();
   await modeReady;
-  if (location.hash === '#/privacy' || location.hash === '#/terms') { void showLegal(location.hash.slice(2) as 'privacy' | 'terms'); return; }
+  if (location.hash === '#/privacy' || location.hash === '#/terms') { layout('bare'); void showLegal(location.hash.slice(2) as 'privacy' | 'terms'); return; }
   if (appMode === 'network') {
     const link = /^#\/(setup|invite|recover|signup)\/([A-Za-z0-9_-]+)/.exec(location.hash);
-    if (link) { void showLink(link[1] as 'setup' | 'invite' | 'recover' | 'signup', link[2]!); return; }
-    if (!me) { showSignIn(); return; }
+    if (link) { layout('bare'); void showLink(link[1] as 'setup' | 'invite' | 'recover' | 'signup', link[2]!); return; }
+    if (!me) { layout('bare'); showSignIn(); return; }
+  } else if (!actor || changingName) { layout('bare'); showNameGate(); return; }
+  const m = /^#\/events\/([0-9a-f-]{36})/.exec(location.hash);
+  layout(m ? 'wide' : 'nav', { mode: appMode, me, actor, problems: problemCount, dashboard: false });
+  if (!m) void refreshProblems();
+  if (appMode === 'network' && me) {
     if (location.hash === '#/account') { void showAccount(); return; }
     if (location.hash === '#/people' && me.role === 'admin') { void showPeople(); return; }
     if (location.hash === '#/audit' && me.role === 'admin') { void showAudit(); return; }
-  } else if (!actor || changingName) { showNameGate(); return; }
+  }
   if (places.route(location.hash)) return;
-  const m = /^#\/events\/([0-9a-f-]{36})/.exec(location.hash);
   if (m) { autoOpen = false; void openEvent(m[1]!); }
   else void showList();
+}
+
+/** The red count on Uploaders: yours that need looking at. Checked at most every 30 s, in the background. */
+let problemCount = 0;
+let problemsAt = 0;
+async function refreshProblems() {
+  if (Date.now() - problemsAt < 30_000) return;
+  problemsAt = Date.now();
+  try {
+    const list = await bgLedger.listUploaders();
+    problemCount = list.filter((u) => needsLooking(u, appMode === 'network' ? me?.id ?? null : null)).length;
+    setProblems(problemCount);
+  } catch { /* asleep or offline: keep the last count */ }
 }
 window.addEventListener('hashchange', () => void route());
 
@@ -672,7 +703,7 @@ function renderList() {
   <div class="panel"><input id="evSearch" type="search" placeholder="Search events" value="${esc(listFilter)}" aria-label="Search events" style="min-width:20em;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)"></div>
   ${shown.length ? groups(shown).map(([title, list]) => `${title ? `<h2 class="h2">${title}</h2>` : ''}<table class="evlist"><thead><tr><th>Event</th><th>Date</th><th>State</th>${appMode === 'network' ? '<th>You</th>' : ''}</tr></thead><tbody>${list.map((e) => `<tr><td><a href="#/events/${esc(e.id)}">${esc(e.name)}</a>${e.siteName ? ` <span class="q">at ${esc(e.siteName)}</span>` : ''}</td><td>${esc(e.date ?? '')}${zoneNote(e.timeZone)}</td><td>${pill(e)}</td>${appMode === 'network' ? `<td>${e.myRole ? `<span class="q">${e.myRole}</span>` : me?.role === 'admin' ? '<span class="q" title="Operators can open every event">operator</span>' : ''}</td>` : ''}</tr>`).join('')}</tbody></table>`).join('')
     : `<div class="evlist empty">${events.length ? 'No events match.' : appMode === 'network' ? "No events yet. Create one above, or ask an event's lead to add you." : 'No events yet. Create one above.'}</div>`}
-  ${promoHtml('events')}`;
+`;
 }
 
 /** This browser's time zone. */
@@ -816,12 +847,12 @@ function closeEvent() {
 }
 
 async function openEvent(id: string) {
-  $('#app').innerHTML = header('<p class="crumbs"><a href="#/">Events</a></p><h1>Loading…</h1>');
+  $('#app').innerHTML = wideHeader('<p class="crumbs"><a href="#/">Events</a></p><h1>Loading…</h1>');
   let detail: EventDetail, imps: Impulse[];
   try {
     [detail, imps] = await Promise.all([api.get(id), api.impulses(id)]);
   } catch (e) {
-    $('#app').innerHTML = header('<p class="crumbs"><a href="#/">Events</a></p><h1>Event</h1>') + `<p class="err">${esc(errText(e))}</p>`;
+    $('#app').innerHTML = wideHeader('<p class="crumbs"><a href="#/">Events</a></p><h1>Event</h1>') + `<p class="err">${esc(errText(e))}</p>`;
     return;
   }
   const [uploaders, liveOn] = await Promise.all([
@@ -1015,7 +1046,7 @@ function render() {
   const actV = mode === 'act';
   document.title = `${e.detail.event.name} · ${actV ? 'Beam activity' : V?.name ?? 'Race sheet'}`;
 
-  let h = header(`<p class="crumbs"><a href="#/">Events</a> › ${esc(e.detail.event.name)}${e.detail.event.date ? ' · ' + esc(e.detail.event.date) : ''}${zoneNote(e.detail.event.timeZone)}${canLead() && !st.finished ? ' <button id="evDetails" class="linkish" title="Rename, or change the date or time zone">Edit</button>' : ''}${e.detail.event.siteId ? ` · <a href="#/sites/${esc(e.detail.event.siteId)}">${esc(e.detail.event.siteName ?? 'site')}</a>` : ''} <span class="conn${e.connected ? '' : ' bad'}">${e.connected ? '● connected' : e.asleep ? '● the ledger is asleep <button id="wakeLedger" class="linkish" title="Nobody was using it, so it stopped. It takes about a minute to start.">Wake it</button>' : '● reconnecting…'}</span></p>
+  let h = wideHeader(`<p class="crumbs"><a href="#/">Events</a> › ${esc(e.detail.event.name)}${e.detail.event.date ? ' · ' + esc(e.detail.event.date) : ''}${zoneNote(e.detail.event.timeZone)}${canLead() && !st.finished ? ' <button id="evDetails" class="linkish" title="Rename, or change the date or time zone">Edit</button>' : ''}${e.detail.event.siteId ? ` · <a href="#/sites/${esc(e.detail.event.siteId)}">${esc(e.detail.event.siteName ?? 'site')}</a>` : ''} <span class="conn${e.connected ? '' : ' bad'}">${e.connected ? '● connected' : e.asleep ? '● the ledger is asleep <button id="wakeLedger" class="linkish" title="Nobody was using it, so it stopped. It takes about a minute to start.">Wake it</button>' : '● reconnecting…'}</span></p>
     <div class="top"><h1>${actV ? 'Beam activity' : 'Race sheet'}</h1><div class="views" role="group" aria-label="View"><button id="vSheet" class="${actV ? '' : 'on'}" aria-pressed="${!actV}">Race sheet</button><button id="vAct" class="${actV ? 'on' : ''}" aria-pressed="${actV}">Beam activity</button></div></div>`);
 
   if (st.finished) h += `<div class="banner"><b>Finished.</b> This event is read-only.<span class="gap"></span>${canLead() ? '<button id="reopen">Reopen for corrections</button>' : '<span class="q">Its lead can reopen it.</span>'}</div>`;
@@ -1788,7 +1819,7 @@ document.addEventListener('click', (e) => {
   if (target.dataset.recall) { const [r, c] = target.dataset.recall.split('|'); openRecover(r!, c!, true); return; }
   if (target.id === 'chname') { changingName = true; void route(); return; }
   if (target.id === 'gateCancel') { changingName = false; void route(); return; }
-  if (target.id === 'signout') { void auth.logout().finally(() => { me = null; location.hash = '#/'; void route(); }); return; }
+  if (target.closest('#signout')) { void auth.logout().finally(() => { me = null; location.hash = '#/'; void route(); }); return; }
   if (target.id === 'signin') { void signIn(); return; }
   if (target.id === 'addkey') { void addPasskey(); return; }
   if (target.dataset.copyfrom) { void copy(document.getElementById(target.dataset.copyfrom)?.textContent ?? '', 'it'); return; }

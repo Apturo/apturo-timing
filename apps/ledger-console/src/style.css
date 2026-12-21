@@ -1,11 +1,10 @@
-
-:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#e4f3f8);--card:light-dark(#fff,#0b3142);--line:light-dark(#c6e0e9,#1c4a5c);--q:light-dark(#47656f,#93b6c2);--acc:#ff2e7e;--accbg:light-dark(#ffe3ee,#4a1430);--course:light-dark(#edf8fb,#0f3b4d);--btn:light-dark(#eef7fa,#123f52)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* The older pages' colours, now the design's tokens (theme.css), so every page shares one palette. */
+:root{--bg:var(--ap-bg-000);--ink:var(--ap-ink);--card:var(--ap-bg-100);--line:var(--ap-line-200);--q:var(--ap-ink-muted);--acc:#ff2e7e;--accbg:color-mix(in srgb,#ff2e7e 18%,var(--ap-bg-100));--course:var(--ap-bg-200);--btn:var(--ap-bg-200)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font-sans);overflow-x:clip}
 .wrap{max-width:1480px;margin:0 auto;padding:20px 16px 40px}
-h1{font:500 34px/1.05 'Space Grotesk',Inter,sans-serif;margin:0 0 6px}
+h1{font:500 34px/1.05 var(--font-display);margin:0 0 6px}
 .lead{margin:0 0 4px;max-width:70ch}
 .note{color:var(--q);font-size:13px;margin:0 0 16px}
 .scroll{overflow-x:auto}
@@ -17,7 +16,7 @@ button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .panel{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
 .grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .lab{color:var(--q);font-size:13px;margin-right:2px}
-.clock{font:500 22px 'Space Grotesk',Inter,sans-serif;font-variant-numeric:tabular-nums;min-width:9.5ch}
+.clock{font:500 22px var(--font-display);font-variant-numeric:tabular-nums;min-width:9.5ch}
 .fire{font-weight:600;min-width:52px}
 .fire small{font-weight:400;color:var(--q);margin-left:4px}
 .selbar{background:var(--accbg);border-color:var(--acc)}
@@ -86,7 +85,7 @@ input.key{width:12ch;font-size:16px;padding:6px 8px;border:2px solid var(--acc);
 .ri .miss{color:var(--q);font-size:13px;text-decoration:line-through;align-self:center}
 .ri.vd .rt b{text-decoration:line-through}
 aside{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
-aside h2{font:500 18px 'Space Grotesk',Inter,sans-serif;margin:0 0 2px}
+aside h2{font:500 18px var(--font-display);margin:0 0 2px}
 aside.over{box-shadow:0 0 0 2px var(--acc)}
 .ti{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);margin-top:6px;cursor:grab;font-variant-numeric:tabular-nums}
 .ti.vd .t{text-decoration:line-through}
@@ -148,7 +147,7 @@ button.lk{padding:2px 7px;min-height:28px;vertical-align:-3px;color:var(--ink)}
 .actbar .gap{flex:1}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-bottom:12px}
 .tile{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card)}
-.tile .ch{font:600 20px 'Space Grotesk',Inter,sans-serif}
+.tile .ch{font:600 20px var(--font-display)}
 .tile .what{font-size:12px;color:var(--q);min-height:1.3em}
 .tile .last{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:4px;min-height:1.3em}
 .tile.test{border-style:dashed}
@@ -216,8 +215,8 @@ a{color:inherit}
 .dtag{font-size:10px;margin-left:4px;padding:0 4px;border-radius:4px;background:var(--line);color:var(--q);vertical-align:1px}
 
 .btnlink{display:inline-block;padding:5px 10px;border-radius:8px;background:var(--btn);color:inherit;text-decoration:none}
-.h2{font:500 18px 'Space Grotesk',Inter,sans-serif;margin:18px 0 6px}
-.h3{font:500 15px 'Space Grotesk',Inter,sans-serif;margin:14px 0 4px}
+.h2{font:500 18px var(--font-display);margin:18px 0 6px}
+.h3{font:500 15px var(--font-display);margin:14px 0 4px}
 code.keybox{display:block;margin:6px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;user-select:all}
 .acct input.pkname{padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:inherit;min-width:12em}
 .acctme{margin:0 0 6px}
@@ -246,7 +245,7 @@ dialog.ppl{width:min(760px,94vw)}
 .chip .x{min-height:0;padding:0 6px;border:0;background:none;font-size:15px;line-height:1.4}
 .cfg{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
 .cfghead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
-.cfgname{font:500 17px 'Space Grotesk',Inter,sans-serif}
+.cfgname{font:500 17px var(--font-display)}
 .evlist.cols td,.edcols td{white-space:normal}
 .edcols input:not([type]),.edcols select{padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:inherit}
 .chadd{display:inline-flex;gap:4px;align-items:center;margin-left:6px}
@@ -294,7 +293,7 @@ input.code{text-transform:uppercase}input.code::placeholder{text-transform:none}
 .promo a:hover,a.promo:hover{color:var(--ink)}
 .promo a:hover span{text-decoration:underline}
 .promo .apturo-mark{flex:none}
-.promo .brand{font-family:'Space Grotesk',Inter,sans-serif;font-weight:600}
+.promo .brand{font-family:var(--font-display);font-weight:600}
 p.promo.line{margin:28px 0 8px;font-size:12.5px}
 p.promo.line a{display:inline-flex;gap:7px;align-items:center}
 a.promo.card{display:flex;gap:14px;align-items:center;max-width:34em;margin-top:28px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:14px;line-height:1.45}
