@@ -48,7 +48,7 @@ The event opens with a **ready check**:
 - each uploader is online and can reach its Timy
 - the Timys' clocks agree
 - every beam and button has fired recently (walk the course and break each beam; each one lights up as it fires)
-- no impulses were missed
+- no impulses were missed (old gaps that don't matter, from yesterday say, can be cleared with **Clear**)
 
 Green means go. Amber items tell you what to do.
 

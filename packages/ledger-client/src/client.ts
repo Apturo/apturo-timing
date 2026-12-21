@@ -101,6 +101,11 @@ export class LedgerClient {
     return UploaderWithKeys.parse(await this.request('PATCH', `/v1/uploaders/${id}`, patch));
   }
 
+  /** Clear an uploader's missed-impulse warnings: gaps noticed before now stop showing. Its admins only. */
+  async clearMissed(id: string, actor?: string): Promise<UploaderWithKeys> {
+    return UploaderWithKeys.parse(await this.request('POST', `/v1/uploaders/${id}/missed/clear`, actor ? { actor } : {}));
+  }
+
   /** Your own copy of an uploader: new key, you as its admin. */
   async cloneUploader(id: string): Promise<CreateUploaderResponse> {
     return CreateUploaderResponse.parse(await this.request('POST', `/v1/uploaders/${id}/clone`));

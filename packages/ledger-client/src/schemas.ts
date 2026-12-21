@@ -162,6 +162,8 @@ export const UploaderStatus = z.object({
   software: z.string().nullable(),
   /** Gaps in the device's impulse numbers the uploader noticed in the last 12 hours: impulses it never received. */
   missed: z.array(MissedImpulses).default([]),
+  /** Someone cleared the missed-impulse warnings then: gaps noticed before it aren't in `missed`. */
+  missedCleared: z.object({ at: z.string(), by: z.string().nullable() }).nullable().default(null),
 });
 export type UploaderStatus = z.infer<typeof UploaderStatus>;
 
