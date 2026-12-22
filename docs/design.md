@@ -207,7 +207,7 @@ A race day is a series of named sets, such as Heats, Semi-finals and Finals, eac
 **Beam activity view.** Outside racing, for example when setting up and walking the beams, the console switches from Race sheet to Beam activity using a switch at the top of the page (it is not one of the set tabs). It shows every impulse on every channel as it arrives, whether or not a set is live.
 
 - **A tile per channel** (C0, C1, …) shows the column and role it maps to (Start primary, Finish button, Split 1, or not in any column), the last time, how many impulses have arrived, and the gap since the previous one. A tile flashes when its channel fires, so a quiet beam stands out.
-- **A live log**, newest first: sequence number, channel, Timy time, time since the last impulse on that channel, time since the last impulse on any channel (shows whether primary, backup and button fire together), the column, and which set the impulse went to, or “not on a sheet” if stopped.
+- **A live log**, newest first: sequence number, channel, device time, time since the last impulse on that channel, time since the last impulse on any channel (shows whether primary, backup and button fire together), the column, and which set the impulse went to, or “not on a sheet” if stopped.
 - **Beep on impulse** (optional), with a different pitch per channel, so someone at the console can hear a beam being broken without watching the screen.
 - **Clear view** only clears the screen; the ledger keeps every impulse.
 
