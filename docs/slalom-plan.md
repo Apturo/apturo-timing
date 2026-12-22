@@ -1,6 +1,6 @@
 # Slalom race compiler: storage and working together
 
-_Plan, December 2026. Status: **agreed** apart from formats, promotion and competition features, which are new (see the questions at the end); nothing built yet. See [Decisions](#decisions). This replaces the "every decision is saved and results are recalculated from them" idea in the race control section of [design.md](design.md)._
+_Plan, December 2026. Status: **agreed** apart from two small questions at the end; nothing built yet. See [Decisions](#decisions). This replaces the "every decision is saved and results are recalculated from them" idea in the race control section of [design.md](design.md)._
 
 The slalom race compiler (race control) is the canoe slalom program: start lists, run times, gate penalties, totals, ranks and promotion. Its hardest requirement isn't the rules. It's **many people changing the same competitor's run at the same moment without getting in each other's way.**
 
@@ -167,13 +167,15 @@ A **set** is always the same thing, whatever the format: **one run per competito
 A **report** is a ranking worked out from one or more sets, never typed in and never stored as values, so it's always up to date as times and penalties change. It's made from a few building blocks in `packages/slalom-rules`, each with tests:
 
 - **One set:** rank by Total.
-- **Best of several sets:** each competitor's better run counts, and ties are broken by the other run (the heats rule).
-- **Sum of several sets:** the totals are added together, for competitions that combine runs.
+- **Best of any number of sets:** each competitor's best run counts, and ties are broken by their next best (the heats rule). Also **best k of n** (for example the best 2 of 3 runs added together).
+- **Sum of any number of sets:** the totals are added together, as in combined-runs races (Mangahao's last race was one; five runs added together is just five sets and one report).
 - **Staged:** competitors who reached a later set are ranked by it first, then the others by earlier sets (the overall result).
 - **Invalid runs:** DNF, then DSQ, then DNS, after valid results; DQB removed.
 - **Per class:** K1 men, C1 women and so on, ranked separately.
 
-A report's definition (which sets, which building block, which classes) is saved with the event, so "Heats" or "Overall" can be opened at any time, copied into Excel or published. New ways of combining runs mean a new building block, not a new release of every format.
+A report's definition is **data, not code**: which sets, which building block, how a missing or invalid run counts (for example a DNF counts as the slowest time plus a fixed penalty, or the competitor drops out of the combined result), tie-breaks and classes. It's saved with the event, so "Heats", "Combined" or "Overall" can be opened at any time, copied into Excel or published, and it stays up to date as times and penalties are corrected.
+
+**Claude decides, the app calculates.** Claude reads the rules (or asks the organiser: "Add all five runs, or best four?") and writes the report definition through MCP. The app does the arithmetic, so results are exact and the same every time they're worked out. New ways of combining runs mean a new building block, not a new release of every format. If a race wants something the building blocks can't express, Claude can work it out itself, but then it's only kept as published results (below), with Claude's explanation, and it won't update when a run is corrected.
 
 ### Promotion: making the next set, with Claude
 
@@ -181,10 +183,20 @@ Moving competitors on is **making a new set from a report**: who goes through (t
 
 - **Claude does the thinking, through MCP.** The organiser asks, for example, *"Set up the semi-finals."* Claude reads the rules that apply (the current ICF rules and appendices, or the national or club rules for this race), looks at the event's reports and entries, works out the format (how many go through per class, start order, bibs), **asks the organiser anything the rules leave open** ("the invitation says 20 to the final; ties at 20th go through?"), and shows exactly what it will create before doing it.
 - **The app does the work.** MCP tools to read reports and create a set from a report with those choices. As with the ledger's MCP server, Claude never enters or changes times or penalties.
-- **Every promotion is recorded** with what was decided and why: the rule it followed (e.g. "ICF 2026 Appendix 1: 30 to the semi-final"), who approved it, and the resulting list. Officials and coaches can see how each set was made.
+- **Every promotion is recorded** (see "Race decisions" below) with what was decided and why: the rule it followed (e.g. "ICF 2026 Appendix 1: 30 to the semi-final"), who approved it, and the resulting list. Officials and coaches can see how each set was made.
 - **Claude is optional.** The same building blocks are in a "New set from a report" dialog in the app, so a race can be run without an assistant and nothing stops if one isn't available.
 
 Not covered yet: **team events** (three boats on one run) and **kayak cross** (a time trial, then head-to-head heats of four in brackets). They fit the same idea (a set and reports), but each needs its own building blocks.
+
+### Race decisions and published results
+
+Everything that decided how results came out is kept with the event, in a **decisions** list people can read: each report definition, each promotion, each published result, and (with competition features) each enquiry and chief judge's ruling. Every entry says what was decided, why (the rule or the organiser's answer it followed, in words), who made or approved it, and when. Claude's explanations go here word for word.
+
+**Publishing results takes a snapshot.** When a report is published (at the end of a set, the end of the day, or as unofficial and then official results), the app stores **a copy that never changes**: the rows as they were (rank, bib, name, class, each set's total and the combined result), the report definition and its decision, the status (unofficial or official), and who published it and when.
+
+- **Stored as data, shown as a PDF.** The snapshot is stored as structured data in the database, so it can still be copied into Excel, read by Claude or shown on the public results page. A PDF made from it is what gets posted, emailed or printed, and it's the same every time it's made. When results are made official, the PDF is also saved as a file, as the official copy.
+- **Publishing again makes a new version.** Corrections after publishing give version 2, with what changed; earlier versions stay, marked as replaced.
+- **Live versus published:** a report is always live and up to date; published results are what the race officially said at that moment.
 
 ## Simple by default, competition features when you want them
 
@@ -211,7 +223,8 @@ An event has a **level**: **Club** (the default), **Regional** or **ICF**, which
 
   The same applies to a set's results as a whole (**unofficial results posted**, then the protest window, then **official**), which is what's published.
 - **Roles:** chief judge, penalty controller, video judges and an enquiry desk, as officials on the event.
-- **Classes, NOCs, world ranking and ICF exports.**
+- **Classes, NOCs, world ranking and ICF exports.** World ranking is an optional column on a start list (used for the first start order and for ties at a qualifying place), off unless turned on.
+- **Which rules apply.** An event can record the rules it runs under (ICF, a national federation's or the club's own, with a link), so Claude and officials work from the same ones. Club races don't need to.
 
 How this fits the storage design: a run's status is **worked out** from its data and timestamps (complete, when its checklist was posted, any open enquiry, when the window ends), not a value people edit. An enquiry or a chief judge's decision is a record of its own. When official results are on, writes to an official run check the person's role as well as the cell's version.
 
@@ -229,7 +242,7 @@ The long-term goal is for **AI to run the whole race**: setting up the event and
 
 1. **Runs and times.** Its own app and database, connecting to a ledger by URL and key, sets with gates and sections, start lists (pasted or through MCP), the placer, the timing shed screen, cell locking, history, undo and live updates.
 2. **Penalties.** The judges' web app (offline queue, sections), crowd judging with majority, and the penalty controller's screen.
-3. **Results and promotion.** Competition features (levels, checklists, official results, enquiries), reports and their building blocks, the "New set from a report" dialog, the MCP tools for Claude to set up the next set, publishing results, and ICF export formats. Team events and kayak cross later.
+3. **Results and promotion.** Competition features (levels, checklists, official results, enquiries), reports and their building blocks, the decisions list, published results (snapshots, versions and PDFs), the "New set from a report" dialog, the MCP tools for Claude to set up the next set, publishing results, and ICF export formats. Team events and kayak cross later.
 4. **The site agent.** Start clock and GAZ boards at the course.
 
 ## Decisions
@@ -247,16 +260,15 @@ Agreed in December 2026:
 9. **A read-only key** for reading the ledger. The common case is Apturo's ledger with Apturo's hosted slalom app, and there **users configure nothing**: Apturo sets the key in both deployments. Self-hosters make one in the ledger console and paste it in once.
 10. **Formats aren't built into the code.** A set is one timed and judged run each. Reports combine sets (best of, sum, staged). Promotion makes a new set from a report, done by Claude through MCP from the current rules, asking the organiser where they leave a choice. A dialog in the app does the same without Claude.
 11. **Simple by default.** A club race shows none of the competition features. Checklists, official results (with an enquiry window), enquiries, the chief judge's tools, classes and ICF exports are turned on per event, by level (Club, Regional, ICF) or one by one.
+12. **Results and decisions are kept.** Report definitions are data that Claude writes and the app calculates; any number of sets can be summed or combined as best of (Mangahao's last race was combined runs). Every decision (report, promotion, publication) is recorded with its reasons. Published results are snapshots that never change, stored as data and rendered as PDFs (the official PDF is also kept as a file); corrections make new versions.
+13. **World ranking** is an optional start-list column, off by default. **The rules an event follows** can be recorded, but club races don't need to.
 
 ## Ledger work this needs (in phase 1)
 
 - **Read-only keys**: a key that can only read impulses and uploaders. Apturo's hosted slalom app gets one through deployment secrets (it may read any uploader, as any signed-in person can find and follow one); self-hosters make one in the console's "Connect a slalom app", limited to the uploaders they choose.
 - **"Sign in with Apturo"**: the ledger as sign-in provider (OpenID Connect), so the hosted slalom app uses the same accounts and passkeys. The MCP plan's phase 3 (sign-in for ChatGPT and claude.ai) needs the same thing, so it's built once for both.
 
-## Open questions (formats, promotion and competition features)
+## Open questions
 
-1. **World ranking.** The ICF uses it for the first start order and for ties at a qualifying place. Should a start list carry each competitor's ranking (a column when pasting), or is that only needed for international races?
-2. **Which rules.** Should each event record which rules it runs under (ICF, a national federation's, or the club's own, with a link), so Claude and officials use the same ones?
-3. **Sum of runs.** The ICF counts the better of two runs. Do any of your races add two runs together, or is "best of" all that's needed?
-4. **Enquiry window.** 5 minutes by default (the ICF's time for an enquiry after a run's checklist is posted). Is that right for Regional races too, or should Regional use a different default?
-5. **Printing.** Do you still print checklists at races, or is a checklist page on phones and the screen enough?
+1. **Enquiry window.** 5 minutes by default (the ICF's time for an enquiry after a run's checklist is posted). Is that right for Regional races too, or should Regional use a different default?
+2. **Printing.** Do you still print checklists at races, or is a checklist page on phones and the screen enough?
