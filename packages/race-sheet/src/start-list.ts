@@ -34,7 +34,9 @@ function cellsOf(line: string): string[] {
  * may be separate columns, and other columns such as Club are ignored) the
  * columns are taken from it. Without one: the bib first, then a time of
  * day is the start time, a run label such as Rerun or R2 is the run label,
- * and other text is the name. Blank lines and unreadable lines are skipped.
+ * and other text is the name. The bib may be left out (a list of names):
+ * those rows come back with bib '' for the console to number (see bibs.ts).
+ * Blank lines and unreadable lines are skipped.
  */
 export function parseStartList(text: string): PastedRow[] {
   const out: PastedRow[] = [];
@@ -44,8 +46,10 @@ export function parseStartList(text: string): PastedRow[] {
     const cells = cellsOf(line);
     if (!out.length && !header && cells.length > 1 && !isBib(cells[0]!)) {
       const fields = cells.map(headerField);
-      if (fields.includes('bib')) { header = fields; continue; }
+      if (fields.includes('bib') || fields.includes('name')) { header = fields; continue; }
     }
+    // A header typed with spaces, or a one-column header such as "Name": skip it.
+    if (!out.length && !header && !cells.length && line.trim().split(/\s+/).every((w) => { const f = headerField(w); return f !== null && f !== 'auto'; })) continue;
     const row = header && cells.length > 1 ? byHeader(cells, header) : cells.length > 1 ? byCells(cells) : byWords(line.trim().split(/\s+/));
     if (row) out.push({ ...row, name: row.name.slice(0, 60), label: row.label.slice(0, 24) });
   }
@@ -69,11 +73,12 @@ function byHeader(cells: string[], fields: Field[]): PastedRow | null {
     else if (f === 'name') names.push(c);
   });
   r.name = names.join(' ');
-  return isBib(r.bib) ? r : null;
+  // A bib that isn't one (a note, "bad") skips the line; no bib at all needs a name.
+  return r.bib ? (isBib(r.bib) ? r : null) : r.name ? r : null;
 }
 
-function byCells([bib = '', ...rest]: string[]): PastedRow | null {
-  if (!isBib(bib)) return null;
+function byCells(cells: string[]): PastedRow | null {
+  const [bib = '', ...rest] = isBib(cells[0] ?? '') ? cells : ['', ...cells];
   const r: PastedRow = { bib, name: '', sched: '', label: '' };
   for (const c of rest) {
     if (!c) continue;
@@ -82,11 +87,11 @@ function byCells([bib = '', ...rest]: string[]): PastedRow | null {
     else if (!r.name) r.name = c;
     // further columns (club, class...) are ignored
   }
-  return r;
+  return bib || r.name ? r : null;
 }
 
-function byWords([bib = '', ...rest]: string[]): PastedRow | null {
-  if (!isBib(bib)) return null;
+function byWords(words: string[]): PastedRow | null {
+  const [bib = '', ...rest] = isBib(words[0] ?? '') ? words : ['', ...words];
   const r: PastedRow = { bib, name: '', sched: '', label: '' };
   const before: string[] = [], after: string[] = [];
   for (const w of rest) {
@@ -100,7 +105,7 @@ function byWords([bib = '', ...rest]: string[]): PastedRow | null {
     const words = before.join(' ');
     if (isRunLabel(words)) r.label ||= words; else r.name = words;
   }
-  return r;
+  return bib || r.name ? r : null;
 }
 
 /** Drop pasted rows whose bib and scheduled start are already in the set. */
@@ -116,7 +121,7 @@ export function newRowsOnly(existing: readonly Row[], pasted: readonly PastedRow
  */
 export function runLabels(rows: readonly Row[]): Map<string, string> {
   const count = new Map<string, number>();
-  for (const r of rows) count.set(r.bib, (count.get(r.bib) ?? 0) + 1);
+  for (const r of rows) if (r.bib) count.set(r.bib, (count.get(r.bib) ?? 0) + 1);
   const n = new Map<string, number>();
   const out = new Map<string, string>();
   for (const r of rows) {

@@ -85,6 +85,14 @@ describe('events', () => {
     await expect(c.get(randomUUID())).rejects.toMatchObject({ status: 404 });
     await expect(c.act(id, { type: 'live', setId: 'missing' })).rejects.toMatchObject({ status: 400 });
   });
+
+  it('refuses a row with no bib, or clearing a bib', async () => {
+    const id = await newEvent('Bibs', timyB.id);
+    await expect(c.act(id, { type: 'set.add', setId: 's', name: 'Heats', rows: [{ id: 'a', bib: ' ' }] })).rejects.toMatchObject({ status: 400 });
+    await c.act(id, { type: 'set.add', setId: 's', name: 'Heats', rows: [{ id: 'a', bib: '1' }] });
+    await expect(c.act(id, { type: 'many', actions: [{ type: 'rows.add', setId: 's', rows: [{ id: 'b', bib: '' }] }] })).rejects.toMatchObject({ status: 400 });
+    await expect(c.act(id, { type: 'row.update', setId: 's', rowId: 'a', patch: { bib: '' } })).rejects.toMatchObject({ status: 400 });
+  });
 });
 
 describe('a race', () => {
