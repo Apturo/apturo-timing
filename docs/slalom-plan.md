@@ -2,6 +2,8 @@
 
 _Plan, December 2026. Status: **agreed**; nothing built yet. See [Decisions](#decisions). This replaces the "every decision is saved and results are recalculated from them" idea in the race control section of [design.md](design.md)._
 
+_The screens are described in [the screen design brief](slalom-ui-brief.md)._
+
 The slalom race compiler (race control) is the canoe slalom program: start lists, run times, gate penalties, totals, ranks and promotion. Its hardest requirement isn't the rules. It's **many people changing the same competitor's run at the same moment without getting in each other's way.**
 
 ## Who works on one run at once
