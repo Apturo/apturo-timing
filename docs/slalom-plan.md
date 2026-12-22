@@ -1,6 +1,6 @@
 # Slalom race compiler: storage and working together
 
-_Plan, December 2026. Status: **agreed** apart from two small questions at the end; nothing built yet. See [Decisions](#decisions). This replaces the "every decision is saved and results are recalculated from them" idea in the race control section of [design.md](design.md)._
+_Plan, December 2026. Status: **agreed**; nothing built yet. See [Decisions](#decisions). This replaces the "every decision is saved and results are recalculated from them" idea in the race control section of [design.md](design.md)._
 
 The slalom race compiler (race control) is the canoe slalom program: start lists, run times, gate penalties, totals, ranks and promotion. Its hardest requirement isn't the rules. It's **many people changing the same competitor's run at the same moment without getting in each other's way.**
 
@@ -214,11 +214,14 @@ Apturo is meant to **encourage club racing**: someone should be able to start a 
 
 An event has a **level**: **Club** (the default), **Regional** or **ICF**, which turns on a sensible group of features. Each feature can also be turned on or off on its own. Claude can suggest the level from the race's invitation or rules ("this is an ICF ranking race, so I've turned on checklists and official results").
 
-- **Checklists.** When a run is complete (finished, every gate marked), its checklist (start, splits, finish, each gate's penalty, total) is **posted**: on a checklist screen and page for team leaders and coaches, and optionally printed in batches every N finishers. If anything on a posted run changes, it's marked **corrected** and posted again. Under ICF rules an enquiry must be made within 5 minutes of a run's checklist being posted.
+- **Checklists.** When a run is complete (finished, every gate marked), its checklist (start, splits, finish, each gate's penalty, total) is **posted** on a checklist page for team leaders and coaches and **printed**: checklists are still pinned up on paper at races. They print in batches every N finishers (N set per event). If anything on a posted run changes, it's marked **corrected**, and goes into the next batch again.
+  - **Who prints.** A web app can't print on its own at the course, and the slalom app may be hosted. So the **site agent** (already at the course for the start clock and GAZ boards) prints the batches straight to a printer there, without anyone pressing anything. Without a site agent, the timing shed's browser has a "Print next checklists" button (N waiting) as a fallback.
 - **Official results.** Each run moves through:
   - **Unconfirmed**: not complete yet, or a gate's judges are split or tied, or a penalty is under review.
-  - **Unofficial**: its checklist is posted. The enquiry window starts (5 minutes by default, set per event). Any change to the run starts it again.
+  - **Unofficial**: its checklist is posted. If the event allows enquiries, the enquiry window starts (5 minutes at ICF level, the ICF's time after a run's checklist is posted). Any change to the run starts it again.
   - **Enquiry**: a team leader has enquired. The run waits for the chief judge's decision.
+
+  **Enquiries and protests are off unless the event allows them.** Club and Regional races usually don't (the last Mangahao race allowed none); the ICF level turns them on. Without them, a run becomes official as soon as its checklist is posted, or the official results step is left off altogether.
   - **Official**: the window ended with no enquiry, or the chief judge has decided. Changing an official run needs the chief judge, and the change is recorded with a reason.
 
   The same applies to a set's results as a whole (**unofficial results posted**, then the protest window, then **official**), which is what's published.
@@ -243,7 +246,7 @@ The long-term goal is for **AI to run the whole race**: setting up the event and
 1. **Runs and times.** Its own app and database, connecting to a ledger by URL and key, sets with gates and sections, start lists (pasted or through MCP), the placer, the timing shed screen, cell locking, history, undo and live updates.
 2. **Penalties.** The judges' web app (offline queue, sections), crowd judging with majority, and the penalty controller's screen.
 3. **Results and promotion.** Competition features (levels, checklists, official results, enquiries), reports and their building blocks, the decisions list, published results (snapshots, versions and PDFs), the "New set from a report" dialog, the MCP tools for Claude to set up the next set, publishing results, and ICF export formats. Team events and kayak cross later.
-4. **The site agent.** Start clock and GAZ boards at the course.
+4. **The site agent.** Start clock and GAZ boards at the course, and printing checklists.
 
 ## Decisions
 
@@ -262,13 +265,9 @@ Agreed in December 2026:
 11. **Simple by default.** A club race shows none of the competition features. Checklists, official results (with an enquiry window), enquiries, the chief judge's tools, classes and ICF exports are turned on per event, by level (Club, Regional, ICF) or one by one.
 12. **Results and decisions are kept.** Report definitions are data that Claude writes and the app calculates; any number of sets can be summed or combined as best of (Mangahao's last race was combined runs). Every decision (report, promotion, publication) is recorded with its reasons. Published results are snapshots that never change, stored as data and rendered as PDFs (the official PDF is also kept as a file); corrections make new versions.
 13. **World ranking** is an optional start-list column, off by default. **The rules an event follows** can be recorded, but club races don't need to.
+14. **Checklists are printed** (in batches every N finishers), by the site agent at the course, with a print button in the browser as a fallback. **Enquiries and protests are off** for club and Regional races unless the event allows them; the ICF level turns them on with a 5-minute window.
 
 ## Ledger work this needs (in phase 1)
 
 - **Read-only keys**: a key that can only read impulses and uploaders. Apturo's hosted slalom app gets one through deployment secrets (it may read any uploader, as any signed-in person can find and follow one); self-hosters make one in the console's "Connect a slalom app", limited to the uploaders they choose.
 - **"Sign in with Apturo"**: the ledger as sign-in provider (OpenID Connect), so the hosted slalom app uses the same accounts and passkeys. The MCP plan's phase 3 (sign-in for ChatGPT and claude.ai) needs the same thing, so it's built once for both.
-
-## Open questions
-
-1. **Enquiry window.** 5 minutes by default (the ICF's time for an enquiry after a run's checklist is posted). Is that right for Regional races too, or should Regional use a different default?
-2. **Printing.** Do you still print checklists at races, or is a checklist page on phones and the screen enough?
