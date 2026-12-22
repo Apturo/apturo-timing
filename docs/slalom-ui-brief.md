@@ -28,7 +28,8 @@ The screens of **Apturo Slalom**, the canoe slalom program: it times each compet
 5. **Penalties stand out, clear gates don't.** 0 is a quiet dot; 2 is amber; 50 is solid red; not yet judged is an empty outline; judges disagreeing gets a ring. Colours must also differ in lightness and always come with the number (colour-blind judges and sunlight).
 6. **Outdoors first for phones.** Judges' screens need huge targets (at least 56 px high, ideally full-width thirds), very high contrast, and a light theme option for direct sun. Everything reachable with one thumb. No typing.
 7. **Live, and honest about it.** Show which Timys are connected, when a phone is offline and how many marks are waiting to send, and when results have changed since they were last published.
-8. **AI is a helper, never a gate.** Claude can set up the race, make the next run's start list or explain a rule, and every such step is shown with who approved it. Every one of those steps also has a plain button, so nothing depends on an assistant.
+8. **The same as the ledger console.** Everything about times (markers and clicking a cell to move the next impulse, pausing a column, ×, False time, drag to move or swap, Recover time, key in, dragging boats to reorder, Bibs…, Start times…, the countdown, cell colours for backup, button and keyed-in times) looks and works exactly as on the ledger console's race sheet. Design the slalom run sheet as that race sheet plus gates, penalties and classes, not as something new.
+9. **AI is a helper, never a gate.** Claude can set up the race, make the next run's start list or explain a rule, and every such step is shown with who approved it. Every one of those steps also has a plain button, so nothing depends on an assistant.
 
 ## Look
 

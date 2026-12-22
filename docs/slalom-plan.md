@@ -124,6 +124,21 @@ The compiler follows the ledger's impulses for its event's uploaders, and places
 - **The "next boat" markers** are small rows with versions too, one per timing point and set.
 - Each time cell keeps a copy of the time as well as the impulse seq, so results don't depend on the ledger keeping impulses beyond its three months, or on the ledger being reachable at all once a race is done.
 
+### The same rules as the ledger console's race sheet
+
+Everything about times works **exactly as it does on the ledger console's race sheet**, so an operator who has used one can use the other, and a club moving from Excel to the slalom app learns nothing new:
+
+- **Columns and crossings:** start, split and finish columns, each with channels in priority order (primary › backup › button); impulses within 1 s are one crossing; cell colours show the source (backup, button, keyed in).
+- **Markers:** a marker shows where the next start and the next finish will land; **click a cell to move the marker there** (boats skipped show DNS); click the marked cell to **pause** that column (times are kept but land on no boat) and again to resume.
+- **Fixing times:** **×** clears a cell and leaves it open for the right time; right-click → **False time** voids a splash; **drag** a time to another boat to move it, or onto another boat's time to swap; **Recover time** lists every crossing on that column's channels around the boat, with each channel's time and a **probable time**; **key in** a backup time (time of day or run time), which replaces a time already in the cell.
+- **Every time stays where it landed:** only an arriving impulse or a person puts a time in a cell. With stored cells this is how storage works anyway, rather than something added on top.
+- **The start list:** paste from Excel (with or without bibs, with names), **drag a boat** to another place in the start order (times stay with their boats), move or remove rows from the bib's menu, **Bibs…** to renumber, **Start times…** (first start and interval) and **Delay from here**, reruns and run labels, a new set copied from another set.
+- **Order warnings, DNS/DNF, the start countdown** (green dot, optional beeps), **Stop**, **Make live**, **Undo** of your own last change, the ready check, beam activity and **Swap** for a failed Timy.
+
+**One implementation of the rules.** The pure rules (grouping impulses into crossings, which boat a marker points at and where a time lands, the probable time, order warnings, the running clock past midnight, converting a keyed-in run time, pasting and renumbering bibs) move out of the ledger console's code into a shared package that both apps use, with the tests that already cover them. The ledger console applies them by replaying its log; the slalom app's placer applies the same functions once, as each impulse arrives, and stores the result. The screens share components too (time cells and their colours, Recover time, key in), so a fix in one is a fix in both.
+
+What's different is only what slalom adds (gates, penalties, classes, reports) and what it doesn't need: **Copy, lock on copy and auto-hide copied rows** exist for pasting into Excel; in the slalom app results come from reports, so those stay out unless clubs ask for them.
+
 ## Undo and history
 
 - `cell_history` records every change and is never changed itself. It answers "who changed gate 7 on bib 12, and when", and feeds an audit view per run.
