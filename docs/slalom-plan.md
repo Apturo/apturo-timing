@@ -1,6 +1,6 @@
 # Slalom race compiler: storage and working together
 
-_Plan, December 2026. Status: **agreed except one question**, nothing built. See [Decisions](#decisions); the remaining question is at the end. This replaces the "every decision is saved and results are recalculated from them" idea in the race control section of [design.md](design.md)._
+_Plan, December 2026. Status: **agreed**, nothing built yet. See [Decisions](#decisions). This replaces the "every decision is saved and results are recalculated from them" idea in the race control section of [design.md](design.md)._
 
 The slalom race compiler (race control) is the canoe slalom program: start lists, run times, gate penalties, totals, ranks and promotion. Its hardest requirement isn't the rules. It's **many people changing the same competitor's run at the same moment without getting in each other's way.**
 
@@ -37,10 +37,12 @@ The compiler is **its own app (`apps/slalom`) with its own database**. It never 
 
 What that means for the slalom app:
 
-- **It connects to a ledger by URL and a key.** It reads the event's impulses (`GET /v1/impulses` from a seq, then the live stream) for the uploaders it's told to follow. The key is a read-only key for those uploaders, made in the ledger (a personal key or one made for this purpose; see the questions).
+- **It connects to a ledger by URL and a read-only key.** It reads the event's impulses (`GET /v1/impulses` from a seq, then the live stream) for the uploaders the event uses. The key can only read impulses and uploaders, never change anything.
+- **On Apturo's hosting there's nothing to set up.** The common case is Apturo's ledger with Apturo's hosted slalom app. Apturo sets the key between the two in both deployments' secrets, so it just works: users sign in, pick a site and its uploaders as they do in the ledger console, and times arrive. Users never see a key or a ledger URL.
+- **Self-hosted or local:** the organiser makes a read-only key once in the ledger console ("Connect a slalom app") and pastes it, with the ledger's address, into the slalom app's settings.
 - **It remembers the last impulse seq it has placed**, so after a dropped connection, a restart or a laptop going to sleep it catches up from there, in order, with nothing missed or doubled.
 - **It works without the ledger for a while.** Penalties, start lists, corrections and results all keep working; only new times wait. The timing shed sees that the ledger connection is down and since when, and can key in times from the Timy's printer as usual.
-- **Its own sign-in.** Run locally, it has the same two modes as the ledger: local mode (anyone on the course network, who types their name) or network mode with its own accounts. Hosted by Apturo, it signs in with Apturo accounts.
+- **Sign-in.** Hosted by Apturo, it uses the same Apturo accounts as the ledger ("Sign in with Apturo", the ledger acting as the sign-in provider), so there's one account, the same passkeys, and the uploaders and sites people already use. Run locally, it has the same two modes as the ledger: local mode (anyone on the course network, who types their name) or network mode with its own accounts.
 
 Judges' phones and tablets **connect straight to the slalom app**: over the course Wi-Fi when it runs on a laptop at the course, or over the internet when it's hosted. Nothing is relayed through the ledger. A slalom app at the course with Apturo's online ledger is the least common setup, but the design must allow for it.
 
@@ -164,7 +166,9 @@ Agreed in December 2026:
 6. **Ties go to the lower value**, and the gate is flagged for the controller.
 7. **Judges are usually invited to the event.** Crowd judging is an option per event; when it's on, the event's QR code is enough. Nobody gets removed for disagreeing; every mark counts the same.
 8. **Judges' devices reach the slalom app directly**: course Wi-Fi when it's at the course. A local slalom app with Apturo's online ledger is unlikely but supported.
+9. **A read-only key** for reading the ledger. The common case is Apturo's ledger with Apturo's hosted slalom app, and there **users configure nothing**: Apturo sets the key in both deployments. Self-hosters make one in the ledger console and paste it in once.
 
-## Open question
+## Ledger work this needs (in phase 1)
 
-1. **The key the slalom app uses to read the ledger.** Recommendation: a read-only key for chosen uploaders, made in the ledger console ("Connect a slalom app"), which can only read their impulses and follow the stream. That's safer than a personal key, which can do everything its owner can. The ledger doesn't have read-only keys yet, so this is a small piece of ledger work in phase 1.
+- **Read-only keys**: a key that can only read impulses and uploaders. Apturo's hosted slalom app gets one through deployment secrets (it may read any uploader, as any signed-in person can find and follow one); self-hosters make one in the console's "Connect a slalom app", limited to the uploaders they choose.
+- **"Sign in with Apturo"**: the ledger as sign-in provider (OpenID Connect), so the hosted slalom app uses the same accounts and passkeys. The MCP plan's phase 3 (sign-in for ChatGPT and claude.ai) needs the same thing, so it's built once for both.
