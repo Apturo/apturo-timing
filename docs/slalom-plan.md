@@ -1,6 +1,6 @@
 # Slalom race compiler: storage and working together
 
-_Plan, December 2026. Status: **agreed**, nothing built yet. See [Decisions](#decisions). This replaces the "every decision is saved and results are recalculated from them" idea in the race control section of [design.md](design.md)._
+_Plan, December 2026. Status: **agreed** apart from formats and promotion, which are new (see the questions at the end); nothing built yet. See [Decisions](#decisions). This replaces the "every decision is saved and results are recalculated from them" idea in the race control section of [design.md](design.md)._
 
 The slalom race compiler (race control) is the canoe slalom program: start lists, run times, gate penalties, totals, ranks and promotion. Its hardest requirement isn't the rules. It's **many people changing the same competitor's run at the same moment without getting in each other's way.**
 
@@ -141,6 +141,51 @@ The compiler follows the ledger's impulses for its event's uploaders, and places
 - Tablets work **offline**: each mark is queued with an id chosen on the device (so a resend is stored once) and the version the judge saw. Because a judge only ever writes their own marks, a queued mark can only clash with their own mark made from another device.
 - The penalty controller can mark or rule on any gate.
 
+## Formats and promotion: reports, and Claude for the rules
+
+The ICF changes how competitors progress almost every year, and national federations and clubs run their own variations. Software that builds the formats into its code has to be changed every season. So the compiler **keeps the part that never changes fixed, and treats everything else as reports and decisions**.
+
+### What the rules look like now
+
+From the ICF Canoe Slalom Competition Rules 2025 and the 2026 rules appendices:
+
+- **World Championships (2026):** heats, semi-final and final; 30 go from the heats to the semi-final and 12 from the semi-final to the final. Fewer than 31 starters: no heats, everyone starts in the semi-final. Fewer than 13: a final only.
+- **World Cups and ranking races (2026):** one heat run, then 12 go to the final.
+- **Olympic Games:** two heat runs, and the **better** of the two decides who goes to the semi-final (ties are broken by the other run). How many go through depends on the entries (15 for 17 to 18 entries, up to 24 for 27 or more), then 12 to the final.
+- **International level 4** (and most national and club racing): the organiser chooses, for example two runs where the better one counts, one heat run and a final, or heats, semi-final and final, with the numbers published in the invitation.
+- **Overall results:** finalists are ranked by the final, then the others by the semi-final, then the rest by the heats.
+- **Start order:** the first phase is in reverse world-ranking order (unranked athletes first, drawn); **each later phase starts in reverse order of the previous phase's results**. At World Championships, bibs are numbered by rank.
+- **Ties and invalid runs:** a tie at a qualifying place is broken by world ranking. DNF, DSQ and DNS are ranked in that order, after the valid results. DQB removes the athlete from the whole competition.
+- **The progression numbers are published once a year in an appendix**, which is why they can't live in code.
+
+### The fixed part: a set is one run each
+
+A **set** is always the same thing, whatever the format: **one run per competitor on one course, timed and judged**, giving Elapsed, Pen, Total and a status. Heat run 1, heat run 2, a semi-final and a final are four sets. Two runs where the better counts are two sets. Every set has its own course (gates and sections), start list, bibs and start times. This is the part of canoe slalom that doesn't change.
+
+### Reports combine sets
+
+A **report** is a ranking worked out from one or more sets, never typed in and never stored as values, so it's always up to date as times and penalties change. It's made from a few building blocks in `packages/slalom-rules`, each with tests:
+
+- **One set:** rank by Total.
+- **Best of several sets:** each competitor's better run counts, and ties are broken by the other run (the heats rule).
+- **Sum of several sets:** the totals are added together, for competitions that combine runs.
+- **Staged:** competitors who reached a later set are ranked by it first, then the others by earlier sets (the overall result).
+- **Invalid runs:** DNF, then DSQ, then DNS, after valid results; DQB removed.
+- **Per class:** K1 men, C1 women and so on, ranked separately.
+
+A report's definition (which sets, which building block, which classes) is saved with the event, so "Heats" or "Overall" can be opened at any time, copied into Excel or published. New ways of combining runs mean a new building block, not a new release of every format.
+
+### Promotion: making the next set, with Claude
+
+Moving competitors on is **making a new set from a report**: who goes through (the top N of a report, with ties at the cut-off), their start order (usually the reverse of the report), their bibs (kept, or numbered afresh), their start times (first start and interval) and the course for that set.
+
+- **Claude does the thinking, through MCP.** The organiser asks, for example, *"Set up the semi-finals."* Claude reads the rules that apply (the current ICF rules and appendices, or the national or club rules for this race), looks at the event's reports and entries, works out the format (how many go through per class, start order, bibs), **asks the organiser anything the rules leave open** ("the invitation says 20 to the final; ties at 20th go through?"), and shows exactly what it will create before doing it.
+- **The app does the work.** MCP tools to read reports and create a set from a report with those choices. As with the ledger's MCP server, Claude never enters or changes times or penalties.
+- **Every promotion is recorded** with what was decided and why: the rule it followed (e.g. "ICF 2026 Appendix 1: 30 to the semi-final"), who approved it, and the resulting list. Officials and coaches can see how each set was made.
+- **Claude is optional.** The same building blocks are in a "New set from a report" dialog in the app, so a race can be run without an assistant and nothing stops if one isn't available.
+
+Not covered yet: **team events** (three boats on one run) and **kayak cross** (a time trial, then head-to-head heats of four in brackets). They fit the same idea (a set and reports), but each needs its own building blocks.
+
 ## What this costs, compared with the race sheet
 
 - **No full history replay.** "What did the sheet look like at 10:42?" isn't free any more. `cell_history` can answer it for a run, which is what officials actually ask.
@@ -151,7 +196,7 @@ The compiler follows the ledger's impulses for its event's uploaders, and places
 
 1. **Runs and times.** Its own app and database, connecting to a ledger by URL and key, sets with gates and sections, start lists (pasted or through MCP), the placer, the timing shed screen, cell locking, history, undo and live updates.
 2. **Penalties.** The judges' web app (offline queue, sections), crowd judging with majority, and the penalty controller's screen.
-3. **Results.** Totals, ranks, promotion to semi-finals and finals, team events, results publishing and ICF formats.
+3. **Results and promotion.** Reports and their building blocks, the "New set from a report" dialog, the MCP tools for Claude to set up the next set, publishing results, and ICF export formats. Team events and kayak cross later.
 4. **The site agent.** Start clock and GAZ boards at the course.
 
 ## Decisions
@@ -167,8 +212,15 @@ Agreed in December 2026:
 7. **Judges are usually invited to the event.** Crowd judging is an option per event; when it's on, the event's QR code is enough. Nobody gets removed for disagreeing; every mark counts the same.
 8. **Judges' devices reach the slalom app directly**: course Wi-Fi when it's at the course. A local slalom app with Apturo's online ledger is unlikely but supported.
 9. **A read-only key** for reading the ledger. The common case is Apturo's ledger with Apturo's hosted slalom app, and there **users configure nothing**: Apturo sets the key in both deployments. Self-hosters make one in the ledger console and paste it in once.
+10. **Formats aren't built into the code.** A set is one timed and judged run each. Reports combine sets (best of, sum, staged). Promotion makes a new set from a report, done by Claude through MCP from the current rules, asking the organiser where they leave a choice. A dialog in the app does the same without Claude.
 
 ## Ledger work this needs (in phase 1)
 
 - **Read-only keys**: a key that can only read impulses and uploaders. Apturo's hosted slalom app gets one through deployment secrets (it may read any uploader, as any signed-in person can find and follow one); self-hosters make one in the console's "Connect a slalom app", limited to the uploaders they choose.
 - **"Sign in with Apturo"**: the ledger as sign-in provider (OpenID Connect), so the hosted slalom app uses the same accounts and passkeys. The MCP plan's phase 3 (sign-in for ChatGPT and claude.ai) needs the same thing, so it's built once for both.
+
+## Open questions (formats and promotion)
+
+1. **World ranking.** The ICF uses it for the first start order and for ties at a qualifying place. Should a start list carry each competitor's ranking (a column when pasting), or is that only needed for international races?
+2. **Which rules.** Should each event record which rules it runs under (ICF, a national federation's, or the club's own, with a link), so Claude and officials use the same ones?
+3. **Sum of runs.** The ICF counts the better of two runs. Do any of your races add two runs together, or is "best of" all that's needed?
