@@ -11,7 +11,7 @@ struct SetupView: View {
   var body: some View {
     HStack(alignment: .top, spacing: 32) {
       VStack(alignment: .leading, spacing: 14) {
-        Label("Apturo Camera", systemImage: "camera.metering.center.weighted")
+        Label("Apturo Uploader", systemImage: "camera.metering.center.weighted")
           .font(.largeTitle.bold())
         Text("Time a race with your phone. Stand it on the start or finish line, looking along the line, and it records a time when a competitor's head crosses.")
           .foregroundStyle(.secondary)

@@ -4,7 +4,7 @@ Status: agreed (2026-12-22), with the answers under [Decided](#decided). **Phase
 
 ## Why
 
-Plenty of clubs would race after work if timing were easy, but most don't own a Timy. **Apturo Camera** (working name) lets a few people time a race with the phones in their pockets. One phone stands at the start and one at the finish. Each one watches a line on its screen and records a time when a competitor's head crosses it.
+Plenty of clubs would race after work if timing were easy, but most don't own a Timy. **Apturo Uploader for iPhone** (called Apturo Camera while it was planned) lets a few people time a race with the phones in their pockets. One phone stands at the start and one at the finish. Each one watches a line on its screen and records a time when a competitor's head crosses it.
 
 It's an uploader like any other. Its times go to the ledger, onto the race sheet, and into Excel exactly as a Timy's do. The ledger doesn't change.
 

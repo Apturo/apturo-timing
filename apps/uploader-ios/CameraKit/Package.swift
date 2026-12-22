@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// Everything in Apturo Camera that isn't the camera or the screens: the crossing
+// Everything in Apturo Uploader for iPhone that isn't the camera or the screens: the crossing
 // maths, the motion check, clock sync, the disk queue and the ledger client.
 // Tested on a Mac with `swift test`.
 let package = Package(

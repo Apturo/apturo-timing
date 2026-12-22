@@ -94,7 +94,7 @@ jobs:
           curl -sf localhost:3100/ | grep -q '<html'
 
   uploader-ios:
-    # Apturo Camera (apps/uploader-ios) is Swift: its logic is tested on macOS,
+    # Apturo Uploader for iPhone (apps/uploader-ios) is Swift: its logic is tested on macOS,
     # and the app is built for iPhone without signing.
     name: iPhone camera app
     runs-on: macos-latest

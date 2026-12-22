@@ -1,4 +1,4 @@
-# Apturo Camera
+# Apturo Uploader for iPhone
 
 An iPhone app that times a race with the phone's camera. Stand one phone on the start line and one on the finish line, each looking along its line. Each phone records a time whenever a competitor's head crosses the line on its screen. It's for club races where nobody owns a Timy. The times are good to a few hundredths of a second.
 

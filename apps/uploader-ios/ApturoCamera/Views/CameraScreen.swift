@@ -150,8 +150,8 @@ struct CameraScreen: View {
 
   private var noCamera: some View {
     VStack(spacing: 12) {
-      Text("Apturo Camera needs the camera").font(.title2.bold())
-      Text("Allow it in Settings › Apturo Camera › Camera.").foregroundStyle(.secondary)
+      Text("Apturo Uploader needs the camera").font(.title2.bold())
+      Text("Allow it in Settings › Apturo Uploader › Camera.").foregroundStyle(.secondary)
       Button("Open Settings") {
         if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
       }
