@@ -126,6 +126,15 @@ describe('network mode', () => {
 
     // Ada adds Bea (who has an account) as an official.
     expect((await call(c, 'invite_people', { eventId: id, people: [{ email: 'bea@example.org' }] })).data).toEqual([expect.objectContaining({ result: expect.stringMatching(/added|invited/) })]);
+
+    // Archived (Ada is an operator): results come from the archive, the same times, and nothing can change.
+    expect((await ada.call('POST', `/v1/console/events/${id}/archive`)).status).toBe(200);
+    const arch = await call(c, 'get_results', { eventId: id, set: 'Heats' });
+    expect(arch.data.columns).toEqual(['Start', 'Finish']);
+    expect(arch.data.runs.find((r: any) => r.bib === '11' && r.times.Finish)).toMatchObject({ name: 'Jane Smith', times: { Start: '10:00:00.1234', Finish: '10:01:35.5554' }, elapsedSeconds: '95.4320' });
+    expect((await call(c, 'get_event', { eventId: id })).data).toMatchObject({ state: 'finished', archived: expect.stringMatching(/only each run's start, finish and elapsed/) });
+    expect((await call(c, 'list_events')).data.find((e: any) => e.id === id)).toMatchObject({ archived: true });
+    expect((await call(c, 'create_set', { eventId: id, name: 'Finals', competitors: [{ bib: '1' }] })).ok).toBe(false);
   });
 
   it("can't see or change events you're not on", async () => {

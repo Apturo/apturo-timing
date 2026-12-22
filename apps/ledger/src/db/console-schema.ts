@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, bigserial, index, integer, jsonb, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, bigserial, index, integer, jsonb, smallint, pgSchema, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { users } from '@apturo-timing/auth/schema';
 import type { Action, Column, EventRole } from '@apturo-timing/race-sheet';
 import { uploaders } from './schema.js';
@@ -35,6 +35,8 @@ export const events = consoleSchema.table('events', {
   /** Uploaders swapped out, and the last impulse seq of theirs the event still uses (from the action log). */
   swaps: jsonb('swaps').$type<{ from: string; upTo: string }[]>().notNull().default([]),
   finishedAt: ts('finished_at'),
+  /** Its race sheets were saved to archived_rows; it's read-only for good and its impulses may go. */
+  archivedAt: ts('archived_at'),
 });
 
 /** Every change an official makes, in order. Append-only (see the console_append_only migration). */
@@ -176,5 +178,41 @@ export const organisationMembers = consoleSchema.table(
   (t) => [primaryKey({ columns: [t.organisationId, t.userId] }), index('organisation_members_user_idx').on(t.userId)],
 );
 
+/**
+ * What an archived event's race sheets showed: one row per boat (per run), in
+ * each set, in sheet order. Fixed columns: start, finish and elapsed time only.
+ * Written once, when the event is archived, and never changed.
+ */
+export const archivedRows = consoleSchema.table(
+  'archived_rows',
+  {
+    eventId: uuid('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
+    setId: text('set_id').notNull(),
+    setName: text('set_name').notNull(),
+    setPosition: integer('set_position').notNull(),
+    rowId: text('row_id').notNull(),
+    position: integer('position').notNull(),
+    bib: text('bib').notNull(),
+    name: text('name').notNull(),
+    /** The run label as shown, e.g. "run 2" or "Rerun". */
+    run: text('run').notNull(),
+    sched: text('sched').notNull(),
+    status: text('status').notNull(),
+    /** Exactly as the device reported them. */
+    startTime: text('start_time'),
+    startDay: smallint('start_day'),
+    startKind: text('start_kind'),
+    finishTime: text('finish_time'),
+    finishDay: smallint('finish_day'),
+    finishKind: text('finish_kind'),
+    /** Seconds as Copy gives them, and the exact value for sorting. */
+    elapsed: text('elapsed'),
+    elapsedMicros: bigint('elapsed_micros', { mode: 'bigint' }),
+    note: text('note'),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.setId, t.rowId] })],
+);
+
 export type EventRow = typeof events.$inferSelect;
+export type ArchivedRowRow = typeof archivedRows.$inferSelect;
 export type EventActionRow = typeof eventActions.$inferSelect;

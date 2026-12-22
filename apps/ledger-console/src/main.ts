@@ -18,6 +18,7 @@ import { beepsOn, dueState, scheduleBeeps, schedMs, setBeeps, testBeep, todMs, u
 import { ago, clockText, initPlaces, isOnline, likelyFirst, missedText, plural, recentlyActive, secs, statusHtml, watchFired } from './places.js';
 import { legalLink, legalLinks, showLegal } from './legal.js';
 import { promoHtml, promotionReady } from './promotion.js';
+import { showArchived } from './archived.js';
 import { initDashboard } from './dashboard.js';
 import { layout, needsLooking, setProblems } from './shell.js';
 
@@ -138,6 +139,29 @@ function deleteSet() {
   const matches = () => input.value.trim().toLowerCase() === DELETE_WORD;
   input.oninput = () => { okBtn.disabled = !matches(); };
   // Enter would press the form's first button (Cancel); make it delete once the word is typed.
+  input.onkeydown = (k) => { if (k.key === 'Enter') { k.preventDefault(); if (matches()) $<HTMLDialogElement>('#ask').close('ok'); } };
+  input.focus();
+}
+
+/** Operators can archive an event before its 3 months are up; it can't be undone, so they type "archive". */
+const ARCHIVE_WORD = 'archive';
+function archiveDlg() {
+  const e = ev;
+  if (!e) return;
+  const live = liveSetId(e.state);
+  ask(`Archive ${e.detail.event.name}?`,
+    `<p>Archiving keeps only each boat's <b>start, finish and elapsed time</b>. Splits, voided times and every other channel's times are no longer shown, Recover time stops working, and the raw times are removed from the ledger once they're 3 months old.</p>
+     <p><b>It can't be undone</b>: the event stays read-only for good and can't be reopened. Its setup can still be copied into a new event.${live ? ' Its live set is stopped.' : ''}</p>
+     <label class="lab" for="arcWord">Type <b>${ARCHIVE_WORD}</b> to confirm</label>
+     <input id="arcWord" autocomplete="off" spellcheck="false" style="display:block;width:100%;margin-top:6px">`,
+    'Archive event',
+    () => void api.archive(e.id).then(() => { toast('Archived.'); if (ev === e) void route(); }).catch((x) => toast(errText(x))));
+  const okBtn = $<HTMLButtonElement>('#askOk');
+  okBtn.className = 'danger';
+  okBtn.disabled = true;
+  const input = $<HTMLInputElement>('#arcWord');
+  const matches = () => input.value.trim().toLowerCase() === ARCHIVE_WORD;
+  input.oninput = () => { okBtn.disabled = !matches(); };
   input.onkeydown = (k) => { if (k.key === 'Enter') { k.preventDefault(); if (matches()) $<HTMLDialogElement>('#ask').close('ok'); } };
   input.focus();
 }
@@ -730,7 +754,8 @@ function renderList() {
   const iso = todayIn(null);
   const f = listFilter.toLowerCase();
   const shown = events.filter((e) => !f || e.name.toLowerCase().includes(f) || (e.date ?? '').includes(f));
-  const pill = (e: EventSummary) => e.liveSetId ? '<span class="pill live">live</span>'
+  const pill = (e: EventSummary) => e.archivedAt ? '<span class="pill finished" title="Only start, finish and elapsed times are kept">archived</span>'
+    : e.liveSetId ? '<span class="pill live">live</span>'
     : `<span class="pill ${e.state === 'finished' ? 'finished' : ''}">${e.state}</span>`;
   $('#app').innerHTML = header('<p class="crumbs"><a href="#/">Dashboard</a></p><h1>Events</h1>') + `
   <p class="m-0 mb-4 max-w-3xl text-sm text-muted">An event here is a <b class="text-ink">simple timing event for any sport</b>: start lists, the times from your uploaders paired into elapsed times on a race sheet, and copied into Excel. It knows nothing about any sport's rules.</p>
@@ -909,6 +934,11 @@ async function openEvent(id: string) {
     [detail, imps] = await Promise.all([api.get(id), api.impulses(id)]);
   } catch (e) {
     $('#app').innerHTML = wideHeader('<p class="crumbs"><a href="#/">Dashboard</a> › <a href="#/events">Events</a></p><h1>Event</h1>') + `<p class="err">${esc(errText(e))}</p>`;
+    return;
+  }
+  if (detail.archive) {
+    const d = detail;
+    showArchived($('#app'), d, `<p class="crumbs"><a href="#/">Dashboard</a> › <a href="#/events">Events</a> › ${esc(d.event.name)}${d.event.date ? ' · ' + esc(d.event.date) : ''}${d.event.siteId ? ` · <a href="#/sites/${esc(d.event.siteId)}">${esc(d.event.siteName ?? 'site')}</a>` : ''}</p>`, (t, l) => void copy(t, l));
     return;
   }
   const [uploaders, liveOn] = await Promise.all([
@@ -1246,7 +1276,7 @@ function render() {
     ${st.finished ? '' : `<div class="grp"><button id="cdbeeps" class="${beepsOn() ? 'on' : ''}" aria-pressed="${beepsOn()}" title="A beep each second for the last 5 seconds before a boat's scheduled start, and a long one at the start. This browser only.">Countdown beeps: ${beepsOn() ? 'on' : 'off'}</button></div>`}
     <div class="grp"><button id="undo"${lastUndoable(e.log, mine) && !st.finished ? '' : ' disabled'}>Undo</button></div>
     ${appMode === 'network' ? `<div class="grp"><button id="evPeople">People</button>${e.detail.event.myRole ? `<span class="q">You're ${e.detail.event.myRole === 'lead' ? 'a lead' : 'an official'}</span>` : ''}</div>` : ''}
-    <span class="gap" style="flex:1"></span>${st.finished || !canLead() ? '' : '<button id="finishEv">Finish event</button>'}</div>`;
+    <span class="gap" style="flex:1"></span>${isOperator() ? '<button id="archiveEv" title="Operators: keep only start, finish and elapsed times, read-only for good. Events are archived automatically 3 months after they were last used.">Archive now…</button>' : ''}${st.finished || !canLead() ? '' : '<button id="finishEv">Finish event</button>'}</div>`;
 
   // Live bar
   h += `<div id="livebar" class="livebar${live ? '' : ' stopped'}">` + (live
@@ -2367,6 +2397,7 @@ document.addEventListener('click', (e) => {
       case 'finishEv':
         finishDlg();
         return;
+      case 'archiveEv': archiveDlg(); return;
       case 'reopen': void send({ type: 'status', finished: false }).then((ok) => ok && toast('Reopened for corrections. Rows stay locked: unlock the ones you need to change.')); return;
       case 'paste': {
         const st = viewSet();

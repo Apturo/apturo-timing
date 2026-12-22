@@ -2,6 +2,7 @@
 import { Impulse } from '@apturo-timing/ledger-client';
 import { z } from 'zod';
 import { Action, Column } from './actions.js';
+import { EventArchive } from './archive.js';
 
 export const EventState = z.enum(['upcoming', 'in progress', 'finished']);
 
@@ -43,6 +44,11 @@ export const EventSummary = z.object({
   lastActivityAt: z.string().nullable().default(null),
   /** Your part in it (network mode): null when you aren't on it (local mode, or a site admin looking in). */
   myRole: EventRole.nullable().default(null),
+  /**
+   * When its race sheets were archived: only each boat's start, finish and
+   * elapsed time are kept, and it can't be changed or reopened. Its state is finished.
+   */
+  archivedAt: z.string().nullable().default(null),
 });
 export type EventSummary = z.infer<typeof EventSummary>;
 
@@ -77,7 +83,11 @@ export const ActionEntry = z.object({
 });
 export type ActionEntry = z.infer<typeof ActionEntry>;
 
-export const EventDetail = z.object({ event: EventSummary, actions: z.array(ActionEntry), floorSeq: z.string() });
+export const EventDetail = z.object({
+  event: EventSummary, actions: z.array(ActionEntry), floorSeq: z.string(),
+  /** An archived event's race sheets, as they were when archived (null until then). */
+  archive: EventArchive.nullable().default(null),
+});
 export type EventDetail = z.infer<typeof EventDetail>;
 
 /** Does an action add a row with no bib, or clear a row's bib? Every row needs one (older logs may have blanks). */
