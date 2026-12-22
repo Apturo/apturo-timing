@@ -32,6 +32,7 @@ import {
   atOf, boatsOnCourse, DAY_MICROS, eventGroup, type EventSummary, foldLog, type Invitation, todayIn, fromLedger, lastUndoable, type LiveConflict, liveSetId, newRowsOnly, orderWarnings,
   ON_COURSE_WINDOW_MICROS, parseStartList, type PastedRow, nearestTo, probableTime, type Replay, delayFrom, moveRowActions, parseClock, parseMinutes, replay, type SchedChange, scheduleFrom, type Row, runLabels, setOf, type SheetColumn, type SheetImpulse,
   type SheetState, span, swapped, Timeline, type PersonalKey,
+  endMarks, type EndMarks,
 } from '@apturo-timing/race-sheet';
 
 // ---------- small helpers ----------
@@ -1261,6 +1262,9 @@ function sheetTable(R: Replay): string {
     const L = r.locked || e.state.finished ? ' disabled' : '';
     h += `<tr data-rid="${esc(r.id)}" class="${course ? 'course' : dns || dnf ? 'out' : ''}${r.locked ? ' locked' : ''}"><td class="bibc" data-row="${esc(r.id)}">${r.locked || e.state.finished ? '<span class="rgrip off"></span>' : `<span class="rgrip" draggable="true" data-rowgrip="${esc(r.id)}" title="Drag to move this boat in the start order (times already on the sheet stay with their boats)" aria-hidden="true">⋮⋮</span>`}<input class="bib" data-key="bib-${esc(r.id)}" data-bib="${esc(r.id)}" value="${esc(r.bib)}" aria-label="Bib"${L}></td>${hasNames ? `<td class="nmc"><input class="pname" data-key="pn-${esc(r.id)}" data-pname="${esc(r.id)}" value="${esc(r.name)}" title="${esc(r.name)}" aria-label="Name"${e.state.finished ? ' disabled' : ''}></td>` : ''}${hasRuns ? `<td class="runc"><input class="runl" data-key="run-${esc(r.id)}" data-runl="${esc(r.id)}" value="${esc(r.label)}" placeholder="${esc(r.label ? '' : runPh(r.id))}" aria-label="Run label" title="Type a label such as Rerun; leave blank for automatic numbering"${L}></td>` : ''}<td class="stc"><select data-status="${esc(r.id)}" aria-label="Status"${L}><option value=""${r.status ? '' : ' selected'}>–</option><option${r.status === 'DNS' ? ' selected' : ''}>DNS</option><option${r.status === 'DNF' ? ' selected' : ''}>DNF</option></select></td><td class="sch"><input class="schi" data-key="sch-${esc(r.id)}" data-sch="${esc(r.id)}" value="${esc(r.sched)}" placeholder="–" inputmode="numeric" aria-label="Scheduled start" title="Scheduled start time, for example 10:02:00"${L}></td>`;
     const W = orderWarnings(R, r, vis);
+    // "Missed?" only helps while times are arriving: once the set is stopped (or the event
+    // finished), unfinished boats are marked DNF or DNS instead.
+    if (!live || e.state.finished) for (const [k, w] of W) if (w.kind === 'missed') W.delete(k);
     for (const c of vis) {
       const w = W.get(c.id), wc = w ? (w.kind === 'missed' ? ' wmiss' : ' wbad') : '', wt = w ? esc(w.messages.join('. ')) : '';
       const g = R.cell(r.id, c.id);
@@ -1302,7 +1306,7 @@ function selBar(R: Replay): string {
     const pl = R.placement.get(sg.key)!;
     const onRow = 'row' in pl ? pl.row : null;
     const detail = sg.hand ? 'keyed in' : sg.imps.map((m) => `${chLabel(m)} ${kindOf(sg.column, m)} ${m.time.text}`).join(', ');
-    return `<div class="panel selbar" id="selbar"><span><b>${sg.time.text}</b> on ${esc(sg.column.name)} selected (${esc(detail)}). Click a cell in that column to move it there; if the cell has a time, they swap.</span><div class="grp"><button data-void="${esc(sg.key)}" title="Void it and leave the cell empty for the right time">Clear (V)</button><button data-falsetime="${esc(sg.key)}" title="For a splash or a bird: later automatic times move up a boat">False time</button>${'row' in pl && pl.pinned ? '<button id="unpin">Unpin</button>' : ''}${onRow ? `<button data-recover="${esc(onRow)}|${esc(sg.column.id)}">Recover time…</button><button data-keyat="${esc(onRow)}|${esc(sg.column.id)}">Key in backup time here</button>` : ''}<button id="desel">Cancel (Esc)</button></div></div>`;
+    return `<div class="panel selbar" id="selbar"><span><b>${sg.time.text}</b> on ${esc(sg.column.name)} selected (${esc(detail)}). Click another boat's cell in that column to move it there; if that cell has a time, they swap.</span><div class="grp"><button data-void="${esc(sg.key)}" title="Void it and leave the cell empty for the right time">Clear (V)</button><button data-falsetime="${esc(sg.key)}" title="For a splash or a bird: later automatic times move up a boat">False time</button>${'row' in pl && pl.pinned ? '<button id="unpin">Unpin</button>' : ''}${onRow ? `<button data-recover="${esc(onRow)}|${esc(sg.column.id)}">Recover time…</button><button data-keyat="${esc(onRow)}|${esc(sg.column.id)}">Key in backup time here</button>` : ''}<button id="desel">Cancel (Esc)</button></div></div>`;
   }
   sel = null;
   if (cellSel && rowOf(cellSel.row) && colOf(cellSel.pt)) {
@@ -1612,7 +1616,17 @@ function moveTo(key: string, rowId: string, colId: string) {
   const acts: ActionInput[] = [];
   if (occ) acts.push(fromRow ? { type: 'pin', seqs: seqsOf(occ), row: fromRow } : { type: 'void', seqs: seqsOf(occ) });
   acts.push({ type: 'pin', seqs: seqsOf(g), row: rowId });
-  void send(acts.length === 1 ? acts[0]! : { type: 'many', actions: acts as never });
+  // A click in the wrong place mustn't move a boat's time: say what will change first.
+  const bib = (id: string) => `bib <b>${esc(rowOf(id)?.bib ?? '?')}</b>`, col = esc(g.column.name), tt = (x: Crossing) => `<b>${esc(x.time.text)}</b>`;
+  const swap = !!(occ && fromRow);
+  const title = swap ? `Swap ${g.column.name} times?` : occ ? `Replace ${g.column.name} time?` : `Move ${g.column.name} time?`;
+  const html = swap
+    ? `<p>${bib(fromRow!)} gets ${tt(occ!)} and ${bib(rowId)} gets ${tt(g)}.</p><p class="q">Use this when boats overtook or a time landed on the wrong boat. Undo swaps them back.</p>`
+    : occ
+      ? `<p>${tt(g)} goes in ${bib(rowId)}'s ${col}, and the time there now, ${tt(occ)}, is voided.</p><p class="q">Undo puts it back. Recover time can bring a voided time back later.</p>`
+      : `<p>${tt(g)} moves${fromRow ? ` from ${bib(fromRow)}` : ''} to ${bib(rowId)}'s ${col}.${fromRow ? ` ${bib(fromRow)}'s ${col} is left empty.` : ''}</p><p class="q">Undo moves it back.</p>`;
+  render();
+  ask(title, html, swap ? 'Swap' : occ ? 'Replace' : 'Move', () => void send(acts.length === 1 ? acts[0]! : { type: 'many', actions: acts as never }));
 }
 
 /**
@@ -1639,9 +1653,10 @@ function voidKey(key: string) {
 }
 
 /** Finish the event: lock every row in every set (pinning its times), then make it read-only. */
-async function finishEvent() {
+async function finishEvent(marks: Map<string, { m: EndMarks; R: Replay }>) {
   const e = ev!;
   const locks: ActionInput[] = [];
+  for (const [setId, { m, R }] of marks) locks.push(...markActions(setId, m, R));
   for (const st of e.state.sets) {
     const open = st.rows.filter((r) => !r.locked);
     if (!open.length) continue;
@@ -1653,6 +1668,73 @@ async function finishEvent() {
   }
   if (locks.length && !(await send(locks.length === 1 ? locks[0]! : { type: 'many', actions: locks } as ActionInput))) return;
   await send({ type: 'status', finished: true });
+}
+
+/**
+ * DNF and DNS for the boats a set leaves unfinished. A boat marked DNF keeps the times it has:
+ * they're pinned first, since automatic times skip boats with a status.
+ */
+function markActions(setId: string, m: EndMarks, R: Replay): ActionInput[] {
+  const acts: ActionInput[] = pinsFor(m.dnf, R).map((p) => ({ type: 'pin', seqs: p.seqs, row: p.row }));
+  for (const r of m.dnf) acts.push({ type: 'row.update', setId, rowId: r.id, patch: { status: 'DNF' } });
+  for (const r of m.dns) acts.push({ type: 'row.update', setId, rowId: r.id, patch: { status: 'DNS' } });
+  return acts;
+}
+
+const bibsText = (list: readonly Row[]) => {
+  const b = list.map((r) => `<b>${esc(r.bib)}</b>`);
+  const s = b.length <= 8 ? (b.length > 1 ? `${b.slice(0, -1).join(', ')} and ${b.at(-1)}` : b[0]!) : `${b.slice(0, 6).join(', ')} and ${b.length - 6} more`;
+  return `${list.length === 1 ? 'Bib' : 'Bibs'} ${s}`;
+};
+
+/** The warning about unfinished boats: what will be marked, and what needs fixing first. */
+function marksHtml(m: EndMarks, setName: string | null): string {
+  const pre = setName ? `<b>${esc(setName)}:</b> ` : '';
+  const one = (l: readonly Row[]) => l.length === 1;
+  let h = '';
+  if (m.dnf.length) h += `<p>${pre}${bibsText(m.dnf)} ${one(m.dnf) ? 'has' : 'have'} a start but no finish time: ${one(m.dnf) ? 'it' : 'they'}'ll be marked <b>DNF</b>.</p>`;
+  if (m.dns.length) h += `<p>${pre}${bibsText(m.dns)} ${one(m.dns) ? 'has' : 'have'} no start or finish time: ${one(m.dns) ? 'it' : 'they'}'ll be marked <b>DNS</b>.</p>`;
+  if (m.noStart.length) h += `<p class="err">${pre}${bibsText(m.noStart)} ${one(m.noStart) ? 'has' : 'have'} a finish but no start time, so no elapsed time. Key in or recover the start (right-click the cell).</p>`;
+  return h;
+}
+
+const MARK_BOX = '<label class="markend"><input type="checkbox" id="markEnd" checked> <span><b>Mark them DNF and DNS.</b> Untick to stop for now and carry on later, for a hold-up partway through. Undo clears the marks.</span></label>';
+const markChecked = () => document.querySelector<HTMLInputElement>('#markEnd')?.checked ?? false;
+
+/** Stop the live set. Boats it leaves without times are marked DNF or DNS, after a warning. */
+function stopLive() {
+  const e = ev!, st = e.state.sets.find((s) => s.id === liveSetId(e.state));
+  const stop = async (acts: ActionInput[], m?: EndMarks) => {
+    if (acts.length && !(await send(acts.length === 1 ? acts[0]! : { type: 'many', actions: acts } as ActionInput))) return;
+    if (!(await send({ type: 'live', setId: null }))) return;
+    const marked = acts.length && m ? ` ${[m.dnf.length ? `${m.dnf.length} marked DNF` : '', m.dns.length ? `${m.dns.length} marked DNS` : ''].filter(Boolean).join(', ')} (Undo clears the marks).` : '';
+    toast(`${st?.name ?? 'The live set'} stopped.${marked} Impulses are still recorded but won't go on any sheet until you make a set live.`);
+  };
+  if (!st) { void stop([]); return; }
+  const R = replay(e.state, st.id, e.imps), m = endMarks(R, st.rows);
+  const marks = m.dnf.length + m.dns.length;
+  if (!marks && !m.noStart.length) { void stop([]); return; }
+  ask(`Stop ${st.name}?`, `${marksHtml(m, null)}${marks ? MARK_BOX : ''}<p class="q">New impulses are still recorded but go on no sheet until you make a set live.</p>`, `Stop ${st.name}`, () => {
+    void stop(markChecked() ? markActions(st.id, m, R) : [], m);
+  });
+}
+
+/** Finish the event: the same marks for every set that has been live, then lock everything. */
+function finishDlg() {
+  const e = ev!;
+  const all = new Map<string, { m: EndMarks; R: Replay }>();
+  let html = '', marks = 0;
+  const ran = e.state.sets.filter((st) => e.state.live.some((p) => p.setId === st.id));
+  for (const st of ran) {
+    const R = replay(e.state, st.id, e.imps), m = endMarks(R, st.rows);
+    if (!m.dnf.length && !m.dns.length && !m.noStart.length) continue;
+    all.set(st.id, { m, R });
+    marks += m.dnf.length + m.dns.length;
+    html += marksHtml(m, ran.length > 1 ? st.name : null);
+  }
+  ask('Finish this event?', `${html}${marks ? MARK_BOX : ''}<p>The event becomes read-only, any live set stops and every row in every set is locked, so its times stay where they are. You can reopen it later for corrections (unlock the rows you need to change); both are recorded in the history.</p>`, 'Finish event', () => {
+    void finishEvent(markChecked() ? all : new Map());
+  });
 }
 
 /** A false time (a splash, a bird): void it and let the later automatic times move up a boat. */
@@ -2168,7 +2250,7 @@ document.addEventListener('click', (e) => {
       case 'readyT': sessionStorage.setItem('console.ready.' + ev.id, readyShown(ev) ? '0' : '1'); if (readyShown(ev)) void refreshUploaders(ev); render(); return;
       case 'readyHide': sessionStorage.setItem('console.ready.' + ev.id, '0'); render(); return;
       case 'finishEv':
-        ask('Finish this event?', '<p>The event becomes read-only, any live set stops and every row in every set is locked, so its times stay where they are. You can reopen it later for corrections (unlock the rows you need to change); both are recorded in the history.</p>', 'Finish event', () => void finishEvent());
+        finishDlg();
         return;
       case 'reopen': void send({ type: 'status', finished: false }).then((ok) => ok && toast('Reopened for corrections. Rows stay locked: unlock the ones you need to change.')); return;
       case 'paste': {
@@ -2203,11 +2285,7 @@ document.addEventListener('click', (e) => {
           });
         });
         return;
-      case 'stoplive': {
-        const n = ev.state.sets.find((s) => s.id === liveSetId(ev!.state))?.name ?? 'The live set';
-        void send({ type: 'live', setId: null }).then((ok) => ok && toast(`${n} stopped. Impulses are still recorded but won't go on any sheet until you make a set live.`));
-        return;
-      }
+      case 'stoplive': stopLive(); return;
       case 'golive': {
         const st = viewSet();
         if (st) void send({ type: 'live', setId: st.id }).then((ok) => ok && toast(`${st.name} is live: new times land here`));
@@ -2227,7 +2305,13 @@ document.addEventListener('click', (e) => {
   if (!R || mode !== 'sheet') return;
   const tm = target.closest<HTMLElement>('[data-g]');
   if (tm && tm.closest('tr.locked')) { toast(LOCKED_MSG); return; }
-  if (tm) { const k = tm.dataset.g!; sel = sel === k ? null : k; cellSel = null; render(); return; }
+  if (tm) {
+    const k = tm.dataset.g!, cell = tm.closest<HTMLElement>('td.c');
+    // With a time selected, clicking another time in the same column swaps them.
+    const selG = sel !== null ? R.byKey.get(sel) : undefined;
+    if (selG && sel !== k && cell && selG.column.id === cell.dataset.pt && !ev.state.finished) { moveTo(sel!, cell.dataset.row!, cell.dataset.pt!); return; }
+    sel = sel === k ? null : k; cellSel = null; render(); return;
+  }
   const ic = target.closest('td.runc,td.sch,td.nmc');
   if (ic && !target.closest('input')) { ic.querySelector('input')?.focus(); return; }
   const td = target.closest<HTMLElement>('td.c');
