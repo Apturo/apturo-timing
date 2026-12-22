@@ -310,7 +310,7 @@ export function initPlaces(ctx: PlacesContext) {
           <span class="tag bg-success-soft text-success" title="New impulses appear as they arrive"><span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span>Live</span>
           ${full ? '' : `<a href="${esc(page)}/impulses" class="text-sm font-medium no-underline hover:underline">Show all →</a>`}
         </div></div>`;
-      const table = rows.length ? `<div class="impbox overflow-auto ${full ? 'max-h-[65vh]' : ''}"><table class="dt dt-sticky min-w-[560px]"><thead><tr><th scope="col">Timy #</th><th scope="col">Channel</th><th scope="col">Timy time</th><th scope="col">Arrived</th><th scope="col">Note</th></tr></thead><tbody>
+      const table = rows.length ? `<div class="impbox overflow-auto ${full ? 'max-h-[65vh]' : ''}"><table class="dt dt-sticky min-w-[560px]"><thead><tr><th scope="col">Impulse #</th><th scope="col">Channel</th><th scope="col">Device time</th><th scope="col">Arrived</th><th scope="col">Note</th></tr></thead><tbody>
         ${rows.map((i) => `<tr class="${fresh.has(i.seq) ? 'newimp' : ''}">
           <td class="font-mono text-muted">${i.deviceNumber ?? '–'}</td>
           <td>${isTestImpulse(i) ? `<span class="tag bg-coach-soft text-coach">${esc(i.channel)}</span>` : `<span class="tag bg-track text-ink">${esc(i.channel)}</span>`}</td>

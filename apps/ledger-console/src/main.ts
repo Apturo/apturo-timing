@@ -1363,7 +1363,7 @@ function renderAct(): string {
   }
   return `<div id="act"><div class="actbar"><span class="lab">Every impulse from this event's uploaders, whether or not a set is live. Use it to walk and test the beams.</span><span class="gap"></span><button id="beep" class="${beep ? 'on' : ''}" aria-pressed="${beep}">Beep on impulse: ${beep ? 'on' : 'off'}</button><button id="actclear">Clear view</button></div>
   <div class="tiles">${tiles + testTiles || '<p class="q">No channels have fired yet.</p>'}</div>
-  <div class="logwrap"><table class="log"><thead><tr><th>#</th><th>Channel</th><th>Timy time</th><th>Since last on channel</th><th>Since last impulse</th><th>Column</th><th>Went to</th></tr></thead><tbody>${rowsH || '<tr><td colspan="7" class="q">Waiting for impulses. Break a beam or press a button.</td></tr>'}</tbody></table></div></div>`;
+  <div class="logwrap"><table class="log"><thead><tr><th>#</th><th>Channel</th><th>Device time</th><th>Since last on channel</th><th>Since last impulse</th><th>Column</th><th>Went to</th></tr></thead><tbody>${rowsH || '<tr><td colspan="7" class="q">Waiting for impulses. Break a beam or press a button.</td></tr>'}</tbody></table></div></div>`;
 }
 
 // ---------- ready check ----------
