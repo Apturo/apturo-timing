@@ -133,7 +133,7 @@ enum LocalFiles {
   static func pruned(_ list: [CrossingRecord], now: Date = Date()) -> [CrossingRecord] {
     let keep = list.filter { now.timeIntervalSince($0.recordedAt) < 24 * 3600 }
     let files = Set(keep.flatMap { $0.frames.map(\.file) })
-    for f in (try? FileManager.default.contentsOfDirectory(atPath: frames.path())) ?? [] where !files.contains(f) {
+    for f in (try? FileManager.default.contentsOfDirectory(atPath: frames.path(percentEncoded: false))) ?? [] where !files.contains(f) {
       try? FileManager.default.removeItem(at: frames.appending(path: f))
     }
     return keep

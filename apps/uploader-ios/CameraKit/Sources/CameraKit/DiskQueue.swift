@@ -33,7 +33,7 @@ public actor DiskQueue<T: Codable & Sendable> {
       text = text.lastIndex(of: "\n").map { String(text[...$0]) } ?? ""
       try text.write(to: jp, atomically: true, encoding: .utf8)
     }
-    if !fm.fileExists(atPath: jp.path()) { fm.createFile(atPath: jp.path(), contents: nil) }
+    if !fm.fileExists(atPath: jp.path(percentEncoded: false)) { fm.createFile(atPath: jp.path(percentEncoded: false), contents: nil) }
     let decoder = JSONDecoder()
     let entries = text.split(separator: "\n").compactMap { try? decoder.decode(T.self, from: Data($0.utf8)) }
     var acked = 0

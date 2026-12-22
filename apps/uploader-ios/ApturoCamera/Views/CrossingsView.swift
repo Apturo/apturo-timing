@@ -108,7 +108,7 @@ struct FrameImage: View {
   let lineX: Double?
 
   var body: some View {
-    if let img = UIImage(contentsOfFile: LocalFiles.frames.appending(path: file).path()) {
+    if let img = UIImage(contentsOfFile: LocalFiles.frames.appending(path: file).path(percentEncoded: false)) {
       Image(uiImage: img)
         .resizable()
         .scaledToFit()

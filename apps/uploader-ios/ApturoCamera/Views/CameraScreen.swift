@@ -36,14 +36,22 @@ struct CameraScreen: View {
         StatusBar()
           .padding(.leading, 12)
           .padding(.top, 8)
+          .padding(.trailing, Self.controlsWidth + 12)
         controls
+          .frame(width: Self.controlsWidth)
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
           .padding(.trailing, 12)
         lastTime
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
           .padding(.leading, 14)
           .padding(.bottom, 10)
-        if !model.locked { hint.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 10) }
+        if !model.locked {
+          hint
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .padding(.top, 48)
+            .padding(.leading, 12)
+            .padding(.trailing, Self.controlsWidth + 24)
+        }
         if let code = model.status.pairingCode, !pairingHidden {
           PairingCard(code: code) { pairingHidden = true }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -61,23 +69,28 @@ struct CameraScreen: View {
 
   // MARK: - Pieces
 
+  /// The column of buttons on the right; the status bar and hint stop short of it.
+  private static let controlsWidth: CGFloat = 130
+
   private var controls: some View {
     VStack(spacing: 14) {
-      Button { showSettings = true } label: {
-        Image(systemName: "gearshape.fill").font(.title2).frame(width: 52, height: 52)
-      }
-      .buttonStyle(.bordered).clipShape(Circle())
-
-      Button { showTimes = true } label: {
-        VStack(spacing: 0) {
-          Image(systemName: "list.bullet").font(.title3)
-          Text("\(model.crossings.count)").font(.caption2.monospacedDigit())
+      HStack(spacing: 10) {
+        Button { showSettings = true } label: {
+          Image(systemName: "gearshape.fill").font(.title3).frame(width: 40, height: 40)
         }
-        .frame(width: 52, height: 52)
-      }
-      .buttonStyle(.bordered).clipShape(Circle())
+        .buttonStyle(.bordered).clipShape(Circle())
+        .accessibilityLabel("Settings")
 
-      Spacer().frame(height: 8)
+        Button { showTimes = true } label: {
+          VStack(spacing: 0) {
+            Image(systemName: "list.bullet").font(.callout)
+            Text("\(model.crossings.count)").font(.caption2.monospacedDigit())
+          }
+          .frame(width: 40, height: 40)
+        }
+        .buttonStyle(.bordered).clipShape(Circle())
+        .accessibilityLabel("Times")
+      }
 
       Button { model.tap() } label: {
         Text("Tap").font(.title2.bold()).frame(width: 96, height: 96)
@@ -112,6 +125,7 @@ struct CameraScreen: View {
         .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
       }
     }
+    .allowsHitTesting(false) // The zone handles can sit underneath.
   }
 
   private func label(_ r: CrossingRecord) -> String {
@@ -131,6 +145,7 @@ struct CameraScreen: View {
       .frame(maxWidth: 460)
       .padding(10)
       .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
+      .allowsHitTesting(false)
   }
 
   private var noCamera: some View {
@@ -226,7 +241,8 @@ struct LineOverlay: View {
           .background(.black.opacity(0.6), in: Capsule())
       }
       .disabled(model.locked)
-      .position(x: x, y: max(rect.minY + 30, top - 28))
+      // Below the zone: the status bar and the hint use the top.
+      .position(x: x, y: min(rect.maxY - 30, bottom + 28))
 
       // Heads, while lining up (or always, if asked).
       if model.settings.showDetections {

@@ -46,8 +46,8 @@ import Testing
 }
 
 @Suite struct DiskQueueTests {
-  func tempDir() -> URL {
-    FileManager.default.temporaryDirectory.appending(path: "camerakit-\(UUID().uuidString)")
+  func tempDir() -> URL { // A space in the path, as in iOS's Application Support folder.
+    FileManager.default.temporaryDirectory.appending(path: "Application Support/camerakit-\(UUID().uuidString)")
   }
 
   @Test func survivesReopening() async throws {
