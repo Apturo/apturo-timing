@@ -1,0 +1,536 @@
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  delayFrom, fillBibs, nextBib, parseBibList, parseClock, parseEntryList, parseMinutes, renumber, type Row, scheduleFrom,
+} from '@apturo-timing/race-sheet';
+import {
+  type AddRunsRequest, type AddRunsResponse, Bib, type CellChange, ChannelRef, type ChangesResponse, type CopyCompetitors, type Course,
+  type CreateEventRequest, type CreatePointRequest, type CreateSetRequest, type EntryRow, type EventDetail, type EventSummary, type Gate,
+  Role, type Run, RunStatus, type RunSet, Sched, type Section, type SlalomClass, type TimingPoint,
+} from '@apturo-timing/slalom-client';
+import { asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { DB, type Db } from '../db/db.module.js';
+import { classes, events, gates, paddlers, runs, sections, sets, timingPoints } from '../db/schema.js';
+import { cellKey, forceCell, historySeq, record, refuseStale, type Tx, type Who, writeCell } from './cells.js';
+
+type EventRow = typeof events.$inferSelect;
+type RunRow = typeof runs.$inferSelect;
+type PaddlerRow = typeof paddlers.$inferSelect;
+
+const toEvent = (e: EventRow): EventSummary => ({
+  id: e.id, name: e.name, date: e.date, timeZone: e.timeZone, liveSetId: e.liveSetId, createdBy: e.createdBy,
+  createdAt: e.createdAt.toISOString(), version: e.version, liveVersion: e.liveVersion,
+});
+const toPoint = (p: typeof timingPoints.$inferSelect): TimingPoint => ({
+  id: p.id, name: p.name, role: p.role, channels: p.channels, position: p.position, version: p.version,
+});
+const toClass = (c: typeof classes.$inferSelect): SlalomClass => ({ id: c.id, name: c.name, position: c.position, version: c.version });
+const toRun = (r: RunRow, p: PaddlerRow): Run => ({
+  id: r.id, setId: r.setId, bib: r.bib, paddlerId: p.id, name: p.name, club: p.club, classId: r.classId, sched: r.sched,
+  label: r.label, status: r.status, note: r.note,
+  versions: {
+    order: r.positionVersion, bib: r.bibVersion, name: p.version, club: p.version, class: r.classVersion, sched: r.schedVersion,
+    label: r.labelVersion, status: r.statusVersion, note: r.noteVersion,
+  },
+});
+/** A run as the race sheet's shared rules see it (bibs, start times). */
+const asRow = (r: RunRow): Row => ({ id: r.id, bib: r.bib, name: '', sched: r.sched, label: r.label, status: r.status === 'DSQ' ? 'DNF' : r.status, locked: false, copied: false });
+
+/** 10:00 → 10:00:00, the way the race sheet keeps scheduled starts. */
+const normSched = (s: string) => (s && s.split(':').length === 2 ? `${s}:00` : s);
+
+/** A value for a field, checked; a 400 with the reason otherwise. */
+function check<T>(schema: z.ZodType<T>, value: unknown): T {
+  const r = schema.safeParse(value);
+  if (!r.success) throw new BadRequestException(r.error.issues[0]?.message ?? 'Invalid value');
+  return r.data;
+}
+
+/** The gates and sections of a course, checked: sections are in order, don't overlap and cover every gate. */
+function course(c: z.output<typeof Course>): { gates: Gate[]; sections: Section[] } {
+  const gs: Gate[] = typeof c.gates === 'number'
+    ? Array.from({ length: c.gates }, (_, i) => ({ number: i + 1, kind: 'down' as const }))
+    : [...c.gates].sort((a, b) => a.number - b.number);
+  gs.forEach((g, i) => { if (g.number !== i + 1) throw new BadRequestException('Gates are numbered 1, 2, 3… with none missing'); });
+  const secs = c.sections.map((s, i) => ({ number: i + 1, first: s.first, last: s.last }));
+  let next = 1;
+  for (const s of secs) {
+    if (s.first !== next || s.last < s.first || s.last > gs.length) {
+      throw new BadRequestException(`Sections split the course in order: section ${s.number} should start at gate ${next} and end at or before gate ${gs.length}`);
+    }
+    next = s.last + 1;
+  }
+  if (secs.length && next !== gs.length + 1) throw new BadRequestException(`The sections stop at gate ${next - 1}: every gate needs a section (the course has ${gs.length})`);
+  return { gates: gs, sections: secs };
+}
+
+@Injectable()
+export class RaceService {
+  constructor(@Inject(DB) private readonly db: Db) {}
+
+  // ---------- reading ----------
+
+  async list(): Promise<EventSummary[]> {
+    const rows = await this.db.select().from(events).orderBy(sql`${events.date} DESC NULLS LAST`, desc(events.createdAt));
+    return rows.map(toEvent);
+  }
+
+  private async eventRow(db: Db | Tx, id: string): Promise<EventRow> {
+    const [e] = await db.select().from(events).where(eq(events.id, id));
+    if (!e) throw new NotFoundException('No such event');
+    return e;
+  }
+
+  private async setsOf(db: Db | Tx, eventId: string): Promise<RunSet[]> {
+    const ss = await db.select().from(sets).where(eq(sets.eventId, eventId)).orderBy(asc(sets.position));
+    if (!ss.length) return [];
+    const ids = ss.map((s) => s.id);
+    const [gs, secs] = await Promise.all([
+      db.select().from(gates).where(inArray(gates.setId, ids)).orderBy(asc(gates.number)),
+      db.select().from(sections).where(inArray(sections.setId, ids)).orderBy(asc(sections.number)),
+    ]);
+    return ss.map((s) => ({
+      id: s.id, name: s.name, position: s.position, version: s.version, courseVersion: s.courseVersion,
+      gates: gs.filter((g) => g.setId === s.id).map((g) => ({ number: g.number, kind: g.kind })),
+      sections: secs.filter((x) => x.setId === s.id).map((x) => ({ number: x.number, first: x.firstGate, last: x.lastGate })),
+    }));
+  }
+
+  private async runsOf(db: Db | Tx, where: { eventId?: string; setId?: string; ids?: string[] }): Promise<Run[]> {
+    const cond = where.ids ? inArray(runs.id, where.ids) : where.setId ? eq(runs.setId, where.setId) : eq(runs.eventId, where.eventId!);
+    const rows = await db.select({ r: runs, p: paddlers }).from(runs).innerJoin(paddlers, eq(paddlers.id, runs.paddlerId))
+      .where(cond).orderBy(asc(runs.setId), asc(runs.position));
+    return rows.map(({ r, p }) => toRun(r, p));
+  }
+
+  private async run(db: Db | Tx, id: string): Promise<Run> {
+    const [r] = await this.runsOf(db, { ids: [id] });
+    if (!r) throw new NotFoundException('No such run');
+    return r;
+  }
+
+  async detail(id: string): Promise<EventDetail> {
+    const e = await this.eventRow(this.db, id);
+    const [points, cls, ss, rs, seq] = await Promise.all([
+      this.db.select().from(timingPoints).where(eq(timingPoints.eventId, id)).orderBy(asc(timingPoints.position)),
+      this.db.select().from(classes).where(eq(classes.eventId, id)).orderBy(asc(classes.position)),
+      this.setsOf(this.db, id),
+      this.runsOf(this.db, { eventId: id }),
+      historySeq(this.db, id),
+    ]);
+    // Runs grouped by set in the sets' order, each in start order.
+    const order = new Map(ss.map((s, i) => [s.id, i]));
+    rs.sort((a, b) => (order.get(a.setId) ?? 0) - (order.get(b.setId) ?? 0));
+    return { event: toEvent(e), points: points.map(toPoint), classes: cls.map(toClass), sets: ss, runs: rs, historySeq: seq };
+  }
+
+  // ---------- events ----------
+
+  async createEvent(actor: string, req: z.output<typeof CreateEventRequest>): Promise<EventDetail> {
+    const id = await this.db.transaction(async (tx) => {
+      const [e] = await tx.insert(events).values({ name: req.name, date: req.date ?? null, timeZone: req.timeZone ?? null, createdBy: actor }).returning();
+      const who: Who = { eventId: e!.id, actor, reason: 'created' };
+      await record(tx, who, cellKey('event', e!.id), null, { name: req.name }, 1);
+      if (req.copyFrom) await this.copySetup(tx, req.copyFrom, e!.id, who);
+      return e!.id;
+    });
+    return this.detail(id);
+  }
+
+  /** Another event's timing points, classes and sets (with their courses), never its runs. */
+  private async copySetup(tx: Tx, fromId: string, toId: string, who: Who): Promise<void> {
+    await this.eventRow(tx, fromId);
+    const pts = await tx.select().from(timingPoints).where(eq(timingPoints.eventId, fromId));
+    if (pts.length) await tx.insert(timingPoints).values(pts.map((p) => ({ eventId: toId, name: p.name, role: p.role, channels: p.channels, position: p.position })));
+    const cls = await tx.select().from(classes).where(eq(classes.eventId, fromId));
+    if (cls.length) await tx.insert(classes).values(cls.map((c) => ({ eventId: toId, name: c.name, position: c.position })));
+    for (const s of await this.setsOf(tx, fromId)) {
+      const [n] = await tx.insert(sets).values({ eventId: toId, name: s.name, position: s.position }).returning();
+      await this.writeCourse(tx, n!.id, { gates: s.gates, sections: s.sections });
+    }
+    await record(tx, who, cellKey('event', toId, 'setup'), null, { copiedFrom: fromId }, null);
+  }
+
+  async changeEvent(id: string, actor: string, c: CellChange): Promise<EventSummary> {
+    const value = c.field === 'name' ? check(z.string().trim().min(1).max(80), c.value)
+      : c.field === 'date' ? check(z.iso.date().nullable(), c.value)
+        : c.field === 'timeZone' ? check(z.string().max(64).nullable(), c.value)
+          : (() => { throw new BadRequestException('An event\'s name, date or timeZone can be changed here'); })();
+    await this.db.transaction((tx) => writeCell(tx, { eventId: id, actor }, 'event', id, c.field, value, c.version, `the event's ${c.field === 'timeZone' ? 'time zone' : c.field}`));
+    return toEvent(await this.eventRow(this.db, id));
+  }
+
+  /** Make a set live (or none: stopped). Impulses then go to that set's runs. */
+  async setLive(id: string, actor: string, setId: string | null, version: number): Promise<EventSummary> {
+    if (setId) {
+      const [s] = await this.db.select({ eventId: sets.eventId }).from(sets).where(eq(sets.id, setId));
+      if (!s || s.eventId !== id) throw new NotFoundException('No such set in this event');
+    }
+    await this.db.transaction((tx) => writeCell(tx, { eventId: id, actor }, 'event', id, 'live', setId, version, 'which set is live'));
+    return toEvent(await this.eventRow(this.db, id));
+  }
+
+  // ---------- timing points ----------
+
+  async addPoint(eventId: string, actor: string, req: z.output<typeof CreatePointRequest>): Promise<TimingPoint> {
+    await this.eventRow(this.db, eventId);
+    return this.db.transaction(async (tx) => {
+      const [m] = await tx.select({ p: sql<number>`coalesce(max(${timingPoints.position}), 0)` }).from(timingPoints).where(eq(timingPoints.eventId, eventId));
+      const [p] = await tx.insert(timingPoints).values({ eventId, name: req.name, role: req.role, channels: req.channels, position: Number(m?.p ?? 0) + 1 }).returning();
+      await record(tx, { eventId, actor, reason: 'added' }, cellKey('point', p!.id), null, { name: req.name, role: req.role, channels: req.channels }, 1);
+      return toPoint(p!);
+    });
+  }
+
+  private async pointRow(id: string) {
+    const [p] = await this.db.select().from(timingPoints).where(eq(timingPoints.id, id));
+    if (!p) throw new NotFoundException('No such timing point');
+    return p;
+  }
+
+  async changePoint(id: string, actor: string, c: CellChange): Promise<TimingPoint> {
+    const p = await this.pointRow(id);
+    const value = c.field === 'name' ? check(z.string().trim().min(1).max(80), c.value)
+      : c.field === 'role' ? check(Role, c.value)
+        : c.field === 'channels' ? check(z.array(ChannelRef).max(8), c.value)
+          : c.field === 'position' ? check(z.number(), c.value)
+            : (() => { throw new BadRequestException('A timing point\'s name, role, channels or position can be changed'); })();
+    await this.db.transaction((tx) => writeCell(tx, { eventId: p.eventId, actor }, 'point', id, c.field, value, c.version, `${p.name}'s ${c.field}`));
+    return toPoint(await this.pointRow(id));
+  }
+
+  async removePoint(id: string, actor: string, version: number): Promise<void> {
+    const p = await this.pointRow(id);
+    await this.db.transaction(async (tx) => {
+      const [row] = await tx.select().from(timingPoints).where(eq(timingPoints.id, id)).for('update');
+      if (!row) return;
+      if (row.version !== version) throw new ConflictException({ message: `${p.name} was changed a moment ago. Check it and try again.` });
+      await tx.delete(timingPoints).where(eq(timingPoints.id, id));
+      await record(tx, { eventId: p.eventId, actor, reason: 'removed' }, cellKey('point', id), { name: p.name, role: p.role }, null, null);
+    });
+  }
+
+  // ---------- classes ----------
+
+  async addClass(eventId: string, actor: string, name: string): Promise<SlalomClass> {
+    await this.eventRow(this.db, eventId);
+    return this.db.transaction(async (tx) => {
+      const [c] = await this.newClasses(tx, eventId, actor, [name]);
+      if (!c) throw new ConflictException({ message: `There's already a class called ${name}` });
+      return c;
+    });
+  }
+
+  /** Add the classes not in the event yet (by name, ignoring case), in the order given. */
+  private async newClasses(tx: Tx, eventId: string, actor: string, names: string[]): Promise<SlalomClass[]> {
+    const have = await tx.select().from(classes).where(eq(classes.eventId, eventId));
+    const known = new Set(have.map((c) => c.name.toLowerCase()));
+    let pos = Math.max(0, ...have.map((c) => c.position));
+    const out: SlalomClass[] = [];
+    for (const n of names) {
+      if (!n || known.has(n.toLowerCase())) continue;
+      known.add(n.toLowerCase());
+      const [c] = await tx.insert(classes).values({ eventId, name: n, position: ++pos }).returning();
+      await record(tx, { eventId, actor, reason: 'added' }, cellKey('class', c!.id), null, { name: n }, 1);
+      out.push(toClass(c!));
+    }
+    return out;
+  }
+
+  private async classRow(id: string) {
+    const [c] = await this.db.select().from(classes).where(eq(classes.id, id));
+    if (!c) throw new NotFoundException('No such class');
+    return c;
+  }
+
+  async changeClass(id: string, actor: string, c: CellChange): Promise<SlalomClass> {
+    const cl = await this.classRow(id);
+    const value = c.field === 'name' ? check(z.string().trim().min(1).max(24), c.value)
+      : c.field === 'position' ? check(z.number(), c.value)
+        : (() => { throw new BadRequestException('A class\'s name or position can be changed'); })();
+    try {
+      await this.db.transaction((tx) => writeCell(tx, { eventId: cl.eventId, actor }, 'class', id, c.field, value, c.version, `the class ${cl.name}'s ${c.field}`));
+    } catch (e) {
+      if ((e as { cause?: { code?: string } }).cause?.code === '23505') throw new ConflictException({ message: `There's already a class called ${String(value)}` });
+      throw e;
+    }
+    return toClass(await this.classRow(id));
+  }
+
+  async removeClass(id: string, actor: string, version: number): Promise<void> {
+    const cl = await this.classRow(id);
+    await this.db.transaction(async (tx) => {
+      const [row] = await tx.select().from(classes).where(eq(classes.id, id)).for('update');
+      if (!row) return;
+      if (row.version !== version) throw new ConflictException({ message: `The class ${cl.name} was changed a moment ago. Check it and try again.` });
+      const [used] = await tx.select({ n: sql<number>`count(*)::int` }).from(runs).where(eq(runs.classId, id));
+      if (used!.n) throw new ConflictException({ message: `${used!.n} run${used!.n === 1 ? ' is' : 's are'} in ${cl.name}. Move them to another class first.` });
+      await tx.delete(classes).where(eq(classes.id, id));
+      await record(tx, { eventId: cl.eventId, actor, reason: 'removed' }, cellKey('class', id), { name: cl.name }, null, null);
+    });
+  }
+
+  // ---------- sets and courses ----------
+
+  private async writeCourse(tx: Tx, setId: string, c: { gates: Gate[]; sections: Section[] }): Promise<void> {
+    await tx.delete(gates).where(eq(gates.setId, setId));
+    await tx.delete(sections).where(eq(sections.setId, setId));
+    if (c.gates.length) await tx.insert(gates).values(c.gates.map((g) => ({ setId, number: g.number, kind: g.kind })));
+    if (c.sections.length) await tx.insert(sections).values(c.sections.map((s) => ({ setId, number: s.number, firstGate: s.first, lastGate: s.last })));
+  }
+
+  async addSet(eventId: string, actor: string, req: z.output<typeof CreateSetRequest>): Promise<{ set: RunSet; runs: Run[] }> {
+    await this.eventRow(this.db, eventId);
+    const crs = req.course ? course(req.course) : { gates: [], sections: [] };
+    const setId = await this.db.transaction(async (tx) => {
+      const [m] = await tx.select({ p: sql<number>`coalesce(max(${sets.position}), 0)` }).from(sets).where(eq(sets.eventId, eventId));
+      const [s] = await tx.insert(sets).values({ eventId, name: req.name, position: Number(m?.p ?? 0) + 1 }).returning();
+      const who: Who = { eventId, actor, reason: 'added' };
+      await this.writeCourse(tx, s!.id, crs);
+      await record(tx, who, cellKey('set', s!.id), null, { name: req.name, gates: crs.gates.length, sections: crs.sections.length }, 1);
+      if (req.copyFrom) await this.copyCompetitors(tx, eventId, s!.id, req.copyFrom, who);
+      return s!.id;
+    });
+    const set = (await this.setsOf(this.db, eventId)).find((s) => s.id === setId)!;
+    return { set, runs: await this.runsOf(this.db, { setId }) };
+  }
+
+  /** A new set's competitors from another set: each run's competitor, class and bib (or a fresh bib), in the same or reverse order. */
+  private async copyCompetitors(tx: Tx, eventId: string, setId: string, c: z.output<typeof CopyCompetitors>, who: Who): Promise<void> {
+    const [src] = await tx.select().from(sets).where(eq(sets.id, c.setId));
+    if (!src || src.eventId !== eventId) throw new NotFoundException('No such set to copy from');
+    const from = await tx.select().from(runs).where(eq(runs.setId, c.setId)).orderBy(asc(runs.position));
+    const list = c.order === 'reverse' ? [...from].reverse() : from;
+    let n = c.firstBib;
+    const fresh = new Map<string, string>();
+    for (const [i, r] of list.entries()) {
+      // A competitor with two runs in the source set (same bib) keeps one bib in the new set.
+      const bib = c.bibs === 'keep' ? r.bib : fresh.get(r.bib) ?? (fresh.set(r.bib, String(n++)), fresh.get(r.bib)!);
+      const [x] = await tx.insert(runs).values({ eventId, setId, position: i + 1, bib, paddlerId: r.paddlerId, classId: r.classId }).returning();
+      await record(tx, who, cellKey('run', x!.id), null, { bib, paddlerId: r.paddlerId, classId: r.classId, copiedFrom: r.id }, 1);
+    }
+  }
+
+  private async setRow(db: Db | Tx, id: string) {
+    const [s] = await db.select().from(sets).where(eq(sets.id, id));
+    if (!s) throw new NotFoundException('No such set');
+    return s;
+  }
+
+  async changeSet(id: string, actor: string, c: CellChange): Promise<RunSet> {
+    const s = await this.setRow(this.db, id);
+    const value = c.field === 'name' ? check(z.string().trim().min(1).max(40), c.value)
+      : c.field === 'position' ? check(z.number(), c.value)
+        : (() => { throw new BadRequestException('A set\'s name or position can be changed here; its course with PUT …/course'); })();
+    await this.db.transaction((tx) => writeCell(tx, { eventId: s.eventId, actor }, 'set', id, c.field, value, c.version, `${s.name}'s ${c.field}`));
+    return (await this.setsOf(this.db, s.eventId)).find((x) => x.id === id)!;
+  }
+
+  /**
+   * Replace a set's gates and sections, if nobody changed them since `version`. (Once judges
+   * mark gates, a course can only change before the set has marks.)
+   */
+  async setCourse(id: string, actor: string, req: z.output<typeof Course> & { version: number }): Promise<RunSet> {
+    const s = await this.setRow(this.db, id);
+    const crs = course(req);
+    await this.db.transaction(async (tx) => {
+      const [row] = await tx.select().from(sets).where(eq(sets.id, id)).for('update');
+      if (!row) throw new NotFoundException('No such set');
+      const before = (await this.setsOf(tx, s.eventId)).find((x) => x.id === id)!;
+      if (JSON.stringify({ g: before.gates, s: before.sections }) === JSON.stringify({ g: crs.gates, s: crs.sections })) return;
+      if (row.courseVersion !== req.version) {
+        throw new ConflictException({
+          message: `${s.name}'s course was changed a moment ago (it has ${before.gates.length} gates in ${before.sections.length || 1} section${before.sections.length === 1 ? '' : 's'}). It's showing now.`,
+          current: { value: { gates: before.gates, sections: before.sections }, version: row.courseVersion, by: null, at: null },
+        });
+      }
+      await this.writeCourse(tx, id, crs);
+      await tx.update(sets).set({ courseVersion: row.courseVersion + 1 }).where(eq(sets.id, id));
+      await record(tx, { eventId: s.eventId, actor }, cellKey('set', id, 'course'), { gates: before.gates, sections: before.sections }, crs, row.courseVersion + 1);
+    });
+    return (await this.setsOf(this.db, s.eventId)).find((x) => x.id === id)!;
+  }
+
+  async removeSet(id: string, actor: string, version: number): Promise<void> {
+    const s = await this.setRow(this.db, id);
+    await this.db.transaction(async (tx) => {
+      const [row] = await tx.select().from(sets).where(eq(sets.id, id)).for('update');
+      if (!row) return;
+      if (row.version !== version) throw new ConflictException({ message: `${s.name} was changed a moment ago. Check it and try again.` });
+      const e = await this.eventRow(tx, s.eventId);
+      if (e.liveSetId === id) throw new ConflictException({ message: `${s.name} is live. Stop it, or make another set live, first.` });
+      await tx.delete(sets).where(eq(sets.id, id));
+      await record(tx, { eventId: s.eventId, actor, reason: 'removed' }, cellKey('set', id), { name: s.name }, null, null);
+    });
+  }
+
+  // ---------- runs ----------
+
+  /** Add runs to the end of a set, from pasted text or rows. Lines already in the set (same bib and start) are skipped. */
+  async addRuns(setId: string, actor: string, req: z.output<typeof AddRunsRequest>): Promise<AddRunsResponse> {
+    const s = await this.setRow(this.db, setId);
+    let skipped = 0;
+    let rows: z.output<typeof EntryRow>[];
+    if (req.text !== undefined) {
+      const lines = req.text.split(/\r?\n/).filter((l) => l.trim()).length;
+      rows = parseEntryList(req.text).map((r) => ({ ...r, sched: r.sched, cls: r.cls, club: r.club }));
+      skipped = Math.max(0, lines - rows.length - (/^[^\d]/.test(req.text.trim()) ? 1 : 0));
+    } else rows = req.rows!;
+    for (const r of rows) {
+      if (r.bib) check(Bib, r.bib);
+      check(Sched, r.sched);
+    }
+    const missing = parseBibList(req.missing);
+    if (!missing) throw new BadRequestException('Missing bibs look like 7, 12, 20-25');
+
+    const ids = await this.db.transaction(async (tx) => {
+      // One add at a time per set, so two pastes don't interleave or take the same bibs.
+      await tx.select({ id: sets.id }).from(sets).where(eq(sets.id, setId)).for('update');
+      const existing = await tx.select().from(runs).where(eq(runs.setId, setId)).orderBy(asc(runs.position));
+      const have = new Set(existing.map((r) => `${r.bib}|${r.sched}`));
+      const fresh = rows.filter((r) => !(r.bib && have.has(`${r.bib}|${normSched(r.sched)}`)));
+      skipped += rows.length - fresh.length;
+      const numbered = fillBibs(fresh, req.firstBib ?? nextBib(existing), missing, existing) as typeof fresh;
+      const who: Who = { eventId: s.eventId, actor, reason: 'added' };
+      const added = await this.newClasses(tx, s.eventId, actor, numbered.map((r) => r.cls));
+      const cls = await tx.select().from(classes).where(eq(classes.eventId, s.eventId));
+      const classId = (n: string) => (n ? cls.find((c) => c.name.toLowerCase() === n.toLowerCase())?.id ?? null : null);
+      const people = await tx.select().from(paddlers).where(eq(paddlers.eventId, s.eventId));
+      const key = (name: string, club: string) => `${name.toLowerCase()}|${club.toLowerCase()}`;
+      const byKey = new Map(people.map((p) => [key(p.name, p.club), p.id]));
+      let pos = Math.max(0, ...existing.map((r) => r.position));
+      const out: string[] = [];
+      for (const r of numbered) {
+        let pid = byKey.get(key(r.name, r.club));
+        if (!pid) {
+          const [p] = await tx.insert(paddlers).values({ eventId: s.eventId, name: r.name, club: r.club }).returning({ id: paddlers.id });
+          pid = p!.id;
+          byKey.set(key(r.name, r.club), pid);
+        }
+        const [x] = await tx.insert(runs).values({
+          eventId: s.eventId, setId, position: ++pos, bib: r.bib, paddlerId: pid, classId: classId(r.cls), sched: normSched(r.sched), label: r.label,
+        }).returning({ id: runs.id });
+        await record(tx, who, cellKey('run', x!.id), null, { bib: r.bib, name: r.name, club: r.club, cls: r.cls, sched: normSched(r.sched), label: r.label }, 1);
+        out.push(x!.id);
+      }
+      return { out, added };
+    });
+    return { runs: ids.out.length ? await this.runsOf(this.db, { ids: ids.out }) : [], classesAdded: ids.added, skipped };
+  }
+
+  private async runRow(db: Db | Tx, id: string): Promise<RunRow> {
+    const [r] = await db.select().from(runs).where(eq(runs.id, id));
+    if (!r) throw new NotFoundException('No such run');
+    return r;
+  }
+
+  /** Change one field of a run. Name and club are the paddler's, so they change on all their runs. */
+  async changeRun(id: string, actor: string, c: CellChange): Promise<Run> {
+    const r = await this.runRow(this.db, id);
+    const who: Who = { eventId: r.eventId, actor };
+    const [p] = await this.db.select({ name: paddlers.name }).from(paddlers).where(eq(paddlers.id, r.paddlerId));
+    // Named by bib, except the bib itself (and the name), which are named by the person.
+    const label = (f: string) => (f === 'bib' || f === 'name' ? `${p?.name ?? `bib ${r.bib}`}'s ${f}` : `bib ${r.bib}'s ${f}`);
+    await this.db.transaction(async (tx) => {
+      switch (c.field) {
+        case 'name': return writeCell(tx, who, 'paddler', r.paddlerId, 'name', check(z.string().trim().min(1).max(60), c.value), c.version, label('name'));
+        case 'club': return writeCell(tx, who, 'paddler', r.paddlerId, 'club', check(z.string().trim().max(60), c.value), c.version, label('club'));
+        case 'bib': return writeCell(tx, who, 'run', id, 'bib', check(Bib, c.value), c.version, label('bib'));
+        case 'sched': return writeCell(tx, who, 'run', id, 'sched', normSched(check(Sched, c.value)), c.version, label('start time'));
+        case 'label': return writeCell(tx, who, 'run', id, 'label', check(z.string().trim().max(24), c.value), c.version, label('run label'));
+        case 'status': return writeCell(tx, who, 'run', id, 'status', check(RunStatus, c.value), c.version, label('status'));
+        case 'note': return writeCell(tx, who, 'run', id, 'note', check(z.string().trim().max(200), c.value), c.version, label('note'));
+        case 'class': {
+          const v = check(z.uuid().nullable(), c.value);
+          if (v) {
+            const [cl] = await tx.select({ eventId: classes.eventId }).from(classes).where(eq(classes.id, v));
+            if (!cl || cl.eventId !== r.eventId) throw new BadRequestException('No such class in this event');
+          }
+          return writeCell(tx, who, 'run', id, 'class', v, c.version, label('class'));
+        }
+        default: throw new BadRequestException('A run\'s name, club, bib, class, sched, label, status or note can be changed here; its place with …/move');
+      }
+    });
+    return this.run(this.db, id);
+  }
+
+  /** Move a run to another place in its set's start order (0 = first). Times and marks stay with the run. */
+  async moveRun(id: string, actor: string, to: number, version: number): Promise<Run> {
+    const r = await this.runRow(this.db, id);
+    await this.db.transaction(async (tx) => {
+      await tx.select({ id: sets.id }).from(sets).where(eq(sets.id, r.setId)).for('update');
+      const others = (await tx.select().from(runs).where(eq(runs.setId, r.setId)).orderBy(asc(runs.position))).filter((x) => x.id !== id);
+      const i = Math.min(Math.max(0, to), others.length);
+      const before = others[i - 1]?.position, after = others[i]?.position;
+      let pos = before === undefined ? (after === undefined ? 1 : after - 1) : after === undefined ? before + 1 : (before + after) / 2;
+      if (before !== undefined && after !== undefined && after - before < 1e-6) {
+        // Positions have got too close together: space them out again (the order doesn't change, so no versions do).
+        for (const [k, x] of others.entries()) await tx.update(runs).set({ position: (k + 1) * 2 }).where(eq(runs.id, x.id));
+        pos = i * 2 + 1;
+      }
+      await writeCell(tx, { eventId: r.eventId, actor }, 'run', id, 'order', pos, version, `bib ${r.bib}'s place in the start order`);
+    });
+    return this.run(this.db, id);
+  }
+
+  /** Remove a run, unless someone else changed any of its cells since `seen` (the newest change your screen had). */
+  async removeRun(id: string, actor: string, seen: string): Promise<void> {
+    const r = await this.runRow(this.db, id);
+    await this.db.transaction(async (tx) => {
+      const [row] = await tx.select().from(runs).where(eq(runs.id, id)).for('update');
+      if (!row) return;
+      const who: Who = { eventId: r.eventId, actor, reason: 'removed' };
+      await refuseStale(tx, who, ['bib', 'class', 'sched', 'label', 'status', 'note', 'order'].map((f) => cellKey('run', id, f)), seen);
+      await tx.delete(runs).where(eq(runs.id, id));
+      await record(tx, who, cellKey('run', id), { bib: r.bib, paddlerId: r.paddlerId }, null, null);
+    });
+  }
+
+  /** The runs of a set, locked, with the index of `fromRunId`. */
+  private async lockedSet(tx: Tx, setId: string, fromRunId: string): Promise<{ rows: RunRow[]; from: number; eventId: string }> {
+    const s = await this.setRow(tx, setId);
+    const rows = await tx.select().from(runs).where(eq(runs.setId, setId)).orderBy(asc(runs.position)).for('update');
+    const from = rows.findIndex((r) => r.id === fromRunId);
+    if (from < 0) throw new NotFoundException('That run isn\'t in this set');
+    return { rows, from, eventId: s.eventId };
+  }
+
+  private async bulk(setId: string, actor: string, seen: string, fromRunId: string, field: 'bib' | 'sched',
+    changes: (rows: RunRow[], from: number) => { runId: string; to: string }[]): Promise<ChangesResponse> {
+    const r = await this.db.transaction(async (tx) => {
+      const { rows, from, eventId } = await this.lockedSet(tx, setId, fromRunId);
+      const who: Who = { eventId, actor };
+      const ch = changes(rows, from);
+      await refuseStale(tx, who, ch.map((c) => cellKey('run', c.runId, field)), seen);
+      for (const c of ch) await forceCell(tx, who, 'run', c.runId, field, c.to);
+      return { changed: ch.length, eventId };
+    });
+    return { changed: r.changed, historySeq: await historySeq(this.db, r.eventId) };
+  }
+
+  /** Bibs…: renumber from a run on, in start order, skipping missing bibs (the race sheet's rule). */
+  async renumber(setId: string, actor: string, req: { fromRunId: string; first: number; missing: string; seen: string }): Promise<ChangesResponse> {
+    const missing = parseBibList(req.missing);
+    if (!missing) throw new BadRequestException('Missing bibs look like 7, 12, 20-25');
+    return this.bulk(setId, actor, req.seen, req.fromRunId, 'bib', (rows, from) =>
+      renumber(rows.map(asRow), from, req.first, missing).map((c) => ({ runId: c.rowId, to: c.to })));
+  }
+
+  /** Start times…: a first start and an interval from a run on. */
+  async startTimes(setId: string, actor: string, req: { fromRunId: string; first: string; interval: string; seen: string }): Promise<ChangesResponse> {
+    const first = parseClock(req.first), every = parseMinutes(req.interval);
+    if (first === null) throw new BadRequestException('The first start looks like 10:00 or 10:00:30');
+    if (every === null || every <= 0n) throw new BadRequestException('The interval looks like 1:00 (a minute) or 0:45');
+    return this.bulk(setId, actor, req.seen, req.fromRunId, 'sched', (rows, from) =>
+      scheduleFrom(rows.map(asRow), from, first, every, () => false).map((c) => ({ runId: c.rowId, to: c.to })));
+  }
+
+  /** Delay from here: push every start from a run on back (or forward) by a time. */
+  async delay(setId: string, actor: string, req: { fromRunId: string; by: string; seen: string }): Promise<ChangesResponse> {
+    const by = parseMinutes(req.by);
+    if (by === null || by === 0n) throw new BadRequestException('The delay looks like 2:00 (two minutes), or -1:00 to bring starts forward');
+    return this.bulk(setId, actor, req.seen, req.fromRunId, 'sched', (rows, from) =>
+      delayFrom(rows.map(asRow), from, by, () => false).map((c) => ({ runId: c.rowId, to: c.to })));
+  }
+}
+

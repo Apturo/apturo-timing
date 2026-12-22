@@ -285,6 +285,9 @@ importers:
       '@apturo-timing/race-sheet':
         specifier: workspace:*
         version: link:../../packages/race-sheet
+      '@apturo-timing/slalom-client':
+        specifier: workspace:*
+        version: link:../../packages/slalom-client
       '@nestjs/common':
         specifier: ^12.6.3
         version: 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0)
@@ -459,6 +462,12 @@ importers:
       '@apturo-timing/ledger-client':
         specifier: workspace:*
         version: link:../ledger-client
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/slalom-client:
+    dependencies:
       zod:
         specifier: ^4.6.7
         version: 4.6.7

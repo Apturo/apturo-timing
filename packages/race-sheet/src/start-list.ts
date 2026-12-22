@@ -3,6 +3,9 @@ import type { Row } from './state.js';
 
 export interface PastedRow { bib: string; name: string; sched: string; label: string }
 
+/** A pasted line for the slalom app: the race sheet's fields, plus class and club (from a header row). */
+export interface PastedEntry extends PastedRow { cls: string; club: string }
+
 const isSched = (t: string) => /^\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(t);
 const sched = (t: string) => (t.length <= 5 ? t + ':00' : t);
 const isBib = (t: string) => /^[A-Za-z0-9-]{1,12}$/.test(t) && /\d/.test(t);
@@ -10,11 +13,13 @@ const isBib = (t: string) => /^[A-Za-z0-9-]{1,12}$/.test(t) && /\d/.test(t);
 const isRunLabel = (t: string) => /^(re-?run|run\s*\d+|r\d+|\d+(st|nd|rd|th)?\s*run|first|second|third)$/i.test(t);
 
 /** 'auto' (a blank header cell) is read like a line with no header; null is ignored. */
-type Field = 'bib' | 'name' | 'sched' | 'label' | 'auto' | null;
-/** What a header cell names. Anything else (club, class, country...) is ignored. */
+type Field = 'bib' | 'name' | 'sched' | 'label' | 'cls' | 'club' | 'auto' | null;
+/** What a header cell names. Anything else (country...) is ignored; the race sheet ignores class and club too. */
 function headerField(h: string): Field {
   const t = h.toLowerCase().replace(/[^a-z#]/g, '');
   if (!t) return 'auto';
+  if (/^(class|category|cat|division|event|boatclass)$/.test(t)) return 'cls';
+  if (/^(club|team)$/.test(t)) return 'club';
   if (/^(bib|bibno|bibnumber|no|number|num|#|startno|startnumber)$/.test(t)) return 'bib';
   if (/^(start|starttime|time|sched|scheduled|scheduledstart)$/.test(t)) return 'sched';
   if (/^(run|label|runlabel)$/.test(t)) return 'label';
@@ -39,7 +44,16 @@ function cellsOf(line: string): string[] {
  * Blank lines and unreadable lines are skipped.
  */
 export function parseStartList(text: string): PastedRow[] {
-  const out: PastedRow[] = [];
+  return parseEntryList(text).map(({ bib, name, sched, label }) => ({ bib, name, sched, label }));
+}
+
+/**
+ * The same as parseStartList, for the slalom app: also the class and club, when a header row
+ * names them (Class, Category; Club). Without a header they're '' (a class such as K1M can't be
+ * told from a bib).
+ */
+export function parseEntryList(text: string): PastedEntry[] {
+  const out: PastedEntry[] = [];
   let header: Field[] | null = null;
   for (const line of text.split(/\r?\n/)) {
     if (!line.trim()) continue;
@@ -51,13 +65,13 @@ export function parseStartList(text: string): PastedRow[] {
     // A header typed with spaces, or a one-column header such as "Name": skip it.
     if (!out.length && !header && !cells.length && line.trim().split(/\s+/).every((w) => { const f = headerField(w); return f !== null && f !== 'auto'; })) continue;
     const row = header && cells.length > 1 ? byHeader(cells, header) : cells.length > 1 ? byCells(cells) : byWords(line.trim().split(/\s+/));
-    if (row) out.push({ ...row, name: row.name.slice(0, 60), label: row.label.slice(0, 24) });
+    if (row) out.push({ ...row, name: row.name.slice(0, 60), label: row.label.slice(0, 24), cls: row.cls.slice(0, 24), club: row.club.slice(0, 60) });
   }
   return out;
 }
 
-function byHeader(cells: string[], fields: Field[]): PastedRow | null {
-  const r: PastedRow = { bib: '', name: '', sched: '', label: '' };
+function byHeader(cells: string[], fields: Field[]): PastedEntry | null {
+  const r: PastedEntry = { bib: '', name: '', sched: '', label: '', cls: '', club: '' };
   const names: string[] = [];
   cells.forEach((c, i) => {
     const f = fields[i] ?? 'auto';
@@ -71,15 +85,17 @@ function byHeader(cells: string[], fields: Field[]): PastedRow | null {
     else if (f === 'sched' && !r.sched && isSched(c)) r.sched = sched(c);
     else if (f === 'label' && !r.label) r.label = c;
     else if (f === 'name') names.push(c);
+    else if (f === 'cls' && !r.cls) r.cls = c;
+    else if (f === 'club' && !r.club) r.club = c;
   });
   r.name = names.join(' ');
   // A bib that isn't one (a note, "bad") skips the line; no bib at all needs a name.
   return r.bib ? (isBib(r.bib) ? r : null) : r.name ? r : null;
 }
 
-function byCells(cells: string[]): PastedRow | null {
+function byCells(cells: string[]): PastedEntry | null {
   const [bib = '', ...rest] = isBib(cells[0] ?? '') ? cells : ['', ...cells];
-  const r: PastedRow = { bib, name: '', sched: '', label: '' };
+  const r: PastedEntry = { bib, name: '', sched: '', label: '', cls: '', club: '' };
   for (const c of rest) {
     if (!c) continue;
     if (!r.sched && isSched(c)) r.sched = sched(c);
@@ -90,9 +106,9 @@ function byCells(cells: string[]): PastedRow | null {
   return bib || r.name ? r : null;
 }
 
-function byWords(words: string[]): PastedRow | null {
+function byWords(words: string[]): PastedEntry | null {
   const [bib = '', ...rest] = isBib(words[0] ?? '') ? words : ['', ...words];
-  const r: PastedRow = { bib, name: '', sched: '', label: '' };
+  const r: PastedEntry = { bib, name: '', sched: '', label: '', cls: '', club: '' };
   const before: string[] = [], after: string[] = [];
   for (const w of rest) {
     if (!r.sched && isSched(w)) r.sched = sched(w);

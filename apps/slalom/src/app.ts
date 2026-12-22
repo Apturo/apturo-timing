@@ -7,6 +7,8 @@ import { DbModule } from './db/db.module.js';
 import { HealthController } from './health.controller.js';
 import { InfoController } from './info.controller.js';
 import { LedgerLink } from './ledger-link.js';
+import { RaceController } from './race/race.controller.js';
+import { RaceService } from './race/race.service.js';
 
 @Module({})
 export class SlalomModule {
@@ -15,8 +17,8 @@ export class SlalomModule {
       module: SlalomModule,
       global: true,
       imports: [DbModule],
-      controllers: [HealthController, InfoController],
-      providers: [{ provide: SLALOM_CONFIG, useValue: config }, LedgerLink],
+      controllers: [HealthController, InfoController, RaceController],
+      providers: [{ provide: SLALOM_CONFIG, useValue: config }, LedgerLink, RaceService],
       exports: [SLALOM_CONFIG],
     };
   }
@@ -26,10 +28,12 @@ export class SlalomModule {
 export async function createSlalomApp(config: SlalomConfig, opts: { logger?: false } = {}): Promise<NestExpressApplication> {
   const app = await NestFactory.create<NestExpressApplication>(SlalomModule.forRoot(config), {
     logger: opts.logger,
+    bodyParser: false,
     // Live-update streams never end by themselves; screens reconnect.
     forceCloseConnections: true,
   });
   app.getHttpAdapter().getInstance().disable('x-powered-by');
+  app.useBodyParser('json', { limit: '2mb' });
   app.enableShutdownHooks();
   return app;
 }
