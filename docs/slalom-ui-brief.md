@@ -17,7 +17,7 @@ The screens of **Apturo Slalom**, the canoe slalom program: it times each compet
 | **Crowd judge** | A spectator's phone, after scanning a QR code | The same as a gate judge, with no account and no training. Must make sense in five seconds. |
 | **Penalty controller** | Laptop or tablet | Gates where judges disagree, and a one-tap ruling. |
 | **Organiser** | Laptop at home the night before, or in the shed | Set up the race (or ask Claude to), make the next run's start list, publish results. |
-| **Paddlers and parents entering a race** | Phones, at home | The race's public entry page: sign in, pick classes, done in a minute. Their entries, and the start list when it's published. |
+| **Paddlers and parents entering a race** | Phones, at home | The public events list and event page: find the race, see when entries close and who has entered, and enter in a minute with the class already suggested. The start list and results later, on the same page. |
 | **Competitors, coaches, parents** | Phones, anywhere | Live results, checklists and published results (later). |
 
 ## Principles
@@ -45,7 +45,14 @@ Use the **Apturo design system** as the ledger console uses it (`apps/ledger-con
 5. **Results and decisions**: a live report (for example Run 1 + Run 2 added together), Copy for Excel, Publish (makes a PDF and a version), "changed since version 1" notice, and the decisions list: each report, promotion and publication with who made it and why, Claude's explanations quoted.
 6. **Next run from results** (promotion): pick a report, how many go through, start order (reverse of results), bibs (keep or renumber), first start and interval, preview of the new start list. Claude can fill it in.
 7. **Competition features**, when turned on: classes; sections and invited judges; checklists (the page, and the printed A4 sheet in batches every N finishers); run status (Unconfirmed, Unofficial with the enquiry window counting down, Enquiry, Official); the chief judge's view of enquiries.
-8. **The event page and entries**: the public event page (name, date, venue, note, Enter until entries close, then the start list; a link and QR code; links for officials); the event admin setting up entries (classes ticked from a ready-made list, limits, closing date two weeks before by default) and changing entries after they close (late entries); entering on a phone (sign in with a passkey, the suggested classes from the paddler's date of birth, confirm; a parent entering two children); the paddler's own entries; the organiser's list of entries per class; making the start list from entries (class order, draw or ranking, bibs, start times, gaps between classes, a warning when a paddler's two starts are too close).
+8. **Events and entries**, public, designed for phones first:
+   - **Events list**: upcoming events with dates, place and "Entries close Sun 7 March"; past events with results. No sign-in needed.
+   - **Event page**: the details, the closing date (impossible to miss), Enter, and who has entered, by class. States: entries open, closing soon, closed ("Contact the organiser to enter late"), start list published, racing, results.
+   - **Registering**, once: name, date of birth, men's or women's classes, club (optional). A parent adding two children.
+   - **Entering**: the class already suggested, easy to change, more than one allowed; says that names are shown publicly. A returning paddler does it in two taps.
+   - **My entries**: change or withdraw until entries close.
+   - **Officials' links** on the event page (timing shed, judges and the crowd judging QR code, penalty controller).
+   - **Organiser** (laptop): the event's details, classes ticked from a ready-made list (age limits included), and closing date (suggested two weeks before); draft and publish; entries per class, adding a late entry after closing; making the start list from entries (class order, draw or ranking, bibs, start times, gaps between classes, a warning when a paddler's two starts are too close).
 9. **Public live results (later)**: competitors and parents on phones.
 
 ## What we'd like back
