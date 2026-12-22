@@ -1,6 +1,6 @@
 # Slalom race compiler: storage and working together
 
-_Plan, December 2026. Status: **agreed** apart from formats and promotion, which are new (see the questions at the end); nothing built yet. See [Decisions](#decisions). This replaces the "every decision is saved and results are recalculated from them" idea in the race control section of [design.md](design.md)._
+_Plan, December 2026. Status: **agreed** apart from formats, promotion and competition features, which are new (see the questions at the end); nothing built yet. See [Decisions](#decisions). This replaces the "every decision is saved and results are recalculated from them" idea in the race control section of [design.md](design.md)._
 
 The slalom race compiler (race control) is the canoe slalom program: start lists, run times, gate penalties, totals, ranks and promotion. Its hardest requirement isn't the rules. It's **many people changing the same competitor's run at the same moment without getting in each other's way.**
 
@@ -186,6 +186,39 @@ Moving competitors on is **making a new set from a report**: who goes through (t
 
 Not covered yet: **team events** (three boats on one run) and **kayak cross** (a time trial, then head-to-head heats of four in brackets). They fit the same idea (a set and reports), but each needs its own building blocks.
 
+## Simple by default, competition features when you want them
+
+Apturo is meant to **encourage club racing**: someone should be able to start a club race in a few minutes without meeting anything they don't need. Formal competitions need more: checklists, official results, enquiries and protests, a chief judge. Those features are all there, but **off until an event turns them on**.
+
+### A club race (the default)
+
+- Make an event, paste or type the start list (bibs, or just names), pick the site and its Timys, set the number of gates, and race.
+- One set to start with; add more when you need them.
+- Penalties come from judges' phones (invited, or anyone with the QR code if crowd judging is on) or are typed in the timing shed.
+- Results update live as times and penalties arrive. There are no statuses to manage, nothing to approve and nothing to print.
+- Classes, sections, world rankings, NOCs and the chief judge's tools aren't shown.
+
+### Competition features (turned on per event)
+
+An event has a **level**: **Club** (the default), **Regional** or **ICF**, which turns on a sensible group of features. Each feature can also be turned on or off on its own. Claude can suggest the level from the race's invitation or rules ("this is an ICF ranking race, so I've turned on checklists and official results").
+
+- **Checklists.** When a run is complete (finished, every gate marked), its checklist (start, splits, finish, each gate's penalty, total) is **posted**: on a checklist screen and page for team leaders and coaches, and optionally printed in batches every N finishers. If anything on a posted run changes, it's marked **corrected** and posted again. Under ICF rules an enquiry must be made within 5 minutes of a run's checklist being posted.
+- **Official results.** Each run moves through:
+  - **Unconfirmed**: not complete yet, or a gate's judges are split or tied, or a penalty is under review.
+  - **Unofficial**: its checklist is posted. The enquiry window starts (5 minutes by default, set per event). Any change to the run starts it again.
+  - **Enquiry**: a team leader has enquired. The run waits for the chief judge's decision.
+  - **Official**: the window ended with no enquiry, or the chief judge has decided. Changing an official run needs the chief judge, and the change is recorded with a reason.
+
+  The same applies to a set's results as a whole (**unofficial results posted**, then the protest window, then **official**), which is what's published.
+- **Roles:** chief judge, penalty controller, video judges and an enquiry desk, as officials on the event.
+- **Classes, NOCs, world ranking and ICF exports.**
+
+How this fits the storage design: a run's status is **worked out** from its data and timestamps (complete, when its checklist was posted, any open enquiry, when the window ends), not a value people edit. An enquiry or a chief judge's decision is a record of its own. When official results are on, writes to an official run check the person's role as well as the cell's version.
+
+### Towards AI running the race
+
+The long-term goal is for **AI to run the whole race**: setting up the event and its level, promoting competitors, watching for problems (a beam firing twice, a split vote at a gate, a boat with no finish) and keeping officials informed. Until then the software has to be simple enough to run by hand with the defaults. Each step is built so that a person or Claude can do it through the same tools, and Claude's part can grow without changing how a club race looks.
+
 ## What this costs, compared with the race sheet
 
 - **No full history replay.** "What did the sheet look like at 10:42?" isn't free any more. `cell_history` can answer it for a run, which is what officials actually ask.
@@ -196,7 +229,7 @@ Not covered yet: **team events** (three boats on one run) and **kayak cross** (a
 
 1. **Runs and times.** Its own app and database, connecting to a ledger by URL and key, sets with gates and sections, start lists (pasted or through MCP), the placer, the timing shed screen, cell locking, history, undo and live updates.
 2. **Penalties.** The judges' web app (offline queue, sections), crowd judging with majority, and the penalty controller's screen.
-3. **Results and promotion.** Reports and their building blocks, the "New set from a report" dialog, the MCP tools for Claude to set up the next set, publishing results, and ICF export formats. Team events and kayak cross later.
+3. **Results and promotion.** Competition features (levels, checklists, official results, enquiries), reports and their building blocks, the "New set from a report" dialog, the MCP tools for Claude to set up the next set, publishing results, and ICF export formats. Team events and kayak cross later.
 4. **The site agent.** Start clock and GAZ boards at the course.
 
 ## Decisions
@@ -213,14 +246,16 @@ Agreed in December 2026:
 8. **Judges' devices reach the slalom app directly**: course Wi-Fi when it's at the course. A local slalom app with Apturo's online ledger is unlikely but supported.
 9. **A read-only key** for reading the ledger. The common case is Apturo's ledger with Apturo's hosted slalom app, and there **users configure nothing**: Apturo sets the key in both deployments. Self-hosters make one in the ledger console and paste it in once.
 10. **Formats aren't built into the code.** A set is one timed and judged run each. Reports combine sets (best of, sum, staged). Promotion makes a new set from a report, done by Claude through MCP from the current rules, asking the organiser where they leave a choice. A dialog in the app does the same without Claude.
+11. **Simple by default.** A club race shows none of the competition features. Checklists, official results (with an enquiry window), enquiries, the chief judge's tools, classes and ICF exports are turned on per event, by level (Club, Regional, ICF) or one by one.
 
 ## Ledger work this needs (in phase 1)
 
 - **Read-only keys**: a key that can only read impulses and uploaders. Apturo's hosted slalom app gets one through deployment secrets (it may read any uploader, as any signed-in person can find and follow one); self-hosters make one in the console's "Connect a slalom app", limited to the uploaders they choose.
 - **"Sign in with Apturo"**: the ledger as sign-in provider (OpenID Connect), so the hosted slalom app uses the same accounts and passkeys. The MCP plan's phase 3 (sign-in for ChatGPT and claude.ai) needs the same thing, so it's built once for both.
 
-## Open questions (formats and promotion)
+## Open questions (formats, promotion and competition features)
 
 1. **World ranking.** The ICF uses it for the first start order and for ties at a qualifying place. Should a start list carry each competitor's ranking (a column when pasting), or is that only needed for international races?
 2. **Which rules.** Should each event record which rules it runs under (ICF, a national federation's, or the club's own, with a link), so Claude and officials use the same ones?
-3. **Sum of runs.** The ICF counts the better of two runs. Do any of your races add two runs together, or is "best of" all that's needed?
+3. **Sum of runs.** The ICF counts the better of two runs. Do any of your races add two runs together, or is "best of" all that's needed?4. **Enquiry window.** 5 minutes by default (the ICF's time for an enquiry after a run's checklist is posted). Is that right for Regional races too, or should Regional use a different default?
+5. **Printing.** Do you still print checklists at races, or is a checklist page on phones and the screen enough?
