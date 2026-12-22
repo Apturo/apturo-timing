@@ -143,6 +143,16 @@ The compiler follows the ledger's impulses for its event's uploaders, and places
 - Tablets work **offline**: each mark is queued with an id chosen on the device (so a resend is stored once) and the version the judge saw. Because a judge only ever writes their own marks, a queued mark can only clash with their own mark made from another device.
 - The penalty controller can mark or rule on any gate.
 
+### Who hasn't marked which boat
+
+The most common call from the timing shed is "Section 2, we don't have your marks for 12 and 13". So the run sheet shows, at a glance, which sections have marked which boats:
+
+- **Gates are grouped into their sections** (swimlanes), when the set has sections: S1 gates 1–4, S2 gates 5–8 and so on, across the header and every row.
+- A section is **missing** for a boat once the boat has gone past it (it has finished, or a later section has marked it) and nobody in that section has marked any of its gates. The lane is highlighted on that row, and the boat's total and rank are shown as provisional ("waiting on S2").
+- **A judges bar** above the sheet has one entry per section: who's judging it and whether they're "all in" up to the latest boat, or **"Missing 12, 13"** with an **Ask** button.
+- **Ask** sends a request to that section's judges' phones: "The timing shed needs your marks for 12 and 13", with a button to open each boat. It's a message, not a change to any cell, so it can't conflict with anything.
+- Missing is worked out from the marks, never stored, so it clears itself the moment a mark arrives.
+
 ## Formats and promotion: reports, and Claude for the rules
 
 The ICF changes how competitors progress almost every year, and national federations and clubs run their own variations. Software that builds the formats into its code has to be changed every season. So the compiler **keeps the part that never changes fixed, and treats everything else as reports and decisions**.
@@ -210,7 +220,8 @@ Apturo is meant to **encourage club racing**: someone should be able to start a 
 - One set to start with; add more when you need them.
 - Penalties come from judges' phones (invited, or anyone with the QR code if crowd judging is on) or are typed in the timing shed.
 - Results update live as times and penalties arrive. There are no statuses to manage, nothing to approve and nothing to print.
-- Classes, sections, world rankings, NOCs and the chief judge's tools aren't shown.
+- **Classes are shown** whenever a race has more than one (most club races do: K1 women, K1 men, C1 men…). A competitor can race in several classes, as separate runs in the same set: Ben Carter in K1 men and C1 men is two rows, usually with two bibs. Ranks are within each class.
+- Sections, world rankings, NOCs and the chief judge's tools aren't shown unless turned on.
 
 ### Competition features (turned on per event)
 
@@ -228,7 +239,7 @@ An event has a **level**: **Club** (the default), **Regional** or **ICF**, which
 
   The same applies to a set's results as a whole (**unofficial results posted**, then the protest window, then **official**), which is what's published.
 - **Roles:** chief judge, penalty controller, video judges and an enquiry desk, as officials on the event.
-- **Classes, NOCs, world ranking and ICF exports.** World ranking is an optional column on a start list (used for the first start order and for ties at a qualifying place), off unless turned on.
+- **NOCs, world ranking and ICF exports.** World ranking is an optional column on a start list (used for the first start order and for ties at a qualifying place), off unless turned on.
 - **Which rules apply.** An event can record the rules it runs under (ICF, a national federation's or the club's own, with a link), so Claude and officials work from the same ones. Club races don't need to.
 
 How this fits the storage design: a run's status is **worked out** from its data and timestamps (complete, when its checklist was posted, any open enquiry, when the window ends), not a value people edit. An enquiry or a chief judge's decision is a record of its own. When official results are on, writes to an official run check the person's role as well as the cell's version.
