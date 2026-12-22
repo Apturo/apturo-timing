@@ -214,6 +214,7 @@
 				INFOPLIST_FILE = ApturoCamera/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Apturo Camera";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Apturo Camera watches the start or finish line and records a time when a competitor crosses it. Pictures stay on this phone.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "To send times to a ledger on this network, such as a laptop at the course.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -248,6 +249,7 @@
 				INFOPLIST_FILE = ApturoCamera/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Apturo Camera";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Apturo Camera watches the start or finish line and records a time when a competitor crosses it. Pictures stay on this phone.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "To send times to a ledger on this network, such as a laptop at the course.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
