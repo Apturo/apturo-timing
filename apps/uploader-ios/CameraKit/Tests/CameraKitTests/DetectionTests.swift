@@ -1,0 +1,238 @@
+import Foundation
+import Testing
+@testable import CameraKit
+
+/// A small repeatable random generator, so tests with noise always behave the same.
+struct SeededRandom: RandomNumberGenerator {
+  var state: UInt64
+  mutating func next() -> UInt64 {
+    state = state &* 6364136223846793005 &+ 1442695040888963407
+    return state
+  }
+}
+
+@Suite struct CrossingSolverTests {
+  @Test func findsTheTimeBetweenFrames() throws {
+    // A head moving 0.8 picture widths a second from x = 0.3, filmed at 120 fps:
+    // it reaches the line at 0.5 after exactly 0.25 s, which falls between frames.
+    let samples = (0..<60).map { k -> (time: Double, x: Double) in
+      let t = Double(k) / 120 + 0.003
+      return (t, 0.3 + 0.8 * t)
+    }
+    let s = try #require(CrossingSolver.solve(samples, line: 0.5, direction: .leftToRight))
+    #expect(abs(s.time - 0.25) < 1e-9)
+    #expect(abs(s.speed - 0.8) < 1e-9)
+    #expect(s.used == 6)
+  }
+
+  @Test func rightToLeft() throws {
+    let samples = (0..<30).map { k -> (time: Double, x: Double) in
+      let t = Double(k) / 30
+      return (t, 0.9 - 0.5 * t)
+    }
+    let s = try #require(CrossingSolver.solve(samples, line: 0.5, direction: .rightToLeft))
+    #expect(abs(s.time - 0.8) < 1e-9)
+    #expect(CrossingSolver.solve(samples, line: 0.5, direction: .leftToRight) == nil)
+  }
+
+  @Test func noisyPositionsStillGiveAGoodTime() throws {
+    var rng = SeededRandom(state: 7)
+    // Head positions wobble by up to ±0.004 of the width (about 8 px at 1080p).
+    let samples = (0..<40).map { k -> (time: Double, x: Double) in
+      let t = Double(k) / 60
+      return (t, 0.2 + 0.6 * t + Double.random(in: -0.004...0.004, using: &rng))
+    }
+    let s = try #require(CrossingSolver.solve(samples, line: 0.5, direction: .leftToRight))
+    #expect(abs(s.time - 0.5) < 0.01)
+  }
+
+  @Test func aGapInTheFramesIsNotACrossing() {
+    // Nothing seen for half a second either side of the line: too big a gap to trust.
+    let samples: [(time: Double, x: Double)] = [(0, 0.3), (0.1, 0.4), (0.7, 0.6), (0.8, 0.7)]
+    #expect(CrossingSolver.solve(samples, line: 0.5, direction: .leftToRight) == nil)
+  }
+}
+
+@Suite struct HeadTrackerTests {
+  func run(_ tracker: HeadTracker, setup: LineSetup, frames: Int, fps: Double, heads: (Double) -> [HeadPoint]) -> [DetectedCrossing] {
+    var out: [DetectedCrossing] = []
+    for k in 0..<frames {
+      let t = Double(k) / fps
+      out += tracker.add(time: t, heads: heads(t), setup: setup)
+    }
+    out += tracker.tick(now: Double(frames) / fps + 5, setup: setup)
+    return out
+  }
+
+  @Test func oneCrossingForOneHead() throws {
+    let found = run(HeadTracker(), setup: LineSetup(), frames: 60, fps: 30) { t in
+      [HeadPoint(x: 0.1 + 0.5 * t, y: 0.5, size: 0.04, confidence: 0.9)]
+    }
+    #expect(found.count == 1)
+    let c = try #require(found.first)
+    #expect(abs(c.time - 0.8) < 1e-6)
+    #expect(c.method == .head)
+    #expect(abs(c.confidence - 0.9) < 1e-9)
+  }
+
+  @Test func ignoresAPersonStandingOnTheLine() {
+    var rng = SeededRandom(state: 3)
+    let found = run(HeadTracker(), setup: LineSetup(), frames: 90, fps: 30) { _ in
+      [HeadPoint(x: 0.5 + Double.random(in: -0.003...0.003, using: &rng), y: 0.5, size: 0.04, confidence: 0.8)]
+    }
+    #expect(found.isEmpty)
+  }
+
+  @Test func ignoresTheWrongDirectionAndOutsideTheZone() {
+    let back = run(HeadTracker(), setup: LineSetup(), frames: 60, fps: 30) { t in
+      [HeadPoint(x: 0.9 - 0.5 * t, y: 0.5, size: 0.04, confidence: 0.9)]
+    }
+    #expect(back.isEmpty)
+    let onTheBank = run(HeadTracker(), setup: LineSetup(), frames: 60, fps: 30) { t in
+      [HeadPoint(x: 0.1 + 0.5 * t, y: 0.05, size: 0.04, confidence: 0.9)]
+    }
+    #expect(onTheBank.isEmpty)
+  }
+
+  @Test func twoCompetitorsTogether() {
+    // One in front of the other, both crossing: two crossings, in order.
+    let found = run(HeadTracker(), setup: LineSetup(), frames: 90, fps: 30) { t in
+      [HeadPoint(x: 0.1 + 0.5 * t, y: 0.4, size: 0.04, confidence: 0.9),
+       HeadPoint(x: 0.0 + 0.5 * t, y: 0.7, size: 0.05, confidence: 0.9)]
+    }
+    #expect(found.count == 2)
+    #expect(abs(found[0].time - 0.8) < 1e-6)
+    #expect(abs(found[1].time - 1.0) < 1e-6)
+  }
+}
+
+/// Draws frames of an even grey scene with a little noise, and optionally a dark block.
+struct SyntheticScene {
+  let width = 320, height = 180
+  var rng = SeededRandom(state: 11)
+
+  /// A block `blockWidth` wide whose front edge is at `front` (pixels), moving in `direction`.
+  mutating func frame(front: Double?, direction: Direction = .leftToRight, blockWidth: Double = 40) -> [UInt8] {
+    var px = [UInt8](repeating: 0, count: width * height)
+    for y in 0..<height {
+      for x in 0..<width {
+        var v = 120 + Int.random(in: -6...6, using: &rng)
+        if let front, y > 60 && y < 130 {
+          let fx = Double(x) + 0.5
+          let inside = direction == .leftToRight ? (fx <= front && fx > front - blockWidth) : (fx >= front && fx < front + blockWidth)
+          if inside { v = 40 }
+        }
+        px[y * width + x] = UInt8(v)
+      }
+    }
+    return px
+  }
+}
+
+@Suite struct MotionTests {
+  func run(setup: LineSetup, frames: Int, fps: Double, front: (Double) -> Double?, direction: Direction = .leftToRight) -> [DetectedCrossing] {
+    var scene = SyntheticScene()
+    let gate = MotionGate()
+    let detector = CrossingDetector(setup: setup)
+    var out: [DetectedCrossing] = []
+    for k in 0..<frames {
+      let t = Double(k) / fps
+      let px = scene.frame(front: front(t), direction: direction)
+      let m = px.withUnsafeBufferPointer { p in
+        gate.process(time: t, luma: p.baseAddress!, width: scene.width, height: scene.height, bytesPerRow: scene.width, setup: setup)
+      }
+      out += detector.feedMotion(m)
+    }
+    return out
+  }
+
+  @Test func aBlockBreakingTheLineLikeABeam() throws {
+    var setup = LineSetup()
+    setup.mode = .motion
+    // From 1 s in, the block's front edge moves 300 px a second from x = 0; the
+    // line is at x = 160, so it gets there at about 1.53 s.
+    let found = run(setup: setup, frames: 300, fps: 120) { t in t < 1 ? nil : (t - 1) * 300 }
+    #expect(found.count == 1)
+    let c = try #require(found.first)
+    #expect(c.method == .motion)
+    // The line is a few pixels wide: within a frame (8 ms) of the front edge reaching it.
+    #expect(abs(c.time - (1 + 160.0 / 300)) < 0.01)
+    #expect(c.y > 0.33 && c.y < 0.73)
+  }
+
+  @Test func theWrongWayIsIgnored() {
+    var setup = LineSetup()
+    setup.mode = .motion
+    let found = run(setup: setup, frames: 300, fps: 120, front: { t in t < 1 ? nil : 320 - (t - 1) * 300 }, direction: .rightToLeft)
+    #expect(found.isEmpty)
+  }
+
+  @Test func wakesForHeadsWhenSomethingComes() {
+    var scene = SyntheticScene()
+    let setup = LineSetup()
+    let gate = MotionGate()
+    let detector = CrossingDetector(setup: setup)
+    var wokeAt: Double?
+    for k in 0..<240 {
+      let t = Double(k) / 120
+      let px = scene.frame(front: t < 1 ? nil : (t - 1) * 300)
+      let m = px.withUnsafeBufferPointer { p in
+        gate.process(time: t, luma: p.baseAddress!, width: scene.width, height: scene.height, bytesPerRow: scene.width, setup: setup)
+      }
+      _ = detector.feedMotion(m)
+      if wokeAt == nil, detector.isAwake(at: t) { wokeAt = t }
+    }
+    // The band starts 0.18 of the width before the line: well before the block reaches it.
+    let w = try? #require(wokeAt)
+    #expect(w != nil && w! > 1 && w! < 1 + 160.0 / 300 - 0.1)
+  }
+
+  @Test func headOrMotionPrefersTheHead() {
+    var setup = LineSetup()
+    setup.mode = .headOrMotion
+    let d = CrossingDetector(setup: setup)
+    // Motion first (the bow), the head's crossing found a little later.
+    var out: [DetectedCrossing] = []
+    out += d.feedMotion(MotionSample(time: 0, band: 0, line: 0, upstream: 0, downstream: 0))
+    out += d.feedMotion(MotionSample(time: 0.5, band: 0.5, line: 0, upstream: 0.5, downstream: 0))
+    out += d.feedMotion(MotionSample(time: 1.0, band: 0.5, line: 0.5, upstream: 0.5, downstream: 0))
+    for k in 0..<20 {
+      let t = 1.0 + Double(k) / 30
+      out += d.feedHeads(time: t, heads: [HeadPoint(x: 0.4 + 0.5 * (t - 1), y: 0.5, size: 0.04, confidence: 0.9)])
+    }
+    out += d.feedMotion(MotionSample(time: 3, band: 0, line: 0, upstream: 0, downstream: 0))
+    #expect(out.count == 1)
+    #expect(out.first?.method == .head)
+    #expect(abs((out.first?.time ?? 0) - 1.2) < 1e-6)
+  }
+
+  @Test func headOrMotionFallsBackToMotion() {
+    var setup = LineSetup()
+    setup.mode = .headOrMotion
+    let d = CrossingDetector(setup: setup)
+    var out: [DetectedCrossing] = []
+    out += d.feedMotion(MotionSample(time: 0, band: 0, line: 0, upstream: 0, downstream: 0))
+    out += d.feedMotion(MotionSample(time: 0.5, band: 0.5, line: 0, upstream: 0.5, downstream: 0))
+    out += d.feedMotion(MotionSample(time: 1.0, band: 0.5, line: 0.5, upstream: 0.5, downstream: 0))
+    #expect(out.isEmpty)
+    out += d.feedMotion(MotionSample(time: 2.5, band: 0, line: 0, upstream: 0, downstream: 0))
+    #expect(out.count == 1)
+    #expect(out.first?.method == .motion)
+  }
+
+  @Test func refractoryStopsDoubleCounts() {
+    var setup = LineSetup()
+    setup.mode = .head
+    let d = CrossingDetector(setup: setup)
+    var out: [DetectedCrossing] = []
+    // Two heads 0.3 s apart (a paddler and their reflection, say): one crossing.
+    for k in 0..<60 {
+      let t = Double(k) / 30
+      out += d.feedHeads(time: t, heads: [
+        HeadPoint(x: 0.1 + 0.5 * t, y: 0.4, size: 0.04, confidence: 0.9),
+        HeadPoint(x: 0.1 + 0.5 * (t - 0.3), y: 0.8, size: 0.04, confidence: 0.9),
+      ])
+    }
+    #expect(out.count == 1)
+  }
+}

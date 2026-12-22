@@ -140,6 +140,7 @@ Anyone with an account can make a personal key and connect Claude, or another as
 | [`apps/ledger-console`](../apps/ledger-console) | The ledger's web page: race sheet, events, sites, uploaders, people | Working |
 | [`apps/uploader`](../apps/uploader) | Command-line uploader, and the library the desktop app uses | Working |
 | [`apps/uploader-desktop`](../apps/uploader-desktop) | Apturo Uploader for macOS and Windows (Electron) | Working, unsigned builds |
+| [`apps/uploader-ios`](../apps/uploader-ios) | Apturo Uploader for iPhone: an uploader that times crossings with the camera (Swift) | Built, not yet tried at a race |
 | [`apps/slalom`](../apps/slalom) | Canoe slalom race control | Planned |
 | [`apps/penalty-entry`](../apps/penalty-entry) | Judges' penalty entry, a mobile web app | Planned |
 | [`apps/site-agent`](../apps/site-agent) | Drives the start clock and GAZ boards at the course | Planned |

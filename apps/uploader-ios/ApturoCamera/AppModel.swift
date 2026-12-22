@@ -1,0 +1,243 @@
+import AVFoundation
+import CameraKit
+import CoreMotion
+import Observation
+import UIKit
+
+/// The app's state: settings, the camera, the uploader and the list of times.
+@MainActor @Observable
+final class AppModel {
+  static let software = "apturo-camera 0.1.0"
+
+  var settings = AppSettings.load() {
+    didSet {
+      guard settings != oldValue else { return }
+      settings.save()
+      camera.setup = settings.setup
+    }
+  }
+  var status = UploaderStatus()
+  var crossings: [CrossingRecord] = LocalFiles.pruned(LocalFiles.loadCrossings())
+  /// Ids the ledger has stored.
+  var delivered: Set<String> = []
+  /// Recording: the line is fixed and crossings (and Tap) record times. Otherwise lining up.
+  var recording = false
+  var cameraAllowed: Bool?
+  var cameraRate = 0
+  var supportedRates: [Int] = [60, 120]
+  var stats = CameraController.Stats()
+  var heads: [HeadPoint] = []
+  /// The line flashes for a moment when a time is recorded.
+  var flashing = false
+  /// Degrees the phone leans left or right (0 = level), when known.
+  var tilt: Double?
+  var thermal = ProcessInfo.processInfo.thermalState
+  var dimmed = false
+
+  let camera = CameraController()
+  private var uploader: Uploader?
+  private let motion = CMMotionManager()
+  private var savedBrightness: CGFloat?
+  private var deviceNumber = UserDefaults.standard.integer(forKey: "deviceNumber")
+  private let haptic = UIImpactFeedbackGenerator(style: .medium)
+  private let beeper = Beeper()
+
+  init() {
+    camera.setup = settings.setup
+    camera.onCrossing = { [weak self] c, frames in self?.recordCrossing(c, frames: frames) }
+    camera.onHeads = { [weak self] h in
+      guard let self, self.settings.showDetections else { return }
+      self.heads = h
+    }
+    camera.onStats = { [weak self] s in self?.stats = s }
+    NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { self?.thermalChanged() }
+    }
+    if settings.connected { connect() }
+  }
+
+  // MARK: - Ledger
+
+  /// Start (or restart) the uploader for the ledger in the settings.
+  func connect() {
+    let old = uploader
+    Task { await old?.stop() }
+    guard let url = URL(string: settings.ledgerURL) else { return }
+    let s = UploaderSettings(
+      ledgerURL: url, name: settings.name, device: "iPhone camera (\(deviceModel()))", software: Self.software)
+    do {
+      let up = try Uploader(
+        settings: s, queueDir: LocalFiles.queue(for: settings.ledgerURL), keyStore: KeychainKeyStore(ledger: settings.ledgerURL),
+        onStatus: { [weak self] st in Task { @MainActor in self?.status = st } },
+        onDelivered: { [weak self] r in Task { @MainActor in self?.markDelivered(r) } })
+      uploader = up
+      let cam = camera
+      Task {
+        await up.setDeviceConnected { cam.isRunning }
+        await up.start()
+      }
+    } catch {
+      status.lastError = "Can't open the queue: \(error.localizedDescription)"
+    }
+  }
+
+  /// Use another ledger: forget this one's key. Times not yet delivered stay in its queue.
+  func forgetLedger() {
+    KeychainKeyStore(ledger: settings.ledgerURL).clear()
+    let old = uploader
+    Task { await old?.stop() }
+    uploader = nil
+    status = UploaderStatus()
+    settings.connected = false
+  }
+
+  private func markDelivered(_ r: [String: PostStatus]) {
+    for (id, s) in r where s != .conflict { delivered.insert(id) }
+    var changed = false
+    for i in crossings.indices where crossings[i].delivered != true && delivered.contains(crossings[i].id) {
+      crossings[i].delivered = true
+      changed = true
+    }
+    if changed { LocalFiles.saveCrossings(crossings) }
+  }
+
+  func isDelivered(_ r: CrossingRecord) -> Bool { r.delivered == true || delivered.contains(r.id) }
+
+  // MARK: - Camera
+
+  func startCamera() async {
+    if cameraAllowed == nil { cameraAllowed = await CameraController.requestAccess() }
+    guard cameraAllowed == true else { return }
+    cameraRate = await camera.configure(frameRate: effectiveRate)
+    supportedRates = camera.supportedRates()
+    camera.start()
+    if recording { camera.lock() }
+    startLevel()
+    UIApplication.shared.isIdleTimerDisabled = true
+  }
+
+  func stopCamera() {
+    camera.stop()
+    motion.stopDeviceMotionUpdates()
+    UIApplication.shared.isIdleTimerDisabled = false
+    undim()
+  }
+
+  /// The rate asked for, or 60 while the phone is hot.
+  private var effectiveRate: Int {
+    thermal == .serious || thermal == .critical ? min(60, settings.frameRate) : settings.frameRate
+  }
+
+  func applyFrameRate() {
+    Task { cameraRate = await camera.configure(frameRate: effectiveRate) }
+  }
+
+  private func thermalChanged() {
+    let was = thermal
+    thermal = ProcessInfo.processInfo.thermalState
+    let hot: (ProcessInfo.ThermalState) -> Bool = { $0 == .serious || $0 == .critical }
+    if hot(was) != hot(thermal) { applyFrameRate() }
+  }
+
+  func setRecording(_ on: Bool) {
+    recording = on
+    if on { camera.lock() } else { camera.unlock(); undim() }
+  }
+
+  private func startLevel() {
+    guard motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
+    motion.deviceMotionUpdateInterval = 0.1
+    motion.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
+      guard let g = m?.gravity else { return }
+      // Landscape with the camera on the left: level when gravity points along the phone's -x.
+      let deg = atan2(g.y, -g.x) * 180 / .pi
+      MainActor.assumeIsolated { self?.tilt = deg }
+    }
+  }
+
+  /// Dim the screen while timing, to save the battery. The camera keeps going.
+  func dim() {
+    guard !dimmed else { return }
+    savedBrightness = UIScreen.main.brightness
+    UIScreen.main.brightness = 0.05
+    dimmed = true
+  }
+
+  func undim() {
+    guard dimmed else { return }
+    if let b = savedBrightness { UIScreen.main.brightness = b }
+    dimmed = false
+  }
+
+  // MARK: - Times
+
+  private func recordCrossing(_ c: DetectedCrossing, frames: [(offsetMs: Double, buffer: CVPixelBuffer)]) {
+    guard recording else { return }   // lining up: nothing counts yet
+    let id = UUID().uuidString.lowercased()
+    Task {
+      await record(
+        id: id, host: c.time, channel: CameraChannel.line, flags: [CameraFlag.camera], raw: c.raw,
+        kind: .head, lineX: settings.setup.lineX)
+      if !frames.isEmpty {
+        FrameWriter.save(frames, id: id) { saved in
+          guard let i = self.crossings.firstIndex(where: { $0.id == id }) else { return }
+          self.crossings[i].frames = saved
+          LocalFiles.saveCrossings(self.crossings)
+        }
+      }
+    }
+  }
+
+  /// The Tap button: a time recorded by hand, for a crossing the camera missed.
+  func tap() {
+    guard recording else { return }
+    let host = hostSeconds()
+    Task { await record(id: UUID().uuidString.lowercased(), host: host, channel: CameraChannel.tap, flags: [CameraFlag.manual], raw: "tap", kind: .tap) }
+  }
+
+  /// Send a test impulse through the queue to the ledger. It never goes on a race sheet.
+  func sendTest() {
+    let host = hostSeconds()
+    Task { await record(id: UUID().uuidString.lowercased(), host: host, channel: CameraChannel.test, flags: [CameraFlag.test], raw: "test", kind: .test) }
+  }
+
+  private func record(id: String, host: Double, channel: String, flags: [String], raw: String, kind: CrossingRecord.Kind, lineX: Double? = nil) async {
+    let (seconds, synced) = await uploader?.ledgerSeconds(atHost: host) ?? (phoneWallSeconds(atHost: host), false)
+    let time = timeOfDay(seconds)
+    var number: Int?
+    if kind != .test {
+      deviceNumber += 1
+      UserDefaults.standard.set(deviceNumber, forKey: "deviceNumber")
+      number = deviceNumber
+    }
+    let impulse = ImpulseInput(
+      id: id, channel: channel, deviceTime: time, deviceNumber: number,
+      flags: flags + (synced ? [] : [CameraFlag.unsynced]), raw: raw, deviceReceivedAt: isoTime(Date()))
+    do {
+      try await uploader?.enqueue(impulse)
+    } catch {
+      status.lastError = "Couldn't save a time: \(error.localizedDescription)"
+    }
+    crossings.insert(CrossingRecord(id: id, kind: kind, deviceTime: time, recordedAt: Date(), raw: raw, synced: synced, lineX: lineX, delivered: delivered.contains(id)), at: 0)
+    LocalFiles.saveCrossings(crossings)
+    flashing = true
+    Task {
+      try? await Task.sleep(for: .milliseconds(400))
+      flashing = false
+    }
+    if settings.feedback {
+      haptic.impactOccurred()
+      beeper.beep()
+    }
+  }
+
+  func deleteAllPictures() {
+    crossings = LocalFiles.deleteAllFrames(crossings)
+    LocalFiles.saveCrossings(crossings)
+  }
+
+  func clearList() {
+    crossings = LocalFiles.deleteAllFrames([])
+    LocalFiles.saveCrossings(crossings)
+  }
+}
