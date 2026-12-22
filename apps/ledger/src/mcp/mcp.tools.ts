@@ -5,7 +5,7 @@ import type { User } from '@apturo-timing/auth';
 import { formatSeconds, tryParseTimeOfDay } from '@apturo-timing/exact-time';
 import { isTestImpulse } from '@apturo-timing/ledger-client';
 import {
-  Action, AddPersonRequest, CreateEventRequest, elapsed, foldLog, fromLedger, newRowsOnly, orderWarnings, replay, type Row,
+  Action, AddPersonRequest, type ArchivedSet, CreateEventRequest, elapsed, foldLog, fromLedger, newRowsOnly, orderWarnings, replay, type Row,
   runLabels, type RunSet, type SheetImpulse, type SheetState, Timeline,
 } from '@apturo-timing/race-sheet';
 import { z, ZodError } from 'zod';
@@ -37,6 +37,29 @@ export interface McpServices {
 }
 
 const log = new Logger('MCP');
+
+const RESULTS_NOTE = 'Elapsed times are raw, without penalties. Times are exactly as the timing device recorded them; nothing is rounded.';
+
+/** get_results for an archived event: the same shape, with Start and Finish only. */
+function archivedResults(set: ArchivedSet) {
+  const kindNote = { backup: 'backup beam', button: 'push button', hand: 'keyed in by hand' } as const;
+  return {
+    set: { id: set.id, name: set.name },
+    columns: ['Start', 'Finish'],
+    note: `${RESULTS_NOTE} This event is archived, so splits are no longer kept.`,
+    runs: set.rows.map((r) => {
+      const notes: string[] = [];
+      for (const [c, t] of [['Start', r.start], ['Finish', r.finish]] as const) if (t && t.kind !== 'primary') notes.push(`${c}: ${kindNote[t.kind]}`);
+      if (r.note === 'CHECK') notes.push('CHECK: finish before start');
+      if (r.note === 'no start') notes.push('Start: probably missed');
+      return {
+        bib: r.bib, name: r.name, run: r.run || null, status: r.status || null,
+        times: { Start: r.start?.time ?? null, Finish: r.finish?.time ?? null }, elapsedSeconds: r.elapsed,
+        ...(notes.length ? { notes } : {}),
+      };
+    }),
+  };
+}
 
 const INSTRUCTIONS = `Apturo timing: start lists and results for timed races (canoe slalom and other sports).
 
@@ -154,7 +177,7 @@ export function buildMcpServer(caller: McpCaller, s: McpServices): McpServer {
     const list = (await s.console.list(caller.who, false))
       .filter((e) => !q || e.name.toLowerCase().includes(q) || (e.siteName ?? '').toLowerCase().includes(q))
       .slice(0, 50);
-    return list.map((e) => ({ id: e.id, name: e.name, date: e.date, state: e.state, site: e.siteName, yourRole: e.myRole, setIsLive: !!e.liveSetId, url: link(e.id) }));
+    return list.map((e) => ({ id: e.id, name: e.name, date: e.date, state: e.state, ...(e.archivedAt ? { archived: true } : {}), site: e.siteName, yourRole: e.myRole, setIsLive: !!e.liveSetId, url: link(e.id) }));
   }));
 
   server.registerTool('get_event', {
@@ -170,9 +193,10 @@ export function buildMcpServer(caller: McpCaller, s: McpServices): McpServer {
     const live = state.live.at(-1)?.setId ?? null;
     return {
       id: e.id, name: e.name, date: e.date, state: e.state, site: e.siteName, timeZone: e.timeZone, url: link(e.id),
-      sets: state.sets.map((x) => ({ id: x.id, name: x.name, runs: x.rows.length, live: x.id === live })),
+      ...(d.archive ? { archived: `${d.archive.archivedAt}: only each run's start, finish and elapsed time are kept (no splits), and it can't be changed` } : {}),
+      sets: state.sets.map((x) => ({ id: x.id, name: x.name, runs: x.rows.length, live: !d.archive && x.id === live })),
       // No layout yet means one column per channel, as each first fires.
-      columns: (state.columns ?? []).filter((c) => !c.hidden).map((c) => ({
+      columns: d.archive ? [{ name: 'Start', role: 'start' }, { name: 'Finish', role: 'finish' }] : (state.columns ?? []).filter((c) => !c.hidden).map((c) => ({
         name: c.name, role: c.role,
         channels: c.channels.map((k) => `${upName.get(k.uploaderId) ?? 'device'} ${k.channel}`),
       })),
@@ -204,8 +228,9 @@ export function buildMcpServer(caller: McpCaller, s: McpServices): McpServer {
     inputSchema: { eventId: EventId, set: SetRef },
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, ({ eventId, set }) => run(async () => {
-    const { state } = await load(eventId, 'view');
+    const { d, state } = await load(eventId, 'view');
     const st = findSet(state, set);
+    if (d.archive) return archivedResults(d.archive.sets.find((x) => x.id === st.id) ?? { id: st.id, name: st.name, rows: [] });
     const R = replay(state, st.id, await impulsesOf(eventId));
     const cols = R.columns.filter((c) => !c.hidden && c.role !== 'ignored');
     const runs = runLabels(st.rows);
@@ -213,7 +238,7 @@ export function buildMcpServer(caller: McpCaller, s: McpServices): McpServer {
     return {
       set: { id: st.id, name: st.name },
       columns: cols.map((c) => c.name),
-      note: 'Elapsed times are raw, without penalties. Times are exactly as the timing device recorded them; nothing is rounded.',
+      note: RESULTS_NOTE,
       runs: st.rows.map((r) => {
         const notes: string[] = [];
         const times: Record<string, string | null> = {};

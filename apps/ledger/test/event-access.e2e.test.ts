@@ -224,3 +224,17 @@ describe('event details', () => {
     expect(audit.rows[0].detail).toMatchObject({ name: 'Renamed race', timeZone: 'Australia/Sydney' });
   });
 });
+
+describe('archiving now', () => {
+  it('is for operators only, once', async () => {
+    const id = (await lee.call('POST', '/v1/console/events', { name: 'To archive' })).json.event.id;
+    expect((await lee.call('POST', `/v1/console/events/${id}/archive`)).status).toBe(403);
+    expect((await max.call('POST', `/v1/console/events/${id}/archive`)).status).toBe(403);
+    const r = await ada.call('POST', `/v1/console/events/${id}/archive`);
+    expect(r.status).toBe(200);
+    expect(r.json.event.archivedAt).toBeTruthy();
+    expect(r.json.archive).toMatchObject({ sets: [] });
+    expect((await ada.call('POST', `/v1/console/events/${id}/archive`)).status).toBe(409);
+    expect((await lee.call('GET', `/v1/console/events/${id}`)).json.event.archivedAt).toBeTruthy();
+  });
+});

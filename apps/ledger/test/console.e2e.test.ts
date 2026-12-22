@@ -3,6 +3,7 @@ import { LedgerClient, LedgerError, type Impulse } from '@apturo-timing/ledger-c
 import { type ActionEntry, ConsoleClient, foldLog, fromLedger, replay } from '@apturo-timing/race-sheet';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ConsoleService } from '../src/console/console.service.js';
 import { impulse, startTestLedger, type TestLedger } from './helpers.js';
 
 let t: TestLedger;
@@ -264,5 +265,43 @@ describe('event time zone', () => {
     await expect(c.createSite({ name: 'Nowhere', timeZone: 'Mars/Olympus' })).rejects.toThrow();
     const e = await c.create({ name: 'Fixed later' });
     expect((await c.update(e.event.id, { timeZone: 'Pacific/Chatham', date: '2027-02-01' })).timeZone).toBe('Pacific/Chatham');
+  });
+});
+
+describe('archiving', () => {
+  it('saves start, finish and elapsed for each boat and makes the event read-only for good', async () => {
+    const id = await newEvent('Archived race', timyA.id);
+    await c.act(id, { type: 'live', setId: 'heats' });
+    await fire(timyA, 'C0', '10:00:00.000');
+    await fire(timyA, 'C0', '10:01:00.000');
+    await fire(timyA, 'C5', '10:01:35.123');
+    const service = t.app.get(ConsoleService);
+    expect(await service.archiveEvent(id)).toBe(2);
+    expect(await service.archiveEvent(id)).toBeNull();
+
+    const d = await c.get(id);
+    expect(d.event).toMatchObject({ state: 'finished', liveSetId: null });
+    expect(d.event.archivedAt).toBeTruthy();
+    expect(d.archive?.sets).toEqual([{
+      id: 'heats', name: 'Heats', rows: [
+        expect.objectContaining({ bib: '11', start: { time: '10:00:00.000', day: 0, kind: 'primary' }, finish: { time: '10:01:35.123', day: 0, kind: 'primary' }, elapsed: '95.123', elapsedMicros: '95123000' }),
+        expect.objectContaining({ bib: '12', start: { time: '10:01:00.000', day: 0, kind: 'primary' }, finish: null, elapsed: null }),
+      ],
+    }]);
+    // It uses no impulses any more, and nothing about it can change.
+    expect(await c.impulses(id)).toEqual([]);
+    await expect(c.act(id, { type: 'settings', autoHide: true })).rejects.toMatchObject({ status: 409 });
+    await expect(c.act(id, { type: 'status', finished: false })).rejects.toMatchObject({ status: 409 });
+    await expect(c.keyIn(id, { setId: 'heats', pointId: 'finish', time: '10:02:40.00' })).rejects.toMatchObject({ status: 409 });
+    await expect(c.update(id, { name: 'Renamed' })).rejects.toMatchObject({ status: 409 });
+    expect((await c.list()).find((e) => e.id === id)).toMatchObject({ state: 'finished', liveSetId: null });
+
+    // Its setup can still be copied.
+    const copy = await c.create({ name: 'Next race', copyFrom: id });
+    expect(foldLog(copy.actions).columns?.map((x) => x.name)).toEqual(['Start', 'Finish']);
+
+    // The archive is written once, and an archived event stays archived.
+    await expect(t.sql(`update console.archived_rows set bib = 'x' where event_id = $1`, [id])).rejects.toThrow(/write-once/);
+    await expect(t.sql(`update console.events set archived_at = null where id = $1`, [id])).rejects.toThrow(/stays archived/);
   });
 });
