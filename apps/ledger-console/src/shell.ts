@@ -26,6 +26,7 @@ const svg = (d: string) => `<svg width="18" height="18" viewBox="0 0 24 24" fill
 const ICON = {
   dashboard: svg('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
   events: svg('<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>'),
+  apps: svg('<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>'),
   sites: svg('<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>'),
   uploaders: svg('<circle cx="12" cy="14" r="8"/><path d="M12 14v-4M10 2h4"/>'),
   organisations: svg('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'),
@@ -44,7 +45,7 @@ const IDLE = `${ITEM} text-muted hover:bg-raised hover:text-ink`;
 function section(hash: string, dashboard: boolean): string {
   const h = hash || '#/';
   if (h === '#/' || h === '#') return dashboard ? 'dashboard' : 'events';
-  for (const s of ['events', 'sites', 'uploaders', 'organisations', 'account', 'people', 'audit']) if (h.startsWith(`#/${s}`)) return s;
+  for (const s of ['events', 'sites', 'uploaders', 'organisations', 'account', 'people', 'apps', 'audit']) if (h.startsWith(`#/${s}`)) return s;
   return '';
 }
 
@@ -63,7 +64,7 @@ export function navHtml(s: NavState, hash = location.hash, compact = false): str
   const badge = s.problems ? `<span class="tag bg-danger-soft text-danger" title="${s.problems} of your uploaders need looking at">${s.problems}<span class="sr-only"> need looking at</span></span>` : '';
   const admin = s.mode === 'network' && s.me
     ? group('Admin', link('organisations', '#/organisations', 'Organisations', ICON.organisations) + link('account', '#/account', 'Account', ICON.account)
-      + (s.me.role === 'admin' ? link('people', '#/people', 'People', ICON.people) + link('audit', '#/audit', 'Audit log', ICON.audit) : ''))
+      + (s.me.role === 'admin' ? link('people', '#/people', 'People', ICON.people) + link('apps', '#/apps', 'Connected apps', ICON.apps) + link('audit', '#/audit', 'Audit log', ICON.audit) : ''))
     : '';
   const who = s.mode === 'network' && s.me
     ? `<div class="flex items-center gap-3">

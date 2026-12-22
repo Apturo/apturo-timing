@@ -24,6 +24,19 @@ export function generatePersonalKey(): { key: string; prefix: string; hash: stri
   return { key, prefix, hash: sha256(key) };
 }
 
+/** A read-only key for an app that follows the ledger: `ldr_<prefix>_<secret>`. */
+const READ_RE = /^ldr_([0-9a-f]{12})_([A-Za-z0-9_-]{32})$/;
+
+export function generateReadKey(): { key: string; prefix: string; hash: string } {
+  const prefix = randomBytes(6).toString('hex');
+  const key = `ldr_${prefix}_${randomBytes(24).toString('base64url')}`;
+  return { key, prefix, hash: sha256(key) };
+}
+
+export function readKeyPrefix(key: string): string | null {
+  return READ_RE.exec(key)?.[1] ?? null;
+}
+
 export function personalKeyPrefix(key: string): string | null {
   return PERSONAL_RE.exec(key)?.[1] ?? null;
 }

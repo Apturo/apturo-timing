@@ -361,6 +361,33 @@ export const PersonalKey = z.object({
 });
 export type PersonalKey = z.infer<typeof PersonalKey>;
 
+// ---------- read-only keys for apps (operators) ----------
+// "Connect a slalom app": a key that only reads impulses and uploaders.
+
+export const CreateReadKeyRequest = z.object({
+  name: z.string().trim().min(1, 'Give the key a name, e.g. Slalom app on the club laptop').max(60),
+  /** Every uploader, now and later. Otherwise only uploaderIds. */
+  allUploaders: z.boolean().default(false),
+  uploaderIds: z.array(z.uuid()).max(200).default([]),
+}).refine((r) => r.allUploaders || r.uploaderIds.length > 0, { message: 'Choose at least one uploader, or every uploader' });
+export type CreateReadKeyRequest = z.input<typeof CreateReadKeyRequest>;
+
+export const ReadKey = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** The start of the key (ldr_<prefix>_…), to tell keys apart. */
+  prefix: z.string(),
+  allUploaders: z.boolean(),
+  uploaders: z.array(z.object({ id: z.string(), name: z.string() })),
+  createdBy: z.string().nullable(),
+  createdAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+});
+export type ReadKey = z.infer<typeof ReadKey>;
+
+export const NewReadKey = z.object({ key: ReadKey, secret: z.string() });
+export type NewReadKey = z.infer<typeof NewReadKey>;
+
 /** A new key: the whole key is shown this once and never again. */
 export const NewPersonalKey = z.object({ key: PersonalKey, secret: z.string() });
 export type NewPersonalKey = z.infer<typeof NewPersonalKey>;

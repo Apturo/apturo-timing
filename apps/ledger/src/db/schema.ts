@@ -65,6 +65,33 @@ export const personalKeys = ledger.table('personal_keys', {
 }, (t) => [index('personal_keys_user_idx').on(t.userId)]);
 
 /**
+ * Read-only keys for apps that follow the ledger, such as the slalom app (`ldr_<prefix>_<secret>`).
+ * A key reads impulses and uploaders and nothing else: every uploader, or only those listed in
+ * read_key_uploaders. Operators make them in the console ("Connect a slalom app"). Only a hash is stored.
+ */
+export const readKeys = ledger.table('read_keys', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  prefix: text('prefix').notNull().unique(),
+  hash: text('hash').notNull(),
+  allUploaders: boolean('all_uploaders').notNull().default(false),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  lastUsedAt: ts('last_used_at'),
+  revokedAt: ts('revoked_at'),
+});
+
+/** The uploaders a read key may read, when it isn't for every uploader. */
+export const readKeyUploaders = ledger.table(
+  'read_key_uploaders',
+  {
+    keyId: uuid('key_id').notNull().references(() => readKeys.id, { onDelete: 'cascade' }),
+    uploaderId: uuid('uploader_id').notNull().references(() => uploaders.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.keyId, t.uploaderId] }), index('read_key_uploaders_uploader_idx').on(t.uploaderId)],
+);
+
+/**
  * An uploader asking for a key (network mode): it holds the key already, but
  * the key only works once a signed-in person types the code into the console.
  * Only a hash of the key is stored. Codes last 15 minutes.

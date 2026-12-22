@@ -2,7 +2,7 @@ import { Impulse, LedgerError, readEventStream } from '@apturo-timing/ledger-cli
 import type { ActionInput } from './actions.js';
 import {
   ActionEntry, type AddPersonRequest, AddPersonResponse, type ConfigContent, ConfigVersion, CONSOLE_EVENTS, type CreateConfigRequest,
-  type CreatePersonalKeyRequest, type CreateSiteRequest, EventDetail, NewPersonalKey, PersonalKey, Invitation, EventImpulsesResponse, EventPeople, EventPerson, type EventRole, EventSummary, KeyedTimeResponse,
+  type CreatePersonalKeyRequest, type CreateReadKeyRequest, type CreateSiteRequest, EventDetail, NewPersonalKey, NewReadKey, PersonalKey, ReadKey, Invitation, EventImpulsesResponse, EventPeople, EventPerson, type EventRole, EventSummary, KeyedTimeResponse,
   LiveUploader, Organisation, OrganisationDetail, PostActionResponse, Site, SiteConfig, SiteDetail, SiteSummary, type UpdateEventRequest, type UpdateSiteRequest,
 } from './api.js';
 
@@ -180,6 +180,20 @@ export class ConsoleClient {
 
   async revokePersonalKey(id: string): Promise<void> {
     await this.request('DELETE', `~/keys/${id}`);
+  }
+
+  /** Read-only keys for apps such as the slalom app (operators only). */
+  async readKeys(): Promise<ReadKey[]> {
+    return ReadKey.array().parse(await this.request('GET', '~/read-keys'));
+  }
+
+  /** Make a read-only key; the whole key is in the answer only. */
+  async createReadKey(req: CreateReadKeyRequest): Promise<NewReadKey> {
+    return NewReadKey.parse(await this.request('POST', '~/read-keys', req));
+  }
+
+  async revokeReadKey(id: string): Promise<void> {
+    await this.request('DELETE', `~/read-keys/${id}`);
   }
 
   /** Say an uploader is used at a site (its admins only). */

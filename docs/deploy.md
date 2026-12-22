@@ -59,6 +59,11 @@ AWS_SES_REGION=ap-southeast-2
 # Optional, for scripts (acts as an operator). At least 24 random characters.
 # LEDGER_ADMIN_TOKEN=
 
+# Optional: a read-only token for an app you run beside the ledger, such as the slalom app
+# (every uploader's impulses, nothing else). Or make read keys for chosen uploaders under
+# Connected apps in the console. At least 24 random characters.
+# LEDGER_READ_TOKEN=
+
 # Privacy: who to contact, and how long the audit log (emails, sign-in addresses) is kept.
 PRIVACY_CONTACT=privacy@example.org
 # AUDIT_KEEP_DAYS=400

@@ -1,6 +1,6 @@
 import {
   CheckInRequest, CheckInResponse, type ClaimPairingRequest, CreateUploaderRequest, CreateUploaderResponse, FiredResponse, Impulse,
-  LedgerInfo, ListImpulsesQuery, ListImpulsesResponse, NewUploaderKey, PairingStatus, PostImpulsesRequest, PostImpulsesResponse,
+  LedgerInfo, ListImpulsesQuery, ListImpulsesResponse, NewUploaderKey, PairingStatus, PostImpulsesRequest, PostImpulsesResponse, ReadableUploader,
   type StartPairingRequest, StartPairingResponse, type UpdateUploaderRequest, UploaderWithKeys, STREAM_EVENTS,
 } from './schemas.js';
 
@@ -70,6 +70,11 @@ export class LedgerClient {
   /** Post a batch of impulses. Safe to retry: ids already stored come back as duplicate. */
   async postImpulses(req: PostImpulsesRequest): Promise<PostImpulsesResponse> {
     return PostImpulsesResponse.parse(await this.request('POST', '/v1/impulses', req));
+  }
+
+  /** The uploaders a read-only key (or the read token) may read. */
+  async readableUploaders(): Promise<ReadableUploader[]> {
+    return ReadableUploader.array().parse(await this.request('GET', '/v1/read/uploaders'));
   }
 
   async listImpulses(q: ListImpulsesQuery = {}): Promise<ListImpulsesResponse> {

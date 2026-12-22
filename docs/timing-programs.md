@@ -24,12 +24,13 @@ A good timing program:
 
 ## Reading the ledger
 
-The ledger has a plain HTTP API ([reference](../apps/ledger/README.md#api)). The two calls a timing program needs:
+The ledger has a plain HTTP API ([reference](../apps/ledger/README.md#api)). A program reads it with a **read-only key**, which an operator makes under **Connected apps** in the console (every uploader, or only chosen ones); send it as `Authorization: Bearer ldr_…`. The key can read impulses and uploaders and nothing else. The calls a timing program needs:
 
 | Call | What it gives you |
 | --- | --- |
 | `GET /v1/impulses?afterSeq=&uploaderId=&limit=` | Impulses in order, with `nextAfterSeq` for paging |
 | `GET /v1/impulses/stream?afterSeq=&uploaderId=` | Server-sent events: everything after `afterSeq`, then each new impulse as it's stored (`impulse.received`), with a `ping` now and then |
+| `GET /v1/read/uploaders` | The uploaders your key can read, with when each last sent an impulse |
 
 Each impulse looks like this:
 

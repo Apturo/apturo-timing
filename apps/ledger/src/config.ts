@@ -27,6 +27,12 @@ const Schema = z
     HOST: z.string().optional(),
     LEDGER_MODE: z.enum(['local', 'network']).default('local'),
     LEDGER_ADMIN_TOKEN: z.string().min(24, 'LEDGER_ADMIN_TOKEN must be at least 24 characters').optional(),
+    /**
+     * A read-only token for every uploader's impulses, for an app run alongside this ledger by the
+     * same people (Apturo sets it for its hosted slalom app, so nobody has to make a key).
+     * Read keys made in the console do the same for chosen uploaders.
+     */
+    LEDGER_READ_TOKEN: z.string().min(24, 'LEDGER_READ_TOKEN must be at least 24 characters').optional(),
     /** Network mode: the address people use, e.g. https://wellington.apturo.app (http only for localhost). */
     PUBLIC_URL: z.url().optional(),
     /**
