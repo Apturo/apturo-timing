@@ -12,6 +12,7 @@ import { LEDGER_CONFIG, type LedgerConfig } from '../config.js';
 import { archivedRows, type ArchivedRowRow, eventActions, type EventActionRow, eventMembers, type EventRow, events, impulses, sites, uploaders, users } from '../db/schema.js';
 import { ImpulsesService, toImpulse } from '../impulses/impulses.service.js';
 import { EventPeopleService, type Who } from './event-people.service.js';
+import { archiveDueAt } from './retention.js';
 import { SitesService } from './sites.service.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -29,7 +30,7 @@ export interface Actor {
   id: string | null;
 }
 
-function summary(e: EventRow, everLive: boolean, myRole: EventSummary['myRole'] = null, siteName: string | null = null, lastActivityAt: Date | null = null): EventSummary {
+function summary(e: EventRow, keepDays: number, everLive: boolean, myRole: EventSummary['myRole'] = null, siteName: string | null = null, lastActivityAt: Date | null = null): EventSummary {
   return {
     timeZone: e.timeZone, lastActivityAt: lastActivityAt?.toISOString() ?? null,
     id: e.id, name: e.name, date: e.date,
@@ -37,6 +38,7 @@ function summary(e: EventRow, everLive: boolean, myRole: EventSummary['myRole'] 
     liveSetId: e.liveSetId, uploaderIds: e.uploaderIds, siteId: e.siteId, siteName, configId: e.configId,
     createdAt: e.createdAt.toISOString(), finishedAt: e.finishedAt?.toISOString() ?? null, myRole,
     archivedAt: e.archivedAt?.toISOString() ?? null,
+    archivesAt: e.archivedAt ? null : archiveDueAt(e, lastActivityAt, keepDays).toISOString(),
   };
 }
 
@@ -101,7 +103,7 @@ export class ConsoleService {
       .leftJoin(sites, eq(sites.id, events.siteId))
       .where(onlyMine ? sql`${events.id} in (select ${eventMembers.eventId} from ${eventMembers} where ${eventMembers.userId} = ${who.user.id})` : undefined)
       .orderBy(desc(events.date), desc(events.createdAt));
-    return rows.map((r) => summary(r.e, r.everLive, mine.get(r.e.id) ?? null, r.siteName, r.lastAt ? new Date(r.lastAt) : null));
+    return rows.map((r) => summary(r.e, this.config.IMPULSE_KEEP_DAYS, r.everLive, mine.get(r.e.id) ?? null, r.siteName, r.lastAt ? new Date(r.lastAt) : null));
   }
 
   async create(req: { name: string; date?: string; copyFrom?: string; siteId?: string; configId?: string; timeZone?: string }, actor: Actor, who: Who): Promise<EventDetail> {
@@ -147,7 +149,7 @@ export class ConsoleService {
     const [site] = e.siteId ? await this.db.select({ name: sites.name }).from(sites).where(eq(sites.id, e.siteId)) : [];
     const last = rows.at(-1)?.at ?? null;
     return {
-      event: summary(e, rows.some((r) => r.action.type === 'live'), myRole, site?.name ?? null, last),
+      event: summary(e, this.config.IMPULSE_KEEP_DAYS, rows.some((r) => r.action.type === 'live'), myRole, site?.name ?? null, last),
       actions: rows.map(toEntry),
       floorSeq: e.floorSeq.toString(),
       archive: e.archivedAt ? await this.archive(e.id, e.archivedAt) : null,
@@ -358,6 +360,11 @@ export class ConsoleService {
       .orderBy(asc(impulses.seq))
       .limit(limit);
     return rows.map(toImpulse);
+  }
+
+  /** Impulses this event can use (the rule impulses() reads by), for the purge to keep them. */
+  usableBy(e: EventRow): SQL {
+    return and(gt(impulses.seq, e.floorSeq), this.belongs(e))!;
   }
 
   /** Every impulse the event can use, as its race sheet sees them (in arrival order, on one running clock). */

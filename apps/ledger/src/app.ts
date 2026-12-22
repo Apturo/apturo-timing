@@ -30,6 +30,7 @@ import { PairingService } from './uploaders/pairing.service.js';
 import { AccountService } from './account/account.service.js';
 import { Limits } from './common/limits.js';
 import { Housekeeping } from './common/housekeeping.js';
+import { Purge } from './common/purge.js';
 import { Activity } from './common/activity.js';
 import { Metrics } from './common/metrics.js';
 import { MetricsController } from './common/metrics.controller.js';
@@ -60,7 +61,7 @@ export class LedgerModule {
             mailer: mailer ?? createMailer(mailConfig(config)),
           }),
         },
-        ConsoleService, ConsoleHub, EventPeopleService, SitesService, OrganisationsService, AccountService, Limits, PairingService, Metrics, Activity, Housekeeping, PersonalKeysService,
+        ConsoleService, ConsoleHub, EventPeopleService, SitesService, OrganisationsService, AccountService, Limits, PairingService, Metrics, Activity, Housekeeping, Purge, PersonalKeysService,
       ],
       exports: [LEDGER_CONFIG, AuthService],
     };

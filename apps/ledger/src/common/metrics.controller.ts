@@ -24,6 +24,8 @@ const HELP: [string, string, string][] = [
   ['ledger_rate_limited_total', 'counter', 'Requests refused by a rate limit, by limit'],
   ['ledger_http_responses_total', 'counter', 'HTTP responses, by status class'],
   ['ledger_housekeeping_removed_total', 'counter', 'Rows removed by the hourly clean-up, by kind'],
+  ['ledger_purge_events_archived_total', 'counter', 'Events archived by the purge (no activity for IMPULSE_KEEP_DAYS)'],
+  ['ledger_purge_impulses_deleted_total', 'counter', 'Old impulses removed by the purge'],
   ['process_uptime_seconds', 'gauge', 'Seconds since this process started'],
   ['process_resident_memory_bytes', 'gauge', 'Resident memory'],
   ['nodejs_heap_used_bytes', 'gauge', 'V8 heap in use'],

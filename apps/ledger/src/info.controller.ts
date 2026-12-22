@@ -25,6 +25,7 @@ export class InfoController {
         termsUrl: c.TERMS_URL ?? null,
         privacyUrl: c.PRIVACY_URL ?? null,
         auditKeepDays: c.AUDIT_KEEP_DAYS,
+        impulseKeepDays: c.IMPULSE_KEEP_DAYS,
         sessionDays: 30,
       },
     };

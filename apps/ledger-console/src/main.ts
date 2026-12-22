@@ -1268,6 +1268,10 @@ function render() {
   let h = wideHeader(`<p class="crumbs"><a href="#/">Dashboard</a> › <a href="#/events">Events</a> › ${esc(e.detail.event.name)}${e.detail.event.date ? ' · ' + esc(e.detail.event.date) : ''}${zoneNote(e.detail.event.timeZone)}${canLead() && !st.finished ? ' <button id="evDetails" class="linkish" title="Rename, or change the date or time zone">Edit</button>' : ''}${e.detail.event.siteId ? ` · <a href="#/sites/${esc(e.detail.event.siteId)}">${esc(e.detail.event.siteName ?? 'site')}</a>` : ''} <span class="conn${e.connected ? '' : ' bad'}">${e.connected ? '● connected' : e.asleep ? '● the ledger is asleep <button id="wakeLedger" class="linkish" title="Nobody was using it, so it stopped. It takes about a minute to start.">Wake it</button>' : '● reconnecting…'}</span></p>
     <div class="top"><h1>${actV ? 'Beam activity' : 'Race sheet'}</h1><div class="views" role="group" aria-label="View"><button id="vSheet" class="${actV ? '' : 'on'}" aria-pressed="${!actV}">Race sheet</button><button id="vAct" class="${actV ? 'on' : ''}" aria-pressed="${actV}">Beam activity</button></div></div>`);
 
+  const due = e.detail.event.archivesAt ? Date.parse(e.detail.event.archivesAt) : NaN;
+  if (due - Date.now() < 14 * 86_400_000) {
+    h += `<div class="banner"><span><b>This event will be archived on ${esc(new Date(due).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }))}</b>, as nothing has changed on it for a while. After that only each boat's start, finish and elapsed time are kept (no splits or raw times), and it can't be changed. Any change before then puts it off.</span></div>`;
+  }
   if (st.finished) h += `<div class="banner"><b>Finished.</b> This event is read-only.<span class="gap"></span>${canLead() ? '<button id="reopen">Reopen for corrections</button>' : '<span class="q">Its lead can reopen it.</span>'}</div>`;
 
   h += `<div class="panel"><div class="grp"><span class="lab">Clock</span><span class="clock" id="clock">--:--:--</span></div>

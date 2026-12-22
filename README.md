@@ -15,11 +15,11 @@ It's inspired by Canoe123, a canoe slalom timing program that is now retired, an
  ALGE Timy ─► Apturo Uploader ─►  (every   ◄─ AI assistants: start lists, results
                                   impulse,
                                   exact,     ─► Timing programs for each sport
-                                  forever)      (canoe slalom first) ─► start clock, boards
+                                  3 months)     (canoe slalom first) ─► start clock, boards
 ```
 
 - **Uploaders** sit beside each timer and send every *impulse* (a beam broken, a button pressed) to the ledger. If the network drops, they keep everything on disk and catch up later. Nothing is lost and nothing is doubled.
-- **The ledger** stores every impulse exactly as the timer reported it, to its full precision, and never changes or deletes one. It knows nothing about any sport, so canoe slalom, mountain biking, running or rowing can all use it.
+- **The ledger** stores every impulse exactly as the timer reported it, to its full precision, and never changes one. It keeps them for three months, or for as long as an event still uses them. It knows nothing about any sport, so canoe slalom, mountain biking, running or rowing can all use it.
 - **The ledger console** is the ledger's own web page. Its **race sheet** matches start and finish times to bibs, deals with splashes, missed beams and overtaking in one move each, and copies elapsed times into Excel. You don't have to give up the spreadsheet you trust.
 - **Timing programs** know about a sport. They read the ledger and keep their own decisions, so results can always be recalculated from the original times. Canoe slalom race control is first.
 
