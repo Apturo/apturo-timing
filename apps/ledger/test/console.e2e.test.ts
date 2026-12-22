@@ -322,6 +322,7 @@ describe('two people at once (optimistic lock)', () => {
     expect(((err as LedgerError).body as { message: string }).message).toMatch(/^Bob changed bib 12's Finish/);
     expect((await c.impulses(id)).length).toBe(before);
   });
+});
 
 describe('archiving', () => {
   it('saves start, finish and elapsed for each boat and makes the event read-only for good', async () => {
