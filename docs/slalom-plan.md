@@ -147,11 +147,10 @@ The compiler follows the ledger's impulses for its event's uploaders, and places
 
 The most common call from the timing shed is "Section 2, we don't have your marks for 12 and 13". So the run sheet shows, at a glance, which sections have marked which boats:
 
-- **Gates are grouped into their sections** (swimlanes), when the set has sections: S1 gates 1–4, S2 gates 5–8 and so on, across the header and every row.
-- A section is **missing** for a boat once the boat has gone past it (it has finished, or a later section has marked it) and nobody in that section has marked any of its gates. The lane is highlighted on that row, and the boat's total and rank are shown as provisional ("waiting on S2").
-- **A judges bar** above the sheet has one entry per section: who's judging it and whether they're "all in" up to the latest boat, or **"Missing 12, 13"** with an **Ask** button.
-- **Ask** sends a request to that section's judges' phones: "The timing shed needs your marks for 12 and 13", with a button to open each boat. It's a message, not a change to any cell, so it can't conflict with anything.
-- Missing is worked out from the marks, never stored, so it clears itself the moment a mark arrives.
+- **Gates are grouped into their sections** (swimlanes), when the set has sections, with each gate's number above its column.
+- A gate is **outstanding** for a boat once the boat has gone past its section (it has finished, or a later section has marked it) and nobody has marked that gate. Outstanding gate cells are coloured on the row, and the boat's total and rank are shown as provisional ("waiting on S2"). No judges' names and no extra buttons: the colour is enough, and the shed radios the section.
+- Outstanding is worked out from the marks, never stored, so it clears itself the moment a mark arrives.
+- **The shed can enter a penalty itself:** clicking a gate cell offers 0, 2 or 50 (for a judge who radios it in). It's saved as a mark by that person, labelled as entered in the timing shed, and counts like any other mark.
 
 ## Formats and promotion: reports, and Claude for the rules
 
