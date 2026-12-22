@@ -3,7 +3,8 @@ import { BadRequestException, ConflictException, Inject, Injectable, NotFoundExc
 import type { Impulse } from '@apturo-timing/ledger-client';
 import {
   type Action, type ActionEntry, canMoveTimes, type EventDetail, type EventSummary, foldLog, fromLedger, isTimeZone, isUndoable, keepTimes, type LiveConflict, type LogEntry,
-  type LiveUploader, movedMessage, type OtherLiveEvent, replay, type SheetImpulse, type SheetState, Timeline, type UpdateEventRequest,
+  type LiveUploader, movedMessage, type OtherLiveEvent, replay, type SheetImpulse, type SheetState, type StaleCell, type StaleConflict, staleChange,
+  staleMessage, Timeline, type UpdateEventRequest,
 } from '@apturo-timing/race-sheet';
 import type { z } from 'zod';
 import { and, asc, desc, eq, gt, isNotNull, max, ne, or, sql, type SQL } from 'drizzle-orm';
@@ -160,7 +161,7 @@ export class ConsoleService {
    * is live on the same uploader: if you're on that event, you're asked to stop
    * it first (409); if you aren't, it's left alone and returned in alsoFeeding.
    */
-  async act(id: string, actor: Actor, action: Action, who: Who = { kind: 'everyone' }): Promise<{ entries: ActionEntry[]; alsoFeeding: OtherLiveEvent[] }> {
+  async act(id: string, actor: Actor, action: Action, who: Who = { kind: 'everyone' }, seenSeq?: string): Promise<{ entries: ActionEntry[]; alsoFeeding: OtherLiveEvent[] }> {
     const alsoFeeding: OtherLiveEvent[] = [];
     const parts = (a: Action): Action[] => (a.type === 'many' ? a.actions : [a]);
     // Deleting a set takes its start list and times off the sheet: only the event's lead can.
@@ -170,6 +171,11 @@ export class ConsoleService {
       const log = await this.log(tx, id);
       const before = foldLog(log);
       const toAdd: Action[] = [];
+      let imps: SheetImpulse[] | null = null;
+      const sheetImps = async () => (imps ??= await this.sheetImpulses(tx, e));
+      // The optimistic lock: refuse a change made on a screen that hadn't seen someone else's
+      // change to the same times or boats (the event row is locked, so this is the latest log).
+      if (seenSeq !== undefined) this.refuseStale(log, await sheetImps(), action, actor, seenSeq);
 
       if (before.finished && action.type !== 'status') {
         throw new ConflictException('This event is finished. Reopen it to make corrections.');
@@ -222,7 +228,7 @@ export class ConsoleService {
       // Every time stays where it landed: hold any time this would move to another boat, and
       // refuse it if one can't be held (its boat removed, or another time put in its cell).
       if (canMoveTimes(action)) {
-        const kept = keepTimes(log, await this.sheetImpulses(tx, e), action);
+        const kept = keepTimes(log, await sheetImps(), action);
         if (kept.moved.length) throw new ConflictException(movedMessage(action, kept.moved));
         action = kept.action;
       }
@@ -252,11 +258,17 @@ export class ConsoleService {
   async keyIn(
     id: string,
     actor: Actor,
-    req: { setId: string; pointId: string; time: string; rowId?: string; typed?: string; happenedAt?: string },
+    req: { setId: string; pointId: string; time: string; rowId?: string; typed?: string; happenedAt?: string; seenSeq?: string },
   ): Promise<{ impulse: Impulse; entries: ActionEntry[] }> {
-    const state = foldLog(await this.log(this.db, id));
+    const log0 = await this.log(this.db, id);
+    const state = foldLog(log0);
     if (state.finished) throw new ConflictException('This event is finished. Reopen it to make corrections.');
     if (!state.sets.some((s) => s.id === req.setId)) throw new BadRequestException('No set with that id');
+    // Check before the time goes into the ledger, so a refused key-in leaves nothing behind
+    // (act() checks again, under the event's lock).
+    if (req.rowId && req.seenSeq !== undefined) {
+      this.refuseStale(log0, await this.sheetImpulses(this.db, await this.event(this.db, id)), null, actor, req.seenSeq, [{ row: req.rowId, col: req.pointId }]);
+    }
     const uploaderId = await this.manualUploader();
     const res = await this.impulsesService.post(uploaderId, [{
       id: randomUUID(),
@@ -282,9 +294,20 @@ export class ConsoleService {
       const action: Action = occ && !occ.imps.some((m) => m.seq === seq)
         ? { type: 'many', actions: [{ type: 'void', seqs: occ.imps.map((m) => m.seq) }, pin] }
         : pin;
-      entries = (await this.act(id, actor, action)).entries;
+      entries = (await this.act(id, actor, action, undefined, req.seenSeq)).entries;
     }
     return { impulse: toImpulse(row!), entries };
+  }
+
+  /** 409 if someone else changed what this change is about since the screen's last action. */
+  private refuseStale(log: readonly LogEntry[], imps: SheetImpulse[], action: Action | null, actor: Actor, seenSeq: string, cells?: StaleCell[]) {
+    // Yours: by account when signed in (your AI assistant's changes too), else by name, as Undo does.
+    const mine = (x: LogEntry) => (actor.id ? x.actorId === actor.id : x.actor === actor.name || x.actor.startsWith(`${actor.name} via `));
+    const r = staleChange(log, imps, action, { seenSeq, mine, cells });
+    if (!r.changed.length) return;
+    const copying = !!action && (action.type === 'many' ? action.actions : [action]).some((a) => a.type === 'rows.lock' && a.copied);
+    const body: StaleConflict = { message: staleMessage(r, copying), stale: r };
+    throw new ConflictException(body);
   }
 
   /**

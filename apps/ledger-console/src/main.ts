@@ -29,7 +29,7 @@ followScheme();
 lightQuery.addEventListener('change', followScheme);
 import {
   type ActionEntry, type ActionInput, type AddPersonResponse, type LiveUploader, type SiteSummary, chanKey, channelColumnId, type EventPeople, type EventRole, type Column, ConsoleClient, type Crossing, effectiveColumns, type EventDetail, insertBySeq,
-  atOf, boatsOnCourse, DAY_MICROS, eventGroup, type EventSummary, foldLog, type Invitation, todayIn, fromLedger, lastUndoable, type LiveConflict, liveSetId, newRowsOnly, orderWarnings,
+  atOf, boatsOnCourse, DAY_MICROS, eventGroup, type EventSummary, foldLog, type Invitation, todayIn, fromLedger, lastUndoable, type LiveConflict, liveSetId, StaleConflict, newRowsOnly, orderWarnings,
   ON_COURSE_WINDOW_MICROS, parseStartList, type PastedRow, nearestTo, probableTime, type Replay, delayFrom, moveRowActions, parseClock, parseMinutes, replay, type SchedChange, scheduleFrom, type Row, runLabels, setOf, type SheetColumn, type SheetImpulse,
   type SheetState, span, swapped, Timeline, type PersonalKey,
   endMarks, type EndMarks,
@@ -82,12 +82,12 @@ const bgApi = new ConsoleClient({ baseUrl: location.origin, token, actor: actor 
 const bgLedger = new LedgerClient({ baseUrl: location.origin, token, fetch: backgroundFetch });
 
 let toastT: number | undefined;
-function toast(msg: string) {
+function toast(msg: string, ms = 2600) {
   const t = $('#toast');
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toastT);
-  toastT = window.setTimeout(() => t.classList.remove('show'), 2600);
+  toastT = window.setTimeout(() => t.classList.remove('show'), ms);
 }
 const errText = (e: unknown) => {
   if (e instanceof AuthError) return e.message;
@@ -1002,6 +1002,22 @@ function addImpulse(i: Impulse, live: boolean) {
   }
 }
 
+/** The newest action this screen has: sent with every change, so the ledger can refuse one made on an out-of-date sheet. */
+const seenSeq = (e: Ev) => e.log.at(-1)?.seq ?? '0';
+
+/**
+ * Someone else changed what this change was about first (the ledger's optimistic lock). Say who
+ * and what, for long enough to read, and bring in their change now rather than waiting for the stream.
+ */
+function staleRefused(e: Ev, err: unknown): boolean {
+  if (!(err instanceof LedgerError) || err.status !== 409) return false;
+  const body = StaleConflict.safeParse(err.body);
+  if (!body.success) return false;
+  toast(body.data.message, 6000);
+  void api.get(e.id).then((d) => { if (ev === e) { addEntries(d.actions, false); render(); } }).catch(() => {});
+  return true;
+}
+
 function addEntries(list: ActionEntry[], live: boolean) {
   if (!ev) return;
   let added = false;
@@ -1029,13 +1045,14 @@ async function send(action: ActionInput, opts: { quiet?: boolean } = {}): Promis
   if (!e) return null;
   if (e.state.finished && action.type !== 'status') { toast(FINISHED_MSG); return null; }
   try {
-    const { entries, alsoFeeding } = await api.actFull(e.id, action);
+    const { entries, alsoFeeding } = await api.actFull(e.id, action, { seenSeq: seenSeq(e) });
     if (ev === e) { addEntries(entries, false); render(); }
     if (alsoFeeding.length) {
       toast(`Also feeding ${alsoFeeding.map((o) => `${o.name}${o.lead ? `, run by ${o.lead}` : ''}`).join('; ')}. Their race isn't affected; check you chose the right uploaders.`);
     }
     return entries;
   } catch (err) {
+    if (staleRefused(e, err)) { if (ev === e) render(); return null; }
     if (err instanceof LedgerError && err.status === 409 && (err.body as LiveConflict | null)?.conflict) {
       const c = (err.body as LiveConflict).conflict;
       ask('Another of your events is live on this uploader', `<p><b>${esc(c.name)}</b> is live and gets the same uploader's impulses. An uploader feeds one of your live sets at a time.</p><p>Stop ${esc(c.name)} and make this set live?</p>`,
@@ -1842,12 +1859,13 @@ async function keyIn() {
   cellSel = null; keyText = keyErr = '';
   // A time already in the cell is replaced (the ledger voids it in the same step); nothing else moves.
   try {
-    const res = await api.keyIn(ev.id, { setId: ev.view!, pointId: c.id, time, rowId: target.row, typed: txt, happenedAt: new Date(ev.timeline.wallMs(at)).toISOString() });
+    const res = await api.keyIn(ev.id, { setId: ev.view!, pointId: c.id, time, rowId: target.row, typed: txt, happenedAt: new Date(ev.timeline.wallMs(at)).toISOString(), seenSeq: seenSeq(ev) });
     addImpulse(res.impulse, true);
     addEntries(res.entries, false);
     render();
     toast(`Backup time ${time} keyed in for bib ${r.bib}`);
   } catch (e) {
+    if (ev && staleRefused(ev, e)) { render(); return; }
     toast(errText(e));
     render();
   }

@@ -140,7 +140,7 @@ export class ConsoleController {
   async act(@Req() req: AuthedRequest, @Param('id') id: string, @Body(new ZodPipe(PostActionRequest)) body: z.output<typeof PostActionRequest>): Promise<PostActionResponse> {
     await this.people.require(id, this.people.who(req), body.action.type === 'status' ? 'lead' : 'run');
     const who = this.people.who(req);
-    return this.service.act(id, actorOf(req, body.actor), body.action, who);
+    return this.service.act(id, actorOf(req, body.actor), body.action, who, body.seenSeq);
   }
 
   @Post(':id/keyed')

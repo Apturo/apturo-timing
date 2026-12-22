@@ -88,9 +88,14 @@ function blankBib(a: Action): boolean {
 }
 
 /** New actions are checked here. Stored ones (ActionEntry) aren't, so older logs still load. */
+/** The newest action a screen had when its change was made: the optimistic lock (see stale.ts). */
+const SeenSeq = z.string().regex(/^\d+$/).max(20);
+
 export const PostActionRequest = z.object({
   action: Action.refine((a) => !blankBib(a), 'every row needs a bib'),
   actor: z.string().trim().max(60).optional(),
+  /** Refuse the change if someone else changed what it's about after this action. */
+  seenSeq: SeenSeq.optional(),
 });
 
 /** Another event (one you aren't on) that's also live on one of your uploaders. */
@@ -121,6 +126,8 @@ export const KeyedTimeRequest = z.object({
    */
   happenedAt: z.iso.datetime({ offset: true }).optional(),
   actor: z.string().trim().max(60).optional(),
+  /** Refuse it if someone else changed that cell after this action. */
+  seenSeq: SeenSeq.optional(),
 });
 
 export const KeyedTimeResponse = z.object({ impulse: Impulse, entries: z.array(ActionEntry) });
@@ -352,3 +359,10 @@ export type PersonalKey = z.infer<typeof PersonalKey>;
 /** A new key: the whole key is shown this once and never again. */
 export const NewPersonalKey = z.object({ key: PersonalKey, secret: z.string() });
 export type NewPersonalKey = z.infer<typeof NewPersonalKey>;
+
+/** The body of a 409 when someone else changed what a change was about first. */
+export const StaleConflict = z.object({
+  message: z.string(),
+  stale: z.object({ changed: z.array(z.string()), by: z.array(z.string()) }),
+});
+export type StaleConflict = z.infer<typeof StaleConflict>;
