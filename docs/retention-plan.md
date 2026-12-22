@@ -1,6 +1,6 @@
 # Plan: keeping the ledger to three months
 
-Status: agreed (2026-12-23), with the proposed answers to every question below. **Phase 1 built 2026-12-23** (archiving, the read-only archived sheet, operators' Archive now, MCP). The 14-day note before automatic archiving comes with phase 2, since nothing is archived automatically until then.
+Status: agreed (2026-12-23), with the proposed answers to every question below. **Phase 1 built 2026-12-23** (archiving, the read-only archived sheet, operators' Archive now, MCP). **Phase 2 built 2026-12-23**: the purge, `purge_runs`, the trigger change, `purge-cli`, Housekeeping's daily run, metrics, the 14-day note, the privacy page and docs. As built, "a week of skipping" is measured in time (the first skip since the last completed run is 7 days old) rather than in counted nights, because Housekeeping retries hourly, and the in-process run happens whenever one is due and no race is on, not only at night.
 
 ## The idea
 

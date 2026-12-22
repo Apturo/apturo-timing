@@ -49,6 +49,8 @@ export const EventSummary = z.object({
    * elapsed time are kept, and it can't be changed or reopened. Its state is finished.
    */
   archivedAt: z.string().nullable().default(null),
+  /** When it will be archived automatically if nothing more happens on it (null once archived). */
+  archivesAt: z.string().nullable().default(null),
 });
 export type EventSummary = z.infer<typeof EventSummary>;
 

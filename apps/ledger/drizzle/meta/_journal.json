@@ -134,6 +134,13 @@
       "when": 1797967436387,
       "tag": "0018_archived_rows",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797968190972,
+      "tag": "0019_impulse_purge",
+      "breakpoints": true
     }
   ]
 }

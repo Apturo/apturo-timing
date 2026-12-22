@@ -13,7 +13,7 @@ If you just want to time a race, start with [Timing a race with the race sheet a
   ALGE Timy ──► Uploader ─────────────►  ┌──────────────────────┐
   (beams,       (laptop, Mac/Windows     │       LEDGER         │◄── Ledger console
    buttons)      app, or Raspberry Pi)   │  every impulse, kept │    (race sheet → Excel)
-                                         │  exactly, forever     │
+                                         │  exactly, 3 months    │
   ALGE Timy ──► Uploader ─────────────►  │  sport-agnostic       │◄── AI assistants (MCP)
                                          └──────────┬───────────┘    start lists, results
                                                     │
@@ -32,7 +32,7 @@ If you just want to time a race, start with [Timing a race with the race sheet a
 There are three layers:
 
 1. **Capturing times.** A timer such as an ALGE Timy records an *impulse* each time a beam is broken or a button pressed. An **uploader** beside it sends every impulse to the ledger, and keeps them safely on disk if the network drops.
-2. **The ledger.** One place that stores every impulse exactly as the timer reported it, never changes it, and serves it to anything allowed to read it, live.
+2. **The ledger.** One place that stores every impulse exactly as the timer reported it, never changes it, and serves it to anything allowed to read it, live. It's a working store, not an archive: impulses are kept for three months.
 3. **Making sense of times.** Programs that know about a sport read the ledger and work out results. The first is the **ledger console**, a race sheet for pairing starts with finishes and copying elapsed times into Excel. Next comes **slalom race control**, a full canoe slalom program with penalties and results.
 
 ## Impulses: the one thing everything shares
@@ -56,14 +56,14 @@ The ledger deliberately knows nothing about any sport. It has no idea what a bib
 
 This is the most important design decision in the project:
 
-- **The raw facts are never lost.** Results can always be recalculated from the original impulses. A wrong decision ("that was a splash, not a finish") is corrected where the decision lives, and the impulse stays in the ledger.
+- **The raw facts stay while they matter.** While an event is in use, its results can always be recalculated from the original impulses. A wrong decision ("that was a splash, not a finish") is corrected where the decision lives, and the impulse stays in the ledger. Three months after an event was last used it's archived (each run's start, finish and elapsed time are kept) and its impulses can go.
 - **Any sport can use it.** Canoe slalom, mountain biking, running, rowing, motorsport or ski racing all produce the same thing at the timer: a channel firing at a time. One ledger can serve them all, and a single course can be timed by programs for different sports on different days.
 - **The parts can change independently.** A new timing program can be written without touching the ledger or the uploaders. A new kind of timer only needs an uploader that produces impulses.
 - **Races can run past midnight, or for days.** Each time of day is placed on a running clock, using the day it was received, so overnight and multi-day events work.
 
 ### What the ledger guarantees
 
-- **Append-only.** The database itself refuses to change or delete an impulse.
+- **Append-only.** The database itself refuses to change an impulse, and deletes one only for the nightly purge: once it's older than `IMPULSE_KEEP_DAYS` (90, never under 30) and no open event can use it. A race is never half removed.
 - **Exact.** Times are stored at the full precision the timer reports and never rounded anywhere in the system. Any rounding happens in Excel or in a sport's rules, on purpose.
 - **Nothing doubled.** Every impulse carries an id chosen by its uploader, so sending it twice (after a crash or a dropped connection) stores it once.
 - **Live.** Programs can follow new impulses as they arrive, over a server-sent event stream, and catch up from any point after a disconnection.

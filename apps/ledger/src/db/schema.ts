@@ -112,8 +112,29 @@ export const rateLimits = ledger.table('rate_limits', {
 });
 
 /**
- * Append-only. A trigger (see the append_only migration) rejects UPDATE,
- * DELETE and TRUNCATE, and another sends NOTIFY ledger_impulse on insert.
+ * Each run of the nightly purge (archive stale events, remove old impulses):
+ * when it ran and what it did, or why it skipped or failed. The once-a-day
+ * check and the "run anyway after a week of skips" rule read it.
+ */
+export const purgeRuns = ledger.table('purge_runs', {
+  id: bigserial('id', { mode: 'bigint' }).primaryKey(),
+  startedAt: ts('started_at').notNull(),
+  finishedAt: ts('finished_at'),
+  /** running, done, skipped or failed. */
+  outcome: text('outcome').notNull(),
+  dryRun: boolean('dry_run').notNull().default(false),
+  /** Impulses received before this were old enough to remove. */
+  cutoff: ts('cutoff').notNull(),
+  eventsArchived: integer('events_archived').notNull().default(0),
+  impulsesDeleted: integer('impulses_deleted').notNull().default(0),
+  /** Why it skipped or failed, or that it ran despite a race after a week of skips. */
+  note: text('note'),
+}, (t) => [index('purge_runs_started_idx').on(t.startedAt)]);
+
+/**
+ * Append-only. A trigger (see the append_only and impulse_purge migrations)
+ * rejects UPDATE and TRUNCATE, and DELETE except by the nightly purge, and
+ * another sends NOTIFY ledger_impulse on insert.
  */
 export const impulses = ledger.table(
   'impulses',

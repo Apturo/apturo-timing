@@ -26,6 +26,7 @@
     "start": "node dist/main.js",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node dist/db/migrate-cli.js",
+    "purge": "node dist/purge-cli.js",
     "test": "vitest run"
   },
   "dependencies": {
