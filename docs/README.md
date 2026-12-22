@@ -31,6 +31,7 @@ Each larger piece of work starts as a plan, agreed before it's built. They recor
 - [Apturo Uploader as an installable app](uploader-app-plan.md)
 - [A camera uploader for iPhone](camera-uploader-plan.md)
 - [Hosting the Apturo ledger on AWS, and CI/CD](hosting-plan.md) (proposed)
+- [The slalom race compiler: storage and working together](slalom-plan.md) (draft)
 
 ## The project
 

@@ -33,7 +33,7 @@ There are three layers:
 
 1. **Capturing times.** A timer such as an ALGE Timy records an *impulse* each time a beam is broken or a button pressed. An **uploader** beside it sends every impulse to the ledger, and keeps them safely on disk if the network drops.
 2. **The ledger.** One place that stores every impulse exactly as the timer reported it, never changes it, and serves it to anything allowed to read it, live.
-3. **Making sense of times.** Programs that know about a sport read the ledger and work out results. The first is the **ledger console**, a race sheet for pairing starts with finishes and copying elapsed times into Excel. Next comes **slalom race control**, a full canoe slalom program with penalties and results.
+3. **Making sense of times.** Programs that know about a sport read the ledger and work out results. The first is the **ledger console**, a race sheet for pairing starts with finishes and copying elapsed times into Excel, for races of up to 1,000 competitors who start one at a time. Next comes **slalom race control**, a full canoe slalom program with penalties and results.
 
 ## Impulses: the one thing everything shares
 

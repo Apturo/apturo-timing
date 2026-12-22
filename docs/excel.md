@@ -11,6 +11,8 @@ This guide is for race organisers and timekeepers. You don't need to be technica
 3. As boats start and finish, the race sheet puts the times on the right rows and works out each elapsed time.
 4. You copy the elapsed times and paste them into Excel, where you add penalties and work out results as usual.
 
+**Up to 1,000 competitors.** The race sheet is for races where competitors start one at a time from a start list, such as canoe slalom, club time trials or hill climbs, with up to 1,000 starts in an event. It slows down beyond that, and it doesn't suit mass starts (a marathon or a big MTB race), where who finished can only come from a chip or a bib reading rather than from the start order.
+
 You can have the race sheet open on more than one computer. Everyone sees the same sheet, and changes appear everywhere straight away.
 
 ## Before race day
