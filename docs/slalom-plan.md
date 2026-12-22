@@ -230,12 +230,25 @@ In the slalom app **start lists are usually made in advance**, and every competi
 
 ### How it works
 
-- **The organiser opens entries** for the race: the classes on offer (with any limit on numbers, and who can enter: age, men or women), when entries close, and a note (fees, what to bring). For a club race this is a couple of choices, with the club's usual classes remembered from last time.
-- **The race has a public entry page** (a link and a QR code to share on the club's Facebook page or email). A paddler signs in with an Apturo account (a passkey, as everywhere else), picks the classes they're racing (Ben Carter: K1 men and C1 men), and is entered. A parent can enter their children from their own account.
-- **A paddler's details are kept with their account** and filled in next time: name, club, year of birth (for age classes) and their usual classes. Nothing else is asked unless the organiser needs it.
-- **Paddlers see their entries**, can withdraw before entries close, and get an email when they're entered and when the start list is published.
-- **The organiser sees the entries come in** (per class, with numbers), can add, change or withdraw anyone (late entries on the day, a paddler who forgot), and closes entries.
-- **Entries are ordinary rows** (event × paddler × class, with a version), like everything else in the slalom app.
+- **One person, one Apturo account, used for everything.** The same account (signed in with a passkey) enters races, judges a gate (invited or crowd judging), coaches, or runs a race. Nothing is entered twice.
+- **The account remembers the paddler:** name, club, **date of birth**, and the classes they usually race. Next time they only pick the race and confirm the classes.
+- **Classes are predicted from the date of birth.** A class can carry an age rule, and the entry page suggests the classes the paddler is eligible for this year: moving from under 14 to junior, junior to under 23, under 23 to senior, or into masters. The organiser's age rules apply, using the ICF's way of counting age: **by the year of birth**, so a paddler stays in an age group until the end of the year of the birthday that takes them out of it (under 16 = up to the year of their 16th birthday, junior = 18th, under 21 = 21st, under 23 = 23rd; masters from the year of their 35th, in age bands).
+- **The class list comes ready-made.** The ICF's slalom classes (K1, C1, C2 mixed; women and men; under 16, junior, under 23, masters) and the common national ones (under 14, under 12, open) are provided, so an organiser ticks the classes their race offers, renames them, or adds their own. The race's previous edition is the starting point.
+- **Parents enter their children** from their own account: a child is a paddler record (name, date of birth, club) kept with the parent's account, and can be moved to the child's own account when they're old enough. Only paddlers and parents enter; no club captains.
+- **Entries are accepted straight away**, with no approval step. Paddlers see their entries, can withdraw until entries close, and get an email when they're entered and when the start list is published.
+- **Entry fees are collected by the club its own way** (as now); the app doesn't take payments.
+- **The date of birth is only for classes.** Organisers see a paddler's year and class, not their full date of birth, and it never appears on start lists or results. The privacy page says so.
+
+### The event page
+
+Every race has an **event page**, set up by its event admin (the person who created it, and anyone they make an admin):
+
+- The race's name, date, venue (an Apturo site), and a note (fees, what to bring, contacts).
+- **Entries:** the classes on offer (with any limit on numbers) and the **closing date, two weeks before the race by default**. The page shows "Enter" until then, then "Entries closed".
+- **The event admin can still change entries after they close**: add late entries, change a paddler's classes, withdraw someone, right up to and on race day.
+- Once published: the start list, then live results and published results (later).
+- A link and a QR code to share. Anyone can view it without signing in; entering needs an account.
+- The same page links officials to their screens: the timing shed, judges (and the crowd judging QR code when it's on), and the penalty controller.
 
 ### Making the start list from the entries
 
@@ -319,16 +332,9 @@ Agreed in December 2026:
 12. **Results and decisions are kept.** Report definitions are data that Claude writes and the app calculates; any number of sets can be summed or combined as best of (Mangahao's last race was combined runs). Every decision (report, promotion, publication) is recorded with its reasons. Published results are snapshots that never change, stored as data and rendered as PDFs (the official PDF is also kept as a file); corrections make new versions.
 13. **World ranking** is an optional start-list column, off by default. **The rules an event follows** can be recorded, but club races don't need to.
 14. **Checklists are printed** (in batches every N finishers), by the site agent at the course, with a print button in the browser as a fallback. **Enquiries and protests are off** for club and Regional races unless the event allows them; the ICF level turns them on with a 5-minute window.
-15. **No Copy in the slalom app**; pasting from Excel is only a helper for making start lists. **Start lists are made in advance from entries, with classes, and on Apturo's hosted app paddlers enter themselves online** (a public entry page; paddlers sign in, choose their classes, and their details are remembered; parents can enter their children).
+15. **No Copy in the slalom app**; pasting from Excel is only a helper for making start lists. **Start lists are made in advance from entries, with classes.** On Apturo's hosted app paddlers enter themselves from the race's event page, with **one Apturo account per person for everything** (entering, judging, coaching). The account keeps the paddler's date of birth, which predicts their classes using the ICF's year-of-birth age rule. Parents enter their children; no club captains. Entries are accepted straight away. Entries close **two weeks before the race by default**, and the event admin can still change them after that (late entries). Clubs collect fees their own way.
 
 ## Ledger work this needs (in phase 1)
 
 - **Read-only keys**: a key that can only read impulses and uploaders. Apturo's hosted slalom app gets one through deployment secrets (it may read any uploader, as any signed-in person can find and follow one); self-hosters make one in the console's "Connect a slalom app", limited to the uploaders they choose.
 - **"Sign in with Apturo"**: the ledger as sign-in provider (OpenID Connect), so the hosted slalom app uses the same accounts and passkeys. The MCP plan's phase 3 (sign-in for ChatGPT and claude.ai) needs the same thing, so it's built once for both.
-
-## Open questions (entries)
-
-1. **Entry fees.** Should paddlers pay online when they enter (the club would need a payment account, such as Stripe), or do clubs keep collecting fees their own way for now?
-2. **Who can enter whom.** A paddler, and a parent for their children. Should a club captain be able to enter their whole club?
-3. **Approving entries.** Are entries accepted straight away, or does the organiser approve each one (for example for eligibility at bigger races)?
-4. **Order of phases.** The plan puts entries second, straight after runs and times and before penalties. Is that the right order?
