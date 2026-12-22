@@ -256,7 +256,7 @@ Every fix is one click or one drag, with no confirmation dialogs, and every fix 
 
 | What happens | What the operator does | What the sheet does |
 | --- | --- | --- |
-| False start (a bird or splash breaks the beam) | Right-clicks the time, False time | The time is voided and can be brought back with Recover time. Later automatic start times move up one row. |
+| False start (a bird or splash breaks the beam) | Right-clicks the time, False time | The time is voided and can be brought back with Recover time. Nothing else moves, and the cell stays open, so the boat's real time can still land there. |
 | A time is wrong and the right one is known | Clicks × on the time | The time is voided and the cell is **cleared**: it stays empty and takes no automatic time, so nothing else moves. The key-in box opens on it; a keyed, dragged or recovered time can still go there. Right-click → Let automatic times land here again undoes the clearing. |
 | False finish, seen in the shed or called on the radio | False time | The same as a false start, in the finish column. |
 | One boat passes another | Drags one finish time onto the other boat's row | The two finish times swap. Both become pinned so they don't move again. |

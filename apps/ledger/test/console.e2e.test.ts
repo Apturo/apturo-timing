@@ -172,6 +172,33 @@ describe('a race', () => {
     await c.act(id, { type: 'live', setId: null });
   });
 
+  it('keeps every time where it landed, whatever the change, and refuses one that would move a time anyway', async () => {
+    const id = await newEvent('Times stay put', timyA.id);
+    await c.act(id, { type: 'rows.add', setId: 'heats', at: null, rows: [{ id: 'r13', bib: '13' }] });
+    await c.act(id, { type: 'live', setId: 'heats' });
+    await fire(timyA, 'C0', '13:00:00.0'); await fire(timyA, 'C0', '13:01:00.0'); await fire(timyA, 'C5', '13:01:30.0');
+    await fire(timyA, 'C5', '13:02:40.0');
+    const times = async () => { const r = await sheet(id); return ['r11', 'r12', 'r13'].map((x) => `${r.cell(x, 'start')?.time.text ?? '--'}/${r.cell(x, 'finish')?.time.text ?? '--'}`); };
+    const asRaced = ['13:00:00.0/13:01:30.0', '13:01:00.0/13:02:40.0', '--/--'];
+    expect(await times()).toEqual(asRaced);
+    // DNS on bib 11 would have slid every time down a boat; the ledger adds a keep instead.
+    const [dns] = await c.act(id, { type: 'row.update', setId: 'heats', rowId: 'r11', patch: { status: 'DNS' } });
+    expect(dns!.action).toMatchObject({ type: 'many', actions: [{ type: 'row.update' }, { type: 'keep' }] });
+    expect(await times()).toEqual(asRaced);
+    // So does undoing it.
+    await c.act(id, { type: 'undo', target: dns!.seq });
+    expect(await times()).toEqual(asRaced);
+    // A row with times can't be removed, and a time can't be dropped on another one.
+    await expect(c.act(id, { type: 'rows.remove', setId: 'heats', rowIds: ['r12'] })).rejects.toMatchObject({ status: 409 });
+    const f11 = (await sheet(id)).cell('r11', 'finish')!.imps.map((m) => m.seq);
+    await expect(c.act(id, { type: 'pin', seqs: f11, row: 'r12' })).rejects.toMatchObject({ status: 409 });
+    // Keying a time into a cell that has one replaces it, in one step; nothing else moves.
+    const k = await c.keyIn(id, { setId: 'heats', pointId: 'finish', time: '13:01:31.0', rowId: 'r11' });
+    expect(k.entries[0]!.action).toMatchObject({ type: 'many', actions: [{ type: 'void', seqs: f11 }, { type: 'pin', row: 'r11' }] });
+    expect(await times()).toEqual(['13:00:00.0/13:01:31.0', '13:01:00.0/13:02:40.0', '--/--']);
+    await c.act(id, { type: 'live', setId: null });
+  });
+
   it('finishing makes an event read-only, stops it, and reopening allows corrections', async () => {
     const id = await newEvent('Finished', timyA.id);
     await c.act(id, { type: 'live', setId: 'heats' });

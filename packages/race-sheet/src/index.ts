@@ -8,4 +8,6 @@ export * from './event-list.js';
 export * from './move-row.js';
 export * from './schedule.js';
 export * from './probable.js';
+export * from './end-marks.js';
+export * from './keep-times.js';
 export * from './bibs.js';

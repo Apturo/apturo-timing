@@ -412,3 +412,4 @@ td.next.paused .nx{color:var(--ambi,#b7791f)}
 /* A cleared cell (× on its time): empty, and no automatic time lands in it. */
 td.c.cleared{background:repeating-linear-gradient(135deg,transparent 0 6px,color-mix(in srgb,var(--q) 10%,transparent) 6px 7px)}
 .clr{color:var(--q);font-size:12px;font-style:italic}
+.markend{display:flex;gap:8px;align-items:flex-start;margin:12px 0;font-size:14px}.markend input{margin-top:4px}

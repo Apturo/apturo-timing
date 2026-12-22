@@ -139,10 +139,12 @@ export interface Crossing {
   /** Every impulse in it was cleared or marked invalid on the device. */
   deviceCleared: boolean;
   pin: string | null;
+  /** Its pin is only a keep: held where it landed, not placed by a person. */
+  kept: boolean;
 }
 
 export type Placement =
-  | { row: string; pinned: boolean }
+  | { row: string; pinned: boolean; kept?: boolean }
   | { tray: 'voided' | 'column off' | 'no row waiting' | 'cleared on device' | 'paused' };
 
 export interface Replay {
@@ -244,7 +246,8 @@ export function crossings(state: SheetState, columns: SheetColumn[], impulses: r
       const want = state.choice.get(key);
       const ranked = [...imps].sort((a, b) => rank(a) - rank(b));
       const chosen = (want && imps.find((m) => chanKey(m) === want)) || ranked[0]!;
-      const pinned = imps.map((m) => state.pins.get(m.seq)).find((p) => p !== undefined) ?? null;
+      const pinSeq = imps.find((m) => state.pins.has(m.seq))?.seq;
+      const pinned = pinSeq === undefined ? null : state.pins.get(pinSeq)!;
       out.push({
         key, column: c, imps, used: chosen, time: chosen.time, at: atOf(chosen),
         kind: hand ? 'hand' : KINDS[Math.min(rank(chosen), 2)] ?? 'button',
@@ -253,6 +256,7 @@ export function crossings(state: SheetState, columns: SheetColumn[], impulses: r
         void: imps.some((m) => state.voids.has(m.seq)),
         deviceCleared: imps.every((m) => m.flags.includes('cleared') || m.flags.includes('invalid')),
         pin: pinned,
+        kept: pinSeq !== undefined && state.kept.has(pinSeq),
       });
     }
   }
@@ -289,7 +293,7 @@ export function replay(state: SheetState, setId: string, impulses: readonly Shee
     if (off(g.column)) { placement.set(g.key, { tray: 'column off' }); continue; }
     if (g.pin !== null && ridx.has(g.pin) && !cells.has(cellKey(g.pin, g.column.id))) {
       cells.set(cellKey(g.pin, g.column.id), g);
-      placement.set(g.key, { row: g.pin, pinned: true });
+      placement.set(g.key, g.kept ? { row: g.pin, pinned: true, kept: true } : { row: g.pin, pinned: true });
     } else if (g.deviceCleared) {
       placement.set(g.key, { tray: 'cleared on device' });
     }
@@ -342,7 +346,14 @@ export function replay(state: SheetState, setId: string, impulses: readonly Shee
   for (const g of [...G].sort((a, b) => cmpBig(BigInt(a.key), BigInt(b.key)))) {
     while (pi < ptrs.length && ptrs[pi]!.afterSeq < BigInt(g.key)) { over.set(ptrs[pi]!.pt, ptrs[pi]!.row); pi++; }
     holdUpTo(BigInt(g.key));
-    if (placement.has(g.key)) continue;
+    const done = placement.get(g.key);
+    if (done) {
+      // A start the ledger held where it landed (a keep) counts as the last start so far, as it did
+      // when it was automatic, so the next start doesn't drop back into an earlier boat's empty
+      // cell. One a person pinned doesn't: drag a held-up boat up and the next start is its.
+      if ('row' in done && done.kept && g.column.role === 'start') lastStart = Math.max(lastStart, ridx.get(done.row) ?? -1);
+      continue;
+    }
     if (held.has(g.column.id)) { placement.set(g.key, { tray: 'paused' }); continue; }
     const i = target(g.column, g.at);
     if (i < 0) { placement.set(g.key, { tray: 'no row waiting' }); continue; }

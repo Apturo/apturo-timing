@@ -57,6 +57,7 @@ export type NewRow = z.input<typeof NewRow>;
 
 const Seqs = z.array(z.string().regex(/^\d+$/)).min(1).max(16);
 const SetId = Id;
+const Pins = z.array(z.object({ seqs: Seqs, row: Id })).max(20000);
 
 const BaseActionShape = z.discriminatedUnion('type', [
   z.object({ type: z.literal('set.add'), setId: SetId, name: z.string().min(1).max(60), rows: z.array(NewRow).max(2000) }),
@@ -78,7 +79,7 @@ const BaseActionShape = z.discriminatedUnion('type', [
     setId: SetId,
     rowIds: z.array(Id).min(1).max(2000),
     copied: z.boolean(),
-    pins: z.array(z.object({ seqs: Seqs, row: Id })).max(20000),
+    pins: Pins,
   }),
   z.object({ type: z.literal('row.unlock'), setId: SetId, rowId: Id }),
   /** Make a set live (or stop, with null). afterSeq is stamped by the server: impulses after it go to this set. */
@@ -92,6 +93,12 @@ const BaseActionShape = z.discriminatedUnion('type', [
   /** Put a crossing (all its impulses) on a row and keep it there. Also un-voids it. */
   z.object({ type: z.literal('pin'), seqs: Seqs, row: Id }),
   z.object({ type: z.literal('unpin'), seqs: Seqs }),
+  /**
+   * Hold times where they are, added by the ledger to any change that would otherwise move a time
+   * already on the sheet to another boat (see keep-times.ts). Folded like pins, but they aren't
+   * shown as pinned: nobody placed these times by hand.
+   */
+  z.object({ type: z.literal('keep'), pins: Pins.min(1) }),
   z.object({ type: z.literal('void'), seqs: Seqs }),
   /** Use a particular channel's time for a crossing (key = the crossing's lowest seq). */
   /** channel is a channel key, "<uploaderId>/<channel>" (see chanKey). */
@@ -108,8 +115,11 @@ const BaseActionShape = z.discriminatedUnion('type', [
   /** Finish the event (read-only) or reopen it for corrections. Can't be undone; reopen instead. */
   z.object({ type: z.literal('status'), finished: z.boolean() }),
   z.object({ type: z.literal('settings'), autoHide: z.boolean().optional(), keep: z.int().min(0).max(20).optional() }),
-  /** Reverse an earlier action. Undoing an undo redoes it. */
-  z.object({ type: z.literal('undo'), target: z.string().regex(/^\d+$/) }),
+  /**
+   * Reverse an earlier action. Undoing an undo redoes it. `keep` holds times that reversing it
+   * would otherwise move to another boat (added by the ledger, like the keep action).
+   */
+  z.object({ type: z.literal('undo'), target: z.string().regex(/^\d+$/), keep: Pins.optional() }),
 ]);
 /** Older logs have a "sources" action with sourceIds; read it as "uploaders". */
 const legacyAction = (v: unknown) => {

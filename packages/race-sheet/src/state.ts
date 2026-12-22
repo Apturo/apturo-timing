@@ -55,6 +55,8 @@ export interface SheetState {
   live: LivePeriod[];
   /** Impulse seq -> row id it is pinned to. */
   pins: Map<string, string>;
+  /** Seqs whose pin is only a keep (held in place by the ledger, not placed by a person). */
+  kept: Set<string>;
   voids: Set<string>;
   /** Crossing key -> channel key (uploaderId/channel) chosen by the operator. */
   choice: Map<string, string>;
@@ -68,7 +70,7 @@ export interface SheetState {
 }
 
 export const emptyState = (): SheetState => ({
-  sets: [], columns: null, live: [], pins: new Map(), voids: new Set(), choice: new Map(), uploaders: [], swaps: [], finished: false, autoHide: false, keep: 3,
+  sets: [], columns: null, live: [], pins: new Map(), kept: new Set(), voids: new Set(), choice: new Map(), uploaders: [], swaps: [], finished: false, autoHide: false, keep: 3,
 });
 
 /** The set that is live now, if any. */
@@ -138,7 +140,7 @@ export function foldLog(log: readonly LogEntry[]): SheetState {
   const active = activeEntries(log);
   const s = emptyState();
   for (const e of [...log].sort((a, b) => cmpSeq(a.seq, b.seq))) {
-    if (active.has(e.seq) && e.action.type !== 'undo') apply(s, e.action);
+    if (active.has(e.seq)) apply(s, e.action);
   }
   return s;
 }
@@ -196,7 +198,7 @@ function apply(s: SheetState, a: Action): void {
     }
     case 'rows.lock': {
       if (!set) return;
-      for (const p of a.pins) for (const q of p.seqs) { s.pins.set(q, p.row); s.voids.delete(q); }
+      for (const p of a.pins) for (const q of p.seqs) { s.pins.set(q, p.row); s.kept.delete(q); s.voids.delete(q); }
       const ids = new Set(a.rowIds);
       for (const r of set.rows) if (ids.has(r.id)) { r.locked = true; if (a.copied) r.copied = true; }
       return;
@@ -219,10 +221,13 @@ function apply(s: SheetState, a: Action): void {
       set?.holds.push({ pt: a.pt, on: a.on, afterSeq: BigInt(a.afterSeq) });
       return;
     case 'pin':
-      for (const q of a.seqs) { s.pins.set(q, a.row); s.voids.delete(q); }
+      for (const q of a.seqs) { s.pins.set(q, a.row); s.kept.delete(q); s.voids.delete(q); }
       return;
     case 'unpin':
-      for (const q of a.seqs) s.pins.delete(q);
+      for (const q of a.seqs) { s.pins.delete(q); s.kept.delete(q); }
+      return;
+    case 'keep':
+      keep(s, a.pins);
       return;
     case 'void':
       for (const q of a.seqs) s.voids.add(q);
@@ -262,6 +267,12 @@ function apply(s: SheetState, a: Action): void {
       for (const x of a.actions) apply(s, x);
       return;
     case 'undo':
+      // The reversal itself is in activeEntries; this holds the times it would have moved.
+      keep(s, a.keep ?? []);
       return;
   }
+}
+
+function keep(s: SheetState, pins: readonly { seqs: string[]; row: string }[]): void {
+  for (const p of pins) for (const q of p.seqs) { s.pins.set(q, p.row); s.kept.add(q); }
 }
