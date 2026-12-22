@@ -1,5 +1,4 @@
 import AVFoundation
-import AudioToolbox
 import CameraKit
 import CoreMotion
 import Observation
@@ -21,7 +20,8 @@ final class AppModel {
   var crossings: [CrossingRecord] = LocalFiles.pruned(LocalFiles.loadCrossings())
   /// Ids the ledger has stored.
   var delivered: Set<String> = []
-  var locked = false
+  /// Recording: the line is fixed and crossings (and Tap) record times. Otherwise lining up.
+  var recording = false
   var cameraAllowed: Bool?
   var cameraRate = 0
   var supportedRates: [Int] = [60, 120]
@@ -40,6 +40,7 @@ final class AppModel {
   private var savedBrightness: CGFloat?
   private var deviceNumber = UserDefaults.standard.integer(forKey: "deviceNumber")
   private let haptic = UIImpactFeedbackGenerator(style: .medium)
+  private let beeper = Beeper()
 
   init() {
     camera.setup = settings.setup
@@ -110,7 +111,7 @@ final class AppModel {
     cameraRate = await camera.configure(frameRate: effectiveRate)
     supportedRates = camera.supportedRates()
     camera.start()
-    if locked { camera.lock() }
+    if recording { camera.lock() }
     startLevel()
     UIApplication.shared.isIdleTimerDisabled = true
   }
@@ -138,8 +139,8 @@ final class AppModel {
     if hot(was) != hot(thermal) { applyFrameRate() }
   }
 
-  func setLocked(_ on: Bool) {
-    locked = on
+  func setRecording(_ on: Bool) {
+    recording = on
     if on { camera.lock() } else { camera.unlock(); undim() }
   }
 
@@ -171,12 +172,12 @@ final class AppModel {
   // MARK: - Times
 
   private func recordCrossing(_ c: DetectedCrossing, frames: [(offsetMs: Double, buffer: CVPixelBuffer)]) {
-    guard locked else { return }   // lining up: nothing counts yet
+    guard recording else { return }   // lining up: nothing counts yet
     let id = UUID().uuidString.lowercased()
     Task {
       await record(
         id: id, host: c.time, channel: CameraChannel.line, flags: [CameraFlag.camera], raw: c.raw,
-        kind: c.method == .head ? .head : .motion, lineX: settings.setup.lineX)
+        kind: .head, lineX: settings.setup.lineX)
       if !frames.isEmpty {
         FrameWriter.save(frames, id: id) { saved in
           guard let i = self.crossings.firstIndex(where: { $0.id == id }) else { return }
@@ -189,6 +190,7 @@ final class AppModel {
 
   /// The Tap button: a time recorded by hand, for a crossing the camera missed.
   func tap() {
+    guard recording else { return }
     let host = hostSeconds()
     Task { await record(id: UUID().uuidString.lowercased(), host: host, channel: CameraChannel.tap, flags: [CameraFlag.manual], raw: "tap", kind: .tap) }
   }
@@ -225,7 +227,7 @@ final class AppModel {
     }
     if settings.feedback {
       haptic.impactOccurred()
-      AudioServicesPlaySystemSound(1104)
+      beeper.beep()
     }
   }
 

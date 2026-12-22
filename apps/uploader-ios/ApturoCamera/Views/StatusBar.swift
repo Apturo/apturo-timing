@@ -13,7 +13,7 @@ struct StatusBar: View {
       if model.thermal == .serious || model.thermal == .critical {
         Chip(text: model.thermal == .critical ? "Too hot" : "Hot: 60 fps", icon: "thermometer.high", tone: .warn)
       }
-      if !model.locked, let t = model.tilt {
+      if !model.recording, let t = model.tilt {
         let off = abs(t)
         Chip(text: off < 1 ? "Level" : String(format: "Tilted %.0f°", off), icon: "level", tone: off < 1 ? .good : off < 3 ? .plain : .warn)
       }

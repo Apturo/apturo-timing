@@ -23,7 +23,9 @@ struct AppSettings: Codable, Equatable {
 
   static func load() -> AppSettings {
     guard let data = UserDefaults.standard.data(forKey: key),
-          let s = try? JSONDecoder().decode(AppSettings.self, from: data) else { return AppSettings() }
+          var s = try? JSONDecoder().decode(AppSettings.self, from: data) else { return AppSettings() }
+    // Heads only: times from "anything moving" just filled the list. Older settings may still ask for it.
+    s.setup.mode = .head
     return s
   }
 
@@ -76,6 +78,7 @@ struct KeychainKeyStore: KeyStore {
 
 /// One time recorded on this phone, for the list.
 struct CrossingRecord: Codable, Identifiable, Equatable {
+  /// `motion` is only in lists kept from older versions.
   enum Kind: String, Codable { case head, motion, tap, test }
 
   var id: String

@@ -10,7 +10,7 @@ struct CrossingsView: View {
     NavigationStack {
       List {
         if model.crossings.isEmpty {
-          Text("No times yet. Lock the camera, and each crossing shows up here.")
+          Text("No times yet. Press Record, and each crossing shows up here.")
             .foregroundStyle(.secondary)
         }
         ForEach(model.crossings) { r in

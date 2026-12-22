@@ -47,11 +47,6 @@ struct SettingsView: View {
         }
 
         Section {
-          Picker("Find", selection: $model.settings.setup.mode) {
-            Text("Heads").tag(DetectionMode.head)
-            Text("Heads, else anything moving").tag(DetectionMode.headOrMotion)
-            Text("Anything moving").tag(DetectionMode.motion)
-          }
           Picker("Frame rate", selection: $model.settings.frameRate) {
             ForEach(model.supportedRates, id: \.self) { Text("\($0) a second").tag($0) }
           }
@@ -60,11 +55,11 @@ struct SettingsView: View {
             LabeledContent("Ignore after a time", value: String(format: "%.1f s", model.settings.setup.refractory))
           }
           Toggle("Show the heads it sees", isOn: $model.settings.showDetections)
-          Toggle("Click and buzz for each time", isOn: $model.settings.feedback)
+          Toggle("Beep and buzz for each time", isOn: $model.settings.feedback)
         } header: {
           Text("Detection")
         } footer: {
-          Text("Heads: the time is when the centre of a head reaches the line. Anything moving: when the front of whatever crosses reaches it, like a beam. The camera films at \(model.cameraRate) frames a second now.")
+          Text("The time is when the centre of a head reaches the line. The beep plays even with the silent switch on: the volume buttons set how loud it is. The camera films at \(model.cameraRate) frames a second now.")
         }
 
         Section {

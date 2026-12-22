@@ -15,8 +15,8 @@ Status: phase 1 is built, but it **hasn't been tried at a real race yet**. It ne
    - Drag the two dashed lines to the top and bottom of where competitors pass (the water, the track), so people on the bank don't count.
    - Tap the arrow to set the direction of travel.
    - Yellow circles show the heads the phone can see.
-4. **Lock.** The phone focuses on the line, fixes the exposure with a fast shutter (1/1000 s) and fixes the white balance. From now on, every crossing is a time. **Dim screen** saves the battery while the camera keeps running.
-5. **Tap** records a time by hand, for a crossing the camera missed.
+4. **Record.** The phone focuses on the line, fixes the exposure with a fast shutter (1/1000 s) and fixes the white balance. From now on, every head crossing the line is a time. Nothing is recorded until you press Record, and **Stop** ends it so you can line up again. **Dim screen** saves the battery while the camera keeps running.
+5. **Tap** records a time by hand while recording, for a crossing the camera missed.
 6. **The list** (the button under the gear) shows each time, with ✓ once the ledger has it, and the pictures from just before and just after the crossing.
 
 In the console, set up the site configuration with one column per phone, for example:
@@ -47,10 +47,7 @@ Keep the app open while timing: iOS only lets the camera run in an app that's on
 - **Every frame (120 a second).** The motion check reads the brightness of pixels near the line, inside the zone, and compares them with a background it keeps learning (`MotionGate`). It costs well under a millisecond a frame.
 - **While something moves near the line,** frames are copied (about 40 a second) and Apple's Vision looks for heads in a band around the line. It uses body pose (the centre of the nose, eyes and ears), or the top of an upper-body box when no pose is found. Every frame keeps the timestamp the camera gave it, so the times are exact however long Vision takes.
 - **The crossing.** `HeadTracker` follows each head from frame to frame. `CrossingSolver` fits its path and works out when the centre of the head reached the line, between frames. A crossing only counts if the head was moving the chosen way, came from upstream, was a believable size and was inside the zone. Times within the "ignore after a time" setting (1 s) of the last one don't count.
-- **Settings › Find:**
-  - *Heads*
-  - *Heads, else anything moving* (the default): if no head crossed within half a second, the time is when the front of whatever crossed reached the line, like a beam.
-  - *Anything moving*
+- **Only heads make times.** The motion check only wakes the head finder: something moving through the line without a head (a wave, a paddle, a bird) records nothing.
 
 ## Building
 

@@ -14,7 +14,7 @@ It's for **club races, not championships**. A few hundredths of a second is good
 
 1. **Connect.** Choose the ledger (Apturo by default, or a ledger's address) and pair, using the same pairing code as the desktop uploader. In local mode the phone registers straight away.
 2. **Set up the line.** Put the phone on a tripod or a post *on* the start or finish line, looking along it across the course, in landscape. A vertical line sits in the middle of the camera picture. Drag it onto the finish pole or marker. Choose the direction competitors travel (left to right by default). Drag two dashed lines to the top and bottom of where they pass (the water, the track), so people on the bank are ignored.
-3. **Lock.** One tap locks focus, exposure and white balance, and switches to a fast shutter so heads aren't blurred. From then on the phone times.
+3. **Record.** One tap locks focus, exposure and white balance, and switches to a fast shutter so heads aren't blurred. From then on the phone times, until **Stop**. Nothing is recorded while lining up, Tap included.
 4. **Time.** Every crossing becomes an impulse on channel **C0**. A big **Tap** button records a time by hand on channel **C1**, for a crossing the camera missed. The site configuration's channel order decides how each looks on the race sheet, so `Finish = Finish phone C0 › C1` shows tapped times in the backup colour.
 5. **Check.** A list shows each crossing as it's recorded, ✓ once the ledger has it, and the frames around the crossing, kept on the phone. **Send a test impulse** works as it does on the desktop.
 
@@ -32,7 +32,7 @@ The main idea: **timing needs accuracy, not speed.** The phone may report a cros
    - it's between the dashed lines
    - the head came from upstream (someone standing on the line and swaying doesn't count)
    - it isn't too soon after the last one
-4. **If no head is found** but something clearly crossed, the phone falls back to "anything moving": the moment the front of it reached the line, like a beam being broken. That's the default (*Heads, else anything moving*: it waits half a second for a head). *Heads* only and *Anything moving* only are settings, the second useful for sports where no head is in view (a bike's wheel, say) and for testing.
+4. **If no head is found,** nothing is recorded. (The first builds fell back to "anything moving", like a beam being broken, but on the water those times only filled the list, so the app now times heads only. `CameraKit` still has the motion modes for a sport where no head is in view.)
 
 Why the centre of the head: it's the steadiest point. The front edge of a head jumps about with spray, hair and helmet peaks. Measuring to the centre adds the same small delay at the start and at the finish, so elapsed times don't change.
 

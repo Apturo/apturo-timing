@@ -31,7 +31,7 @@ public struct LineSetup: Codable, Sendable, Equatable {
   /// The band competitors pass through: top and bottom, 0 = top edge.
   public var zoneTop: Double = 0.15
   public var zoneBottom: Double = 0.85
-  public var mode: DetectionMode = .headOrMotion
+  public var mode: DetectionMode = .head
   /// Seconds after a crossing before another can count.
   public var refractory: Double = 1.0
 

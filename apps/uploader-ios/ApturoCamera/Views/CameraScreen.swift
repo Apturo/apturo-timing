@@ -2,7 +2,7 @@ import AVFoundation
 import CameraKit
 import SwiftUI
 
-/// The camera with its line. Unlocked: line it up. Locked: it times.
+/// The camera with its line. Stopped: line it up. Recording: it times.
 struct CameraScreen: View {
   @Environment(AppModel.self) private var model
   @State private var showTimes = false
@@ -45,7 +45,7 @@ struct CameraScreen: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
           .padding(.leading, 14)
           .padding(.bottom, 10)
-        if !model.locked {
+        if !model.recording {
           hint
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .padding(.top, 48)
@@ -98,16 +98,17 @@ struct CameraScreen: View {
       .buttonStyle(.borderedProminent)
       .tint(.purple)
       .clipShape(Circle())
-      .accessibilityHint("Records a time by hand")
+      .disabled(!model.recording)
+      .accessibilityHint("Records a time by hand while recording")
 
-      Button { model.setLocked(!model.locked) } label: {
-        Label(model.locked ? "Unlock" : "Lock", systemImage: model.locked ? "lock.fill" : "lock.open")
+      Button { model.setRecording(!model.recording) } label: {
+        Label(model.recording ? "Stop" : "Record", systemImage: model.recording ? "stop.fill" : "record.circle")
           .font(.headline).frame(width: 110, height: 40)
       }
       .buttonStyle(.borderedProminent)
-      .tint(model.locked ? .gray : .green)
+      .tint(model.recording ? .gray : .red)
 
-      if model.locked && !model.dimmed {
+      if model.recording && !model.dimmed {
         Button("Dim screen", systemImage: "moon.fill") { model.dim() }
           .font(.footnote).buttonStyle(.bordered)
       }
@@ -139,7 +140,7 @@ struct CameraScreen: View {
   }
 
   private var hint: some View {
-    Text("Drag the green line onto the finish line, and the dashed lines to the top and bottom of where competitors pass. Then Lock.")
+    Text("Drag the green line onto the finish line, and the dashed lines to the top and bottom of where competitors pass. Then Record.")
       .font(.callout)
       .multilineTextAlignment(.center)
       .frame(maxWidth: 460)
@@ -254,10 +255,10 @@ struct LineOverlay: View {
         .frame(width: 60, height: rect.height)
         .position(x: x, y: rect.midY)
         .gesture(DragGesture(minimumDistance: 0).onChanged { g in
-          guard !model.locked else { return }
+          guard !model.recording else { return }
           model.settings.setup.lineX = min(0.95, max(0.05, (g.location.x - rect.minX) / rect.width))
         })
-        .allowsHitTesting(!model.locked)
+        .allowsHitTesting(!model.recording)
 
       // Direction of travel.
       Button {
@@ -268,7 +269,7 @@ struct LineOverlay: View {
           .padding(10)
           .background(.black.opacity(0.6), in: Capsule())
       }
-      .disabled(model.locked)
+      .disabled(model.recording)
       // Below the zone: the status bar and the hint use the top.
       .position(x: x, y: min(rect.maxY - 30, bottom + 28))
 
@@ -292,7 +293,7 @@ struct LineOverlay: View {
         p.addLine(to: CGPoint(x: rect.maxX, y: y))
       }
       .stroke(.white.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [8, 6]))
-      if !model.locked {
+      if !model.recording {
         Capsule().fill(.white.opacity(0.9))
           .frame(width: 44, height: 8)
           .position(x: rect.minX + 40, y: y)
@@ -301,7 +302,7 @@ struct LineOverlay: View {
         .frame(width: rect.width, height: 36)
         .position(x: rect.midX, y: y)
         .gesture(DragGesture(minimumDistance: 0).onChanged { g in
-          guard !model.locked else { return }
+          guard !model.recording else { return }
           let v = (g.location.y - rect.minY) / rect.height
           if isTop {
             model.settings.setup.zoneTop = min(model.settings.setup.zoneBottom - 0.1, max(0, v))
@@ -309,7 +310,7 @@ struct LineOverlay: View {
             model.settings.setup.zoneBottom = max(model.settings.setup.zoneTop + 0.1, min(1, v))
           }
         })
-        .allowsHitTesting(!model.locked)
+        .allowsHitTesting(!model.recording)
     }
   }
 }
