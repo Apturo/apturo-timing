@@ -379,6 +379,19 @@ Agreed in December 2026:
 18. **Entries have a closing date**, two weeks before the event by default, always shown to the public. Organisers can still add, change or withdraw people after it.
 19. **One Apturo account per person for everything** (entering, judging, coaching). Age is counted the ICF's way, by the year of birth, and the class list comes ready-made. Only paddlers and parents enter; entries are accepted straight away; clubs collect fees their own way.
 
+## Phase 1 build order
+
+Each step is its own pull request, tested and merged before the next one depends on it.
+
+1. **Share the placement rules.** The race sheet's rule for where a time lands (the next start goes on the first boat after the last start with no start yet; a split or finish on the earliest boat that started before it and has no time there; a marker moved by a person wins; paused columns place nothing) becomes an exported function the replay calls, so the slalom placer calls the same code with the same tests. Crossings (1 s window, channel priority), the running clock, probable time, order warnings, keyed run times, bibs and start times are already exported from `packages/race-sheet` and are used as they are.
+2. **Ledger: read-only keys.** A key that can only read impulses and uploaders (`GET /v1/impulses` after a seq, and the stream), made in the console under "Connect a slalom app" and limited to chosen uploaders, or set by Apturo for its hosted slalom app.
+3. **The slalom app's skeleton.** `apps/slalom`: NestJS, Drizzle, its own Postgres database (schema `slalom`), migrations, health and info, configuration (`LEDGER_URL`, `LEDGER_KEY`), and local mode sign-in (type your name), as the ledger has.
+4. **Events, classes, sets and start lists.** Events with their timing points (columns with channels in priority order, from a ledger site configuration or by hand), classes, competitors, sets with gates and sections, and runs (bib, competitor, class, scheduled start, label, status), with versions per field. Paste, Bibs…, Start times…, Delay from here, reorder, rerun, copy a set.
+5. **The placer.** One per event: follows the ledger's stream from its last seq, groups crossings and fills empty cells with conditional writes; markers, pause, False time, ×, move and swap, Recover time and key in as single-cell writes with versions; `cell_history`; undo per person per cell.
+6. **The timing shed run sheet.** The screen from the design canvas: on-course strip, classes, gates in section lanes with outstanding gates coloured, the shed's 0/2/50 entry (stored as that person's mark), Pen, Total, rank in class, live patches over one stream, and a refused change showing the current value.
+7. **Sign in with Apturo.** The ledger as OpenID Connect provider, so the hosted slalom app uses Apturo accounts and passkeys (built once, also for MCP phase 3).
+8. **Hosting.** The slalom app on Apturo's AWS beside the ledger (its own database on the same RDS server, the same wake and sleep), and a staging deploy on merge.
+
 ## Ledger work this needs (in phase 1)
 
 - **Read-only keys**: a key that can only read impulses and uploaders. Apturo's hosted slalom app gets one through deployment secrets (it may read any uploader, as any signed-in person can find and follow one); self-hosters make one in the console's "Connect a slalom app", limited to the uploaders they choose.
