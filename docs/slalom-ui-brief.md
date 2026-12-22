@@ -17,6 +17,7 @@ The screens of **Apturo Slalom**, the canoe slalom program: it times each compet
 | **Crowd judge** | A spectator's phone, after scanning a QR code | The same as a gate judge, with no account and no training. Must make sense in five seconds. |
 | **Penalty controller** | Laptop or tablet | Gates where judges disagree, and a one-tap ruling. |
 | **Organiser** | Laptop at home the night before, or in the shed | Set up the race (or ask Claude to), make the next run's start list, publish results. |
+| **Paddlers and parents entering a race** | Phones, at home | The race's public entry page: sign in, pick classes, done in a minute. Their entries, and the start list when it's published. |
 | **Competitors, coaches, parents** | Phones, anywhere | Live results, checklists and published results (later). |
 
 ## Principles
@@ -44,7 +45,8 @@ Use the **Apturo design system** as the ledger console uses it (`apps/ledger-con
 5. **Results and decisions**: a live report (for example Run 1 + Run 2 added together), Copy for Excel, Publish (makes a PDF and a version), "changed since version 1" notice, and the decisions list: each report, promotion and publication with who made it and why, Claude's explanations quoted.
 6. **Next run from results** (promotion): pick a report, how many go through, start order (reverse of results), bibs (keep or renumber), first start and interval, preview of the new start list. Claude can fill it in.
 7. **Competition features**, when turned on: classes; sections and invited judges; checklists (the page, and the printed A4 sheet in batches every N finishers); run status (Unconfirmed, Unofficial with the enquiry window counting down, Enquiry, Official); the chief judge's view of enquiries.
-8. **Public live results (later)**: competitors and parents on phones.
+8. **Entries**: the organiser opening entries (classes, limits, closing date); the public entry page on a phone (sign in, choose classes; a parent entering two children); the paddler's own entries; the organiser's list of entries per class; making the start list from entries (class order, draw or ranking, bibs, start times, gaps between classes, a warning when a paddler's two starts are too close).
+9. **Public live results (later)**: competitors and parents on phones.
 
 ## What we'd like back
 

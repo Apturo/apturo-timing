@@ -137,7 +137,7 @@ Everything about times works **exactly as it does on the ledger console's race s
 
 **One implementation of the rules.** The pure rules (grouping impulses into crossings, which boat a marker points at and where a time lands, the probable time, order warnings, the running clock past midnight, converting a keyed-in run time, pasting and renumbering bibs) move out of the ledger console's code into a shared package that both apps use, with the tests that already cover them. The ledger console applies them by replaying its log; the slalom app's placer applies the same functions once, as each impulse arrives, and stores the result. The screens share components too (time cells and their colours, Recover time, key in), so a fix in one is a fix in both.
 
-What's different is only what slalom adds (gates, penalties, classes, reports) and what it doesn't need: **Copy, lock on copy and auto-hide copied rows** exist for pasting into Excel; in the slalom app results come from reports, so those stay out unless clubs ask for them.
+What's different is only what slalom adds (gates, penalties, classes, entries, reports) and what it doesn't need: **no Copy, lock on copy or auto-hide copied rows**, which exist for pasting into Excel. Pasting from Excel stays only as a helper for making a start list.
 
 ## Undo and history
 
@@ -224,6 +224,31 @@ Everything that decided how results came out is kept with the event, in a **deci
 - **Publishing again makes a new version.** Corrections after publishing give version 2, with what changed; earlier versions stay, marked as replaced.
 - **Live versus published:** a report is always live and up to date; published results are what the race officially said at that moment.
 
+## Entries: paddlers enter themselves
+
+In the slalom app **start lists are usually made in advance**, and every competitor has a **class** (K1 women, C1 men, J16 K1 men…), so a start list is more than a pasted list of names. On Apturo's hosted app, **paddlers (or their parents) enter themselves online**, which saves organisers most of their work before a race.
+
+### How it works
+
+- **The organiser opens entries** for the race: the classes on offer (with any limit on numbers, and who can enter: age, men or women), when entries close, and a note (fees, what to bring). For a club race this is a couple of choices, with the club's usual classes remembered from last time.
+- **The race has a public entry page** (a link and a QR code to share on the club's Facebook page or email). A paddler signs in with an Apturo account (a passkey, as everywhere else), picks the classes they're racing (Ben Carter: K1 men and C1 men), and is entered. A parent can enter their children from their own account.
+- **A paddler's details are kept with their account** and filled in next time: name, club, year of birth (for age classes) and their usual classes. Nothing else is asked unless the organiser needs it.
+- **Paddlers see their entries**, can withdraw before entries close, and get an email when they're entered and when the start list is published.
+- **The organiser sees the entries come in** (per class, with numbers), can add, change or withdraw anyone (late entries on the day, a paddler who forgot), and closes entries.
+- **Entries are ordinary rows** (event × paddler × class, with a version), like everything else in the slalom app.
+
+### Making the start list from the entries
+
+When entries close, the organiser (or Claude) **makes the first set's start list from the entries**:
+
+- **Class order** (for example K1 women, then C1 men, then K1 men), remembered from the race's previous edition.
+- **Order within each class:** drawn at random, by ranking (with the world ranking or a national one, when turned on), or reverse ranking.
+- **Bibs:** numbered in start order, or kept from the paddler's season bib.
+- **Start times:** first start, interval, and a gap between classes.
+- A paddler in two classes gets two rows (two runs); a warning if their two starts are too close together to change boats.
+
+The start list is then **published** on the race's public page, and anyone can still change it on the day with the same tools as the race sheet (drag to reorder, Bibs…, Start times…). Pasting from Excel stays as a helper for races that don't use online entries.
+
 ## Simple by default, competition features when you want them
 
 Apturo is meant to **encourage club racing**: someone should be able to start a club race in a few minutes without meeting anything they don't need. Formal competitions need more: checklists, official results, enquiries and protests, a chief judge. Those features are all there, but **off until an event turns them on**.
@@ -270,10 +295,11 @@ The long-term goal is for **AI to run the whole race**: setting up the event and
 
 ## Phases
 
-1. **Runs and times.** Its own app and database, connecting to a ledger by URL and key, sets with gates and sections, start lists (pasted or through MCP), the placer, the timing shed screen, cell locking, history, undo and live updates.
-2. **Penalties.** The judges' web app (offline queue, sections), crowd judging with majority, and the penalty controller's screen.
-3. **Results and promotion.** Competition features (levels, checklists, official results, enquiries), reports and their building blocks, the decisions list, published results (snapshots, versions and PDFs), the "New set from a report" dialog, the MCP tools for Claude to set up the next set, publishing results, and ICF export formats. Team events and kayak cross later.
-4. **The site agent.** Start clock and GAZ boards at the course, and printing checklists.
+1. **Runs and times.** Its own app and database, connecting to a ledger by URL and key, classes, sets with gates and sections, start lists (made by hand, pasted or through MCP), the placer, the timing shed screen, cell locking, history, undo and live updates.
+2. **Entries.** The public entry page, paddlers' accounts and details, entries per class, emails, and making the first start list from the entries.
+3. **Penalties.** The judges' web app (offline queue, sections), crowd judging with majority, and the penalty controller's screen.
+4. **Results and promotion.** Competition features (levels, checklists, official results, enquiries), reports and their building blocks, the decisions list, published results (snapshots, versions and PDFs), the "New set from a report" dialog, the MCP tools for Claude to set up the next set, publishing results, and ICF export formats. Team events and kayak cross later.
+5. **The site agent.** Start clock and GAZ boards at the course, and printing checklists.
 
 ## Decisions
 
@@ -293,8 +319,16 @@ Agreed in December 2026:
 12. **Results and decisions are kept.** Report definitions are data that Claude writes and the app calculates; any number of sets can be summed or combined as best of (Mangahao's last race was combined runs). Every decision (report, promotion, publication) is recorded with its reasons. Published results are snapshots that never change, stored as data and rendered as PDFs (the official PDF is also kept as a file); corrections make new versions.
 13. **World ranking** is an optional start-list column, off by default. **The rules an event follows** can be recorded, but club races don't need to.
 14. **Checklists are printed** (in batches every N finishers), by the site agent at the course, with a print button in the browser as a fallback. **Enquiries and protests are off** for club and Regional races unless the event allows them; the ICF level turns them on with a 5-minute window.
+15. **No Copy in the slalom app**; pasting from Excel is only a helper for making start lists. **Start lists are made in advance from entries, with classes, and on Apturo's hosted app paddlers enter themselves online** (a public entry page; paddlers sign in, choose their classes, and their details are remembered; parents can enter their children).
 
 ## Ledger work this needs (in phase 1)
 
 - **Read-only keys**: a key that can only read impulses and uploaders. Apturo's hosted slalom app gets one through deployment secrets (it may read any uploader, as any signed-in person can find and follow one); self-hosters make one in the console's "Connect a slalom app", limited to the uploaders they choose.
 - **"Sign in with Apturo"**: the ledger as sign-in provider (OpenID Connect), so the hosted slalom app uses the same accounts and passkeys. The MCP plan's phase 3 (sign-in for ChatGPT and claude.ai) needs the same thing, so it's built once for both.
+
+## Open questions (entries)
+
+1. **Entry fees.** Should paddlers pay online when they enter (the club would need a payment account, such as Stripe), or do clubs keep collecting fees their own way for now?
+2. **Who can enter whom.** A paddler, and a parent for their children. Should a club captain be able to enter their whole club?
+3. **Approving entries.** Are entries accepted straight away, or does the organiser approve each one (for example for eligibility at bigger races)?
+4. **Order of phases.** The plan puts entries second, straight after runs and times and before penalties. Is that the right order?
