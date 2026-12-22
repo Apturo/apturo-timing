@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bibSequence, copyCompetitors, fillBibs, nextBib, parseBibList, parseFirstBib, renumber } from './bibs.js';
-import { parseStartList } from './start-list.js';
+import { parseEntryList, parseStartList } from './start-list.js';
 import type { Row } from './state.js';
 
 const row = (id: string, bib: string, more: Partial<Row> = {}): Row => ({ id, bib, name: '', sched: '', label: '', status: '', locked: false, copied: false, ...more });
@@ -92,5 +92,20 @@ describe('copying competitors from another set', () => {
 
   it('ignores a finish before the start', () => {
     expect(copyCompetitors([row('a', '1'), row('b', '2')], (id) => (id === 'a' ? sec(-3) : sec(50)), 'fastestFirst').map((r) => r.bib)).toEqual(['2', '1']);
+  });
+});
+
+describe('parseEntryList (the slalom app: class and club too)', () => {
+  it('reads class and club from a header row, and the race sheet still ignores them', () => {
+    const text = 'Bib\tName\tClub\tClass\tStart\n12\tBen Carter\tHutt\tK1M\t10:13\n21\tBen Carter\tHutt\tC1M\t10:22';
+    expect(parseEntryList(text)).toEqual([
+      { bib: '12', name: 'Ben Carter', sched: '10:13:00', label: '', cls: 'K1M', club: 'Hutt' },
+      { bib: '21', name: 'Ben Carter', sched: '10:22:00', label: '', cls: 'C1M', club: 'Hutt' },
+    ]);
+    expect(parseStartList(text)[0]).toEqual({ bib: '12', name: 'Ben Carter', sched: '10:13:00', label: '' });
+  });
+
+  it('leaves class and club blank without a header', () => {
+    expect(parseEntryList('7\tJane Smith\t9:30')).toEqual([{ bib: '7', name: 'Jane Smith', sched: '9:30:00', label: '', cls: '', club: '' }]);
   });
 });

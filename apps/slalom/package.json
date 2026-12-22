@@ -31,6 +31,7 @@
   "dependencies": {
     "@apturo-timing/ledger-client": "workspace:*",
     "@apturo-timing/race-sheet": "workspace:*",
+    "@apturo-timing/slalom-client": "workspace:*",
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-express": "^12.6.3",
