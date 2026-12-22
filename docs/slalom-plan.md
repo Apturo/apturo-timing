@@ -1,6 +1,6 @@
 # Slalom race compiler: storage and working together
 
-_Plan, December 2026. Status: **draft**, nothing built. The first round of questions is answered (see [Decisions](#decisions)); a few new ones are at the end. This replaces the "every decision is saved and results are recalculated from them" idea in the race control section of [design.md](design.md)._
+_Plan, December 2026. Status: **agreed except one question**, nothing built. See [Decisions](#decisions); the remaining question is at the end. This replaces the "every decision is saved and results are recalculated from them" idea in the race control section of [design.md](design.md)._
 
 The slalom race compiler (race control) is the canoe slalom program: start lists, run times, gate penalties, totals, ranks and promotion. Its hardest requirement isn't the rules. It's **many people changing the same competitor's run at the same moment without getting in each other's way.**
 
@@ -42,7 +42,7 @@ What that means for the slalom app:
 - **It works without the ledger for a while.** Penalties, start lists, corrections and results all keep working; only new times wait. The timing shed sees that the ledger connection is down and since when, and can key in times from the Timy's printer as usual.
 - **Its own sign-in.** Run locally, it has the same two modes as the ledger: local mode (anyone on the course network, who types their name) or network mode with its own accounts. Hosted by Apturo, it signs in with Apturo accounts.
 
-A slalom app on a laptop at the course is only reachable by phones on the course network, unless something forwards to it from the internet. That matters for crowd judging (see the questions).
+Judges' phones and tablets **connect straight to the slalom app**: over the course Wi-Fi when it runs on a laptop at the course, or over the internet when it's hosted. Nothing is relayed through the ledger. A slalom app at the course with Apturo's online ledger is the least common setup, but the design must allow for it.
 
 ## The model: a row per run, a cell per value
 
@@ -71,19 +71,21 @@ Why times and marks are rows of their own, not columns on `runs`:
 
 **Worked-out values are never stored as something you can edit.** Elapsed, each gate's official penalty, Pen, Total, rank and promotion are calculated when they're read (by `packages/slalom-rules`). Fixing a finish time touches none of them and can't conflict with them. Penalties **count as soon as they're entered**; there's no approval step. For races of up to 1,000 competitors, working these out on every read is cheap. If it ever isn't, a cache that's rebuilt after changes is enough; it's never what people edit.
 
-## Crowd judging: the majority decides
+## Judges, and crowd judging: the majority decides
 
-Any number of judges can mark the same gate, each independently, and **the server works out the gate's penalty from the majority**. This is new to Apturo: a race can have its appointed judges, or many more people judging from the bank, and the result is steadier than any one person's call.
+**Usually judges are invited to the event**, like other officials, and sign in to judge. An event can also **turn on crowd judging**: then anyone who scans the event's judging QR code can judge, with no invitation and no account (they type a name). It's off unless the organiser turns it on.
+
+Whether invited or from the crowd, any number of judges can mark the same gate, each independently, and **the server works out the gate's penalty from the majority**. This is new to Apturo: a race can have its appointed judges, or many more people judging from the bank, and the result is steadier than any one person's call. Every mark counts the same, and there's no removing a judge: one odd judge is outvoted, and the controller can rule on any gate.
 
 - **Each judge's mark is their own cell** (`penalty_marks`, run × gate × judge). Only that judge writes it, so judges can never conflict with each other, however many there are. A judge can change their own mark; the lock only matters if they do it from two devices at once.
 - **A gate's penalty is worked out on read:**
   1. If the penalty controller has ruled on it (`penalty_rulings`), that's the penalty.
   2. Otherwise, the value most judges gave.
   3. If there are no marks yet, the gate is blank and counts as 0 in Pen until marked, shown as not yet judged.
-  4. On a tie, see the questions; until it's decided the plan assumes the lower value counts and the gate is flagged for the controller.
+  4. On a tie, **the lower value counts** (the benefit of the doubt goes to the athlete), and the gate is flagged for the controller.
 - **The controller sees the vote**, for example "50: 3, 2: 1", with gates that split or tie highlighted, and can rule with one tap. A ruling is a cell with its own version, so two controllers can't overwrite each other without being told.
 - **Judges don't see each other's marks** on their tablets, so each call is independent.
-- The rules for the majority (ties, how many marks are needed, whether appointed judges count for more) live in `packages/slalom-rules` with tests, like every other rule.
+- The majority and tie rules live in `packages/slalom-rules` with tests, like every other rule.
 
 ## Changing a cell: the optimistic lock
 
@@ -159,10 +161,10 @@ Agreed in December 2026:
 3. **Penalties count as soon as they're entered.** The sheet shows Elapsed, Pen (total penalties) and Total (both added together).
 4. **Gates and sections are set per set**, because the course can change between sets. A section is the gates one judge can see; there can be up to one section per gate, though that's unusual.
 5. **A refused change shows the current value** (who set it, and when). No "use mine instead".
+6. **Ties go to the lower value**, and the gate is flagged for the controller.
+7. **Judges are usually invited to the event.** Crowd judging is an option per event; when it's on, the event's QR code is enough. Nobody gets removed for disagreeing; every mark counts the same.
+8. **Judges' devices reach the slalom app directly**: course Wi-Fi when it's at the course. A local slalom app with Apturo's online ledger is unlikely but supported.
 
-## Open questions
+## Open question
 
-1. **Ties.** When the marks for a gate are tied (one 2 and one 50, say), what counts until the controller rules? The plan assumes the lower value (the benefit of the doubt goes to the athlete) and flags the gate.
-2. **Who can crowd judge?** Anyone who scans the event's QR code, or only people the organiser lets in? Should the controller be able to drop a judge whose marks keep disagreeing with everyone else's? Do appointed judges count for more than the crowd, or is every mark equal?
-3. **Crowd judging when the slalom app runs at the course.** Phones can only reach a laptop on the course network. Is the course Wi-Fi enough, or should crowd judges go through Apturo's online service and be passed on to the laptop?
-4. **The key the slalom app uses.** A read-only key per event or per set of uploaders, made in the ledger console ("Connect a slalom app"), or a personal key? A read-only key for impulses would be new in the ledger.
+1. **The key the slalom app uses to read the ledger.** Recommendation: a read-only key for chosen uploaders, made in the ledger console ("Connect a slalom app"), which can only read their impulses and follow the stream. That's safer than a personal key, which can do everything its owner can. The ledger doesn't have read-only keys yet, so this is a small piece of ledger work in phase 1.
