@@ -178,6 +178,32 @@ struct PreviewView: UIViewRepresentable {
   final class LayerView: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
     var preview: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+    private var observer: NSObjectProtocol?
+
+    /// The preview shows the sensor's own landscape picture, the same as the frames the
+    /// phone analyses, so the overlay lines up. The layer's connection only exists once
+    /// the session has its camera, so this is applied again whenever the session starts
+    /// and on every layout, not just when the view is made.
+    func keepLandscape() {
+      if let c = preview.connection, c.isVideoRotationAngleSupported(0), c.videoRotationAngle != 0 {
+        c.videoRotationAngle = 0
+      }
+    }
+
+    func watch(_ session: AVCaptureSession) {
+      observer = NotificationCenter.default.addObserver(
+        forName: AVCaptureSession.didStartRunningNotification, object: session, queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated { self?.keepLandscape() }
+      }
+    }
+
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      keepLandscape()
+    }
+
+    deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
   }
 
   func makeUIView(context: Context) -> LayerView {
@@ -185,11 +211,13 @@ struct PreviewView: UIViewRepresentable {
     v.preview.session = session
     v.preview.videoGravity = .resizeAspect
     v.backgroundColor = .black
+    v.watch(session)
+    v.keepLandscape()
     return v
   }
 
   func updateUIView(_ v: LayerView, context: Context) {
-    if let c = v.preview.connection, c.isVideoRotationAngleSupported(0), c.videoRotationAngle != 0 { c.videoRotationAngle = 0 }
+    v.keepLandscape()
   }
 }
 
