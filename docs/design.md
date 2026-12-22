@@ -331,6 +331,8 @@ Race control is a browser-based application that turns the ledger's raw impulses
 - Publishes results, start lists and live data for display screens and the public.
 - Exports results in ICF formats and others where needed.
 
+_How race control stores runs and handles several officials changing one run at once has been redesigned: see [the slalom race compiler plan](slalom-plan.md). The paragraph below is the original idea._
+
 Race control reads impulses by querying the ledger over HTTP and subscribing to its impulse.received events. Every decision an operator makes, such as assigning an impulse to a bib, marking a false trigger or approving a penalty, is saved in race control's own database with a reference to the impulse's ledger sequence number. The full history of who did what is kept, and results can always be recalculated from the raw impulses plus these decisions.
 
 ### Officials and roles

@@ -1,6 +1,6 @@
 # Ledger console
 
-The ledger's own web page and the **first release**: a race sheet for matching start and finish impulses to bibs and copying elapsed times into Excel, and a beam activity view for testing.
+The ledger's own web page and the **first release**: a race sheet for matching start and finish impulses to bibs and copying elapsed times into Excel (up to 1,000 competitors who start one at a time), and a beam activity view for testing.
 
 It is built from the clickable mock-up in [`mockups/race-sheet.html`](../../mockups/race-sheet.html) and behaves the same way, but everything is stored in the ledger and shared live between screens.
 
