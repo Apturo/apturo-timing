@@ -11,7 +11,7 @@ This guide is for race organisers and timekeepers. You don't need to be technica
 3. As boats start and finish, the race sheet puts the times on the right rows and works out each elapsed time.
 4. You copy the elapsed times and paste them into Excel, where you add penalties and work out results as usual.
 
-You can have the race sheet open on more than one computer. Everyone sees the same sheet, and changes appear everywhere straight away.
+You can have the race sheet open on more than one computer. Everyone sees the same sheet, and changes appear everywhere straight away. If two people change the same time or boat at almost the same moment, the second change isn't made: that person is told who changed what (for example "Sam changed bib 12's Finish a moment ago"), their sheet catches up, and they can check it and try again. The same goes for copying: if a boat's times changed while you were copying them, you're told to copy again.
 
 ## Before race day
 

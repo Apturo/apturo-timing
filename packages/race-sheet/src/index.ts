@@ -11,4 +11,5 @@ export * from './probable.js';
 export * from './end-marks.js';
 export * from './keep-times.js';
 export * from './bibs.js';
+export * from './stale.js';
 export * from './archive.js';

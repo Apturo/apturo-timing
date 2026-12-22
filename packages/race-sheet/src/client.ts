@@ -87,8 +87,8 @@ export class ConsoleClient {
   }
 
   /** As act, with the other events also live on the same uploaders (after making a set live). */
-  async actFull(id: string, action: ActionInput): Promise<PostActionResponse> {
-    return PostActionResponse.parse(await this.request('POST', `/${id}/actions`, { action, actor: this.actor }));
+  async actFull(id: string, action: ActionInput, opts: { seenSeq?: string } = {}): Promise<PostActionResponse> {
+    return PostActionResponse.parse(await this.request('POST', `/${id}/actions`, { action, actor: this.actor, ...opts }));
   }
 
   async liveUploaders(): Promise<LiveUploader[]> {
@@ -205,7 +205,7 @@ export class ConsoleClient {
     await this.request('DELETE', `~/sites/${siteId}/uploaders/${uploaderId}`);
   }
 
-  async keyIn(id: string, req: { setId: string; pointId: string; time: string; rowId?: string; typed?: string; happenedAt?: string }) {
+  async keyIn(id: string, req: { setId: string; pointId: string; time: string; rowId?: string; typed?: string; happenedAt?: string; seenSeq?: string }) {
     return KeyedTimeResponse.parse(await this.request('POST', `/${id}/keyed`, { ...req, actor: this.actor }));
   }
 
