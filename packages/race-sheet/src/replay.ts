@@ -263,6 +263,65 @@ export function crossings(state: SheetState, columns: SheetColumn[], impulses: r
   return out;
 }
 
+/** What the placement rule needs to know about a set's boats and cells. */
+export interface PlacementView {
+  /** The set's boats in start order. */
+  readonly rows: readonly Row[];
+  /** Whether the cell has a time. */
+  has(rowId: string, columnId: string): boolean;
+  /** Whether the cell was cleared (× on its time): no automatic time lands in it. */
+  cleared(rowId: string, columnId: string): boolean;
+  /** The boat's start on the running clock, if it has one. */
+  startAt(rowId: string): bigint | undefined;
+  /** Whether the boat has a finish time. */
+  finished(rowId: string): boolean;
+  /** Index of the boat with the latest-placed start so far (-1: none). */
+  readonly lastStart: number;
+}
+
+/**
+ * Which boat the next time in a column goes on: the race sheet's placement rule, shared by the
+ * ledger console's replay and the slalom app's placer. Returns the row index, or -1 for none.
+ *
+ * - A marker a person moved (`marker`, a row id) wins if that boat can still take a time there.
+ * - A start goes on the first boat after the last start that has no start yet.
+ * - A split or finish goes on the earliest boat that started before `t` (no later than `t` with
+ *   `asOf`, used for showing the markers) and has no time in that column; a split never goes on
+ *   a boat that has finished.
+ * - Locked boats, boats marked DNS/DNF and cleared cells never take automatic times.
+ */
+export function nextRow(
+  v: PlacementView,
+  column: Pick<Column, 'id' | 'role'>,
+  t: bigint | null,
+  opts: { asOf?: boolean; marker?: string } = {},
+): number {
+  const { rows } = v;
+  const c = column.id;
+  if (opts.marker !== undefined) {
+    const i = rows.findIndex((r) => r.id === opts.marker);
+    if (i >= 0 && !rows[i]!.locked && !v.has(opts.marker, c)) return i;
+  }
+  if (column.role === 'start') {
+    for (let i = v.lastStart + 1; i < rows.length; i++) {
+      const r = rows[i]!;
+      if (r.status || r.locked || v.cleared(r.id, c)) continue;
+      if (!v.has(r.id, c)) return i;
+    }
+    return -1;
+  }
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]!;
+    if (r.status || r.locked || v.has(r.id, c) || v.cleared(r.id, c)) continue;
+    const s = v.startAt(r.id);
+    if (s === undefined) continue;
+    if (column.role === 'split' && v.finished(r.id)) continue;
+    if (t !== null && (opts.asOf ? s > t : s >= t)) continue;
+    return i;
+  }
+  return -1;
+}
+
 /**
  * Place a set's crossings on its rows. Pinned crossings go first; the rest
  * fill the next waiting row in arrival order, following any pointers the
@@ -303,34 +362,19 @@ export function replay(state: SheetState, setId: string, impulses: readonly Shee
   const over = new Map<string, string>();
   const ptrs = [...(set?.pointers ?? [])].sort((a, b) => cmpBig(a.afterSeq, b.afterSeq));
   let pi = 0, lastStart = -1;
-  // `t` is the crossing's time; a split or finish never goes on a boat that started after it.
-  // With `asOf` (for the markers) a boat qualifies if it started no later than that time.
+  const view: PlacementView = {
+    rows,
+    has: (rowId, columnId) => cells.has(cellKey(rowId, columnId)),
+    cleared: (rowId, columnId) => cleared.has(cellKey(rowId, columnId)),
+    startAt: (rowId) => (start ? cells.get(cellKey(rowId, start.id))?.at : undefined),
+    finished: (rowId) => finishes.some((f) => cells.has(cellKey(rowId, f.id))),
+    get lastStart() { return lastStart; },
+  };
+  // A marker someone moved is used once, by the next time in its column.
   const target = (c: SheetColumn, t: bigint | null, asOf = false): number => {
     const o = over.get(c.id);
-    if (o !== undefined) {
-      over.delete(c.id);
-      const i = ridx.get(o);
-      if (i !== undefined && !rows[i]!.locked && !cells.has(cellKey(o, c.id))) return i;
-    }
-    if (c.role === 'start') {
-      for (let i = lastStart + 1; i < rows.length; i++) {
-        const r = rows[i]!;
-        if (r.status || r.locked || cleared.has(cellKey(r.id, c.id))) continue;
-        if (!cells.has(cellKey(r.id, c.id))) return i;
-      }
-      return -1;
-    }
-    if (!start) return -1;
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i]!;
-      if (r.status || r.locked || cells.has(cellKey(r.id, c.id)) || cleared.has(cellKey(r.id, c.id))) continue;
-      const s = cells.get(cellKey(r.id, start.id));
-      if (!s) continue;
-      if (c.role === 'split' && finishes.some((f) => cells.has(cellKey(r.id, f.id)))) continue;
-      if (t !== null && (asOf ? s.at > t : s.at >= t)) continue;
-      return i;
-    }
-    return -1;
+    over.delete(c.id);
+    return nextRow(view, c, t, { asOf, marker: o });
   };
 
   // Paused columns (hold): from each hold's afterSeq on, until it's resumed.
