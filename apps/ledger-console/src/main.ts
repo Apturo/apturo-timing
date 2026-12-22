@@ -32,7 +32,7 @@ import {
   type ActionEntry, type ActionInput, type AddPersonResponse, type LiveUploader, type SiteSummary, chanKey, channelColumnId, type EventPeople, type EventRole, type Column, ConsoleClient, type Crossing, effectiveColumns, type EventDetail, insertBySeq,
   atOf, boatsOnCourse, DAY_MICROS, eventGroup, type EventSummary, foldLog, type Invitation, todayIn, fromLedger, lastUndoable, type LiveConflict, liveSetId, newRowsOnly, orderWarnings,
   ON_COURSE_WINDOW_MICROS, parseStartList, type PastedRow, nearestTo, probableTime, type Replay, delayFrom, moveRowActions, parseClock, parseMinutes, replay, type SchedChange, scheduleFrom, type Row, runLabels, setOf, type SheetColumn, type SheetImpulse,
-  type SheetState, span, swapped, Timeline, type PersonalKey,
+  type SheetState, span, swapped, Timeline, type PersonalKey, type ReadKey,
   endMarks, type EndMarks,
   type BibChange, copyCompetitors, type CopyOrder, elapsed, fillBibs, nextBib, parseBibList, parseFirstBib, renumber,
 } from '@apturo-timing/race-sheet';
@@ -473,6 +473,54 @@ async function showAccount() {
   <div class="grp"><button id="delacct" class="stop">Delete my account</button></div>${legalLinks()}`;
 }
 
+/**
+ * Connected apps (operators, network mode): read-only keys for apps that follow this ledger,
+ * such as the slalom app. A key reads impulses and uploaders, every uploader or chosen ones.
+ */
+async function showApps() {
+  document.title = 'Connected apps';
+  const head = header('<p class="crumbs"><a href="#/">Dashboard</a></p><h1>Connected apps</h1>');
+  let keys: ReadKey[], ups: UploaderWithKeys[];
+  try {
+    [keys, ups] = await Promise.all([api.readKeys(), ledger.listUploaders()]);
+  } catch (e) {
+    $('#app').innerHTML = head + `<p class="err">${esc(errText(e))}</p>`;
+    return;
+  }
+  const reads = (k: ReadKey) => (k.allUploaders ? 'every uploader' : k.uploaders.map((u) => esc(u.name)).join(', ') || 'no uploaders left');
+  $('#app').innerHTML = head + `
+  <p class="q">Connect an app that follows this ledger, such as the slalom app, with a <b>read-only key</b>. It can read impulses and uploaders and nothing else: not events, not the console, and it can't post impulses. Apturo's own hosted apps are connected already and need no key here.</p>
+  ${keys.length ? `<table class="evlist acct"><thead><tr><th>Name</th><th>Key</th><th>Reads</th><th>Made</th><th>Last used</th><th></th></tr></thead><tbody>
+  ${keys.map((k) => `<tr><td>${esc(k.name)}</td><td><code>${esc(k.prefix)}_…</code></td><td>${reads(k)}</td><td>${when(k.createdAt)}${k.createdBy ? ` by ${esc(k.createdBy)}` : ''}</td><td>${when(k.lastUsedAt)}</td><td><button data-rmrk="${esc(k.id)}" data-rkname="${esc(k.name)}">Revoke</button></td></tr>`).join('')}
+  </tbody></table>` : '<p class="q">No apps are connected yet.</p>'}
+  <h2 class="h2">Connect an app</h2>
+  <form id="rkForm" class="flex flex-col gap-3" style="max-width:560px;margin-bottom:20px">
+    <input id="rkName" maxlength="60" required placeholder="e.g. Slalom app on the club laptop" aria-label="App name" autocomplete="off">
+    <label class="q"><input type="radio" name="rkAll" value="all" checked> Every uploader, now and later</label>
+    <label class="q"><input type="radio" name="rkAll" value="some"> Only these uploaders:</label>
+    <div id="rkUps" class="flex flex-col gap-1" style="padding-left:24px">
+      ${ups.map((u) => `<label class="q"><input type="checkbox" data-rkup="${esc(u.id)}"> ${esc(u.name)}</label>`).join('') || '<span class="q">No uploaders yet.</span>'}
+    </div>
+    <div class="grp"><button class="on">Make a read-only key</button></div>
+  </form>${legalLinks()}`;
+}
+
+async function makeReadKey() {
+  const name = $<HTMLInputElement>('#rkName').value.trim();
+  const all = (document.querySelector('input[name=rkAll]:checked') as HTMLInputElement | null)?.value !== 'some';
+  const uploaderIds = [...document.querySelectorAll<HTMLInputElement>('input[data-rkup]:checked')].map((x) => x.dataset.rkup!);
+  if (!all && !uploaderIds.length) { toast('Tick at least one uploader, or choose every uploader.'); return; }
+  try {
+    const r = await api.createReadKey({ name, allUploaders: all, uploaderIds: all ? [] : uploaderIds });
+    void showApps();
+    ask('Your new read-only key', `<p><b>This is the only time the whole key is shown.</b> Paste it into the app now; if it's lost, revoke it and make another.</p>
+      <code class="keybox" id="rkKey">${esc(r.secret)}</code><div class="grp"><button type="button" data-copyfrom="rkKey">Copy the key</button></div>
+      <p class="q">In the app, the ledger's address is <code>${esc(location.origin)}</code>.</p>`, 'Done', () => undefined);
+  } catch (e) {
+    toast(errText(e));
+  }
+}
+
 /** Make a key for an AI assistant, then show it once with how to connect. Needs a recent passkey sign-in. */
 async function makeAiKey(name: string, readOnly: boolean, retried = false): Promise<void> {
   try {
@@ -691,6 +739,7 @@ async function route() {
     if (location.hash === '#/account') { void showAccount(); return; }
     if (location.hash === '#/people' && me.role === 'admin') { void showPeople(); return; }
     if (location.hash === '#/audit' && me.role === 'admin') { void showAudit(); return; }
+    if (location.hash === '#/apps' && me.role === 'admin') { void showApps(); return; }
   }
   if (places.route(location.hash)) return;
   if (m) { autoOpen = false; void openEvent(m[1]!); }
@@ -2233,6 +2282,7 @@ document.addEventListener('submit', (e) => {
   if (f.id === 'signupForm') { e.preventDefault(); void requestSignup(); return; }
   if (f.id === 'inviteForm') { e.preventDefault(); void invite(); return; }
   if (f.id === 'pplAdd') { e.preventDefault(); void addPerson(); return; }
+  if (f.id === 'rkForm') { e.preventDefault(); void makeReadKey(); return; }
   if (f.id === 'aikForm') {
     e.preventDefault();
     const name = $<HTMLInputElement>('#aikName').value.trim();
@@ -2280,6 +2330,12 @@ document.addEventListener('click', (e) => {
     const id = target.dataset.rmaik, name = target.dataset.aikname ?? 'this key';
     ask(`Revoke ${name}?`, '<p>Any assistant using it stops working straight away. Changes it already made stay.</p>', 'Revoke', () =>
       void api.revokePersonalKey(id).then(() => { toast(`${name} revoked`); void showAccount(); }, (x) => toast(errText(x))));
+    return;
+  }
+  if (target.dataset.rmrk) {
+    const id = target.dataset.rmrk, name = target.dataset.rkname ?? 'this key';
+    ask(`Revoke ${name}?`, '<p>The app using it stops getting impulses straight away.</p>', 'Revoke', () =>
+      void api.revokeReadKey(id).then(() => { toast(`${name} revoked`); void showApps(); }, (x) => toast(errText(x))));
     return;
   }
   if (target.id === 'delacct') { deleteAccount(); return; }

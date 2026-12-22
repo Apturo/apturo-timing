@@ -315,3 +315,15 @@ export type FiredResponse = z.infer<typeof FiredResponse>;
 
 /** Server-sent event names on GET /v1/impulses/stream. */
 export const STREAM_EVENTS = { impulse: 'impulse.received', ping: 'ping' } as const;
+
+/** An uploader as an app with a read-only key sees it (GET /v1/read/uploaders). */
+export const ReadableUploader = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: z.string(),
+  description: z.string().nullable(),
+  device: z.string().nullable(),
+  /** When its newest impulse arrived. */
+  lastImpulseAt: z.string().nullable(),
+});
+export type ReadableUploader = z.infer<typeof ReadableUploader>;
