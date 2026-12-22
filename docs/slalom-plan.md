@@ -257,5 +257,6 @@ Agreed in December 2026:
 
 1. **World ranking.** The ICF uses it for the first start order and for ties at a qualifying place. Should a start list carry each competitor's ranking (a column when pasting), or is that only needed for international races?
 2. **Which rules.** Should each event record which rules it runs under (ICF, a national federation's, or the club's own, with a link), so Claude and officials use the same ones?
-3. **Sum of runs.** The ICF counts the better of two runs. Do any of your races add two runs together, or is "best of" all that's needed?4. **Enquiry window.** 5 minutes by default (the ICF's time for an enquiry after a run's checklist is posted). Is that right for Regional races too, or should Regional use a different default?
+3. **Sum of runs.** The ICF counts the better of two runs. Do any of your races add two runs together, or is "best of" all that's needed?
+4. **Enquiry window.** 5 minutes by default (the ICF's time for an enquiry after a run's checklist is posted). Is that right for Regional races too, or should Regional use a different default?
 5. **Printing.** Do you still print checklists at races, or is a checklist page on phones and the screen enough?
