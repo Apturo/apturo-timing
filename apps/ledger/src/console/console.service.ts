@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Impulse } from '@apturo-timing/ledger-client';
 import {
-  type Action, type ActionEntry, type EventDetail, type EventSummary, foldLog, isTimeZone, isUndoable, type LiveConflict, type LogEntry,
-  type LiveUploader, type OtherLiveEvent, type SheetState, type UpdateEventRequest,
+  type Action, type ActionEntry, canMoveTimes, type EventDetail, type EventSummary, foldLog, fromLedger, isTimeZone, isUndoable, keepTimes, type LiveConflict, type LogEntry,
+  type LiveUploader, movedMessage, type OtherLiveEvent, replay, type SheetImpulse, type SheetState, Timeline, type UpdateEventRequest,
 } from '@apturo-timing/race-sheet';
 import type { z } from 'zod';
 import { and, asc, desc, eq, gt, isNotNull, max, ne, or, sql, type SQL } from 'drizzle-orm';
@@ -219,6 +219,13 @@ export class ConsoleService {
         const [m] = await tx.select({ m: max(impulses.seq) }).from(impulses);
         toAdd.push({ type: 'live', setId: null, afterSeq: (m?.m ?? 0n).toString() });
       }
+      // Every time stays where it landed: hold any time this would move to another boat, and
+      // refuse it if one can't be held (its boat removed, or another time put in its cell).
+      if (canMoveTimes(action)) {
+        const kept = keepTimes(log, await this.sheetImpulses(tx, e), action);
+        if (kept.moved.length) throw new ConflictException(movedMessage(action, kept.moved));
+        action = kept.action;
+      }
       toAdd.push(action);
 
       const added: ActionEntry[] = [];
@@ -265,7 +272,18 @@ export class ConsoleService {
     }]);
     const seq = res.results[0]!.seq!;
     const [row] = await this.db.select().from(impulses).where(eq(impulses.seq, BigInt(seq)));
-    const entries = req.rowId ? (await this.act(id, actor, { type: 'pin', seqs: [seq], row: req.rowId })).entries : [];
+    let entries: ActionEntry[] = [];
+    if (req.rowId) {
+      // Keyed into a cell that has a time: it replaces that time (voided, so Recover time can
+      // bring it back), in the same step, so one Undo puts it back. Nothing else moves.
+      const R = replay(foldLog(await this.log(this.db, id)), req.setId, await this.sheetImpulses(this.db, await this.event(this.db, id)));
+      const occ = R.cell(req.rowId, req.pointId);
+      const pin: Action = { type: 'pin', seqs: [seq], row: req.rowId };
+      const action: Action = occ && !occ.imps.some((m) => m.seq === seq)
+        ? { type: 'many', actions: [{ type: 'void', seqs: occ.imps.map((m) => m.seq) }, pin] }
+        : pin;
+      entries = (await this.act(id, actor, action)).entries;
+    }
     return { impulse: toImpulse(row!), entries };
   }
 
@@ -283,6 +301,13 @@ export class ConsoleService {
       .orderBy(asc(impulses.seq))
       .limit(limit);
     return rows.map(toImpulse);
+  }
+
+  /** Every impulse the event can use, as its race sheet sees them (in arrival order, on one running clock). */
+  private async sheetImpulses(db: Db | Tx, e: EventRow): Promise<SheetImpulse[]> {
+    const rows = await db.select().from(impulses).where(and(gt(impulses.seq, e.floorSeq), this.belongs(e))).orderBy(asc(impulses.seq));
+    const timeline = new Timeline();
+    return rows.map((r) => fromLedger(toImpulse(r), timeline));
   }
 
   /** The same rule as impulses(), for one impulse arriving live. */

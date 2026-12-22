@@ -86,7 +86,7 @@ Every fix is one move, with no "are you sure?" boxes, and everything can be undo
 | What happened | What to do |
 | --- | --- |
 | A time is wrong and you have the right one | Click **×** on it. The cell is cleared and stays empty (nothing else moves), and the box to key in the right time opens |
-| A splash or a bird broke the beam | Right-click the time, **False time**. Later times move up a boat |
+| A splash or a bird broke the beam | Right-click the time, **False time**. It's voided and the cell stays open, so the boat's real time can still land there. Nothing else moves |
 | A boat didn't start | Click the next boat's start cell; the skipped one shows DNS |
 | Times are on the wrong boat, or a boat overtook | Drag the time to the right row, or click it and then click the other boat's time (two times swap). It asks before changing anything. |
 | A time went missing | Right-click the cell, **Recover time**, and pick it from every time recorded around then. It shows a **probable time** and marks the closest one |
@@ -97,6 +97,8 @@ Every fix is one move, with no "are you sure?" boxes, and everything can be undo
 | A boat needs a rerun | Right-click its bib, **Add rerun** |
 
 Times are never deleted. Anything voided or moved can be brought back.
+
+**Every time stays where it landed.** A time only gets into a cell when it arrives from a beam or button, or when you put it there (drag, swap, Recover time, key in). Nothing you do elsewhere slides other boats' times along: marking a boat DNS or DNF, clearing a start, adding a row, Undo, hiding a column. If a time is on the wrong boat, move it yourself. A row with times can't be removed until they're moved or cleared, and keying a time into a cell that has one replaces it (the old one can be recovered).
 
 ### 7. Copy into Excel
 

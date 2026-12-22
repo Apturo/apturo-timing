@@ -1273,7 +1273,8 @@ function sheetTable(R: Replay): string {
       const attrs = `data-row="${esc(r.id)}" data-pt="${esc(c.id)}"`;
       if (g) {
         const pl = R.placement.get(g.key);
-        const pinned = !!pl && 'row' in pl && pl.pinned;
+        // Held in place by the ledger (a keep) isn't shown as pinned: nobody placed it by hand.
+        const pinned = !!pl && 'row' in pl && pl.pinned && !pl.kept;
         const age = Math.min(...g.imps.map((m) => (recent.has(m.seq) ? (tnow - recent.get(m.seq)!) / 1000 : 9)));
         const how = g.hand ? `Keyed in by hand${g.used.note ? ': ' + esc(g.used.note) : ''}` : `From ${esc(chLabel(g.used))} (${g.kind})`;
         h += `<td class="c k-${g.kind}${wc}" ${attrs}${w ? ` data-warn="${wt}"` : ''}>${w ? `<span class="wico" title="${wt}" aria-label="${wt}">!</span>` : ''}<div class="cw"><span class="tm${pinned && !r.locked ? ' pin' : ''}${sel === g.key ? ' sel' : ''}${age < 3 ? ' new' : ''}" style="${age < 3 ? `animation-delay:-${age.toFixed(2)}s` : ''}" draggable="${r.locked || e.state.finished ? 'false' : 'true'}" data-g="${esc(g.key)}" title="${w ? wt + '. ' : ''}${how}${pinned ? ', pinned' : ''}">${g.time.text}${dayTag(R, g)}</span>${r.locked || e.state.finished ? '' : `<button class="vx" data-void="${esc(g.key)}" aria-label="Void ${g.time.text}">×</button>`}</div></td>`;
@@ -1306,7 +1307,7 @@ function selBar(R: Replay): string {
     const pl = R.placement.get(sg.key)!;
     const onRow = 'row' in pl ? pl.row : null;
     const detail = sg.hand ? 'keyed in' : sg.imps.map((m) => `${chLabel(m)} ${kindOf(sg.column, m)} ${m.time.text}`).join(', ');
-    return `<div class="panel selbar" id="selbar"><span><b>${sg.time.text}</b> on ${esc(sg.column.name)} selected (${esc(detail)}). Click another boat's cell in that column to move it there; if that cell has a time, they swap.</span><div class="grp"><button data-void="${esc(sg.key)}" title="Void it and leave the cell empty for the right time">Clear (V)</button><button data-falsetime="${esc(sg.key)}" title="For a splash or a bird: later automatic times move up a boat">False time</button>${'row' in pl && pl.pinned ? '<button id="unpin">Unpin</button>' : ''}${onRow ? `<button data-recover="${esc(onRow)}|${esc(sg.column.id)}">Recover time…</button><button data-keyat="${esc(onRow)}|${esc(sg.column.id)}">Key in backup time here</button>` : ''}<button id="desel">Cancel (Esc)</button></div></div>`;
+    return `<div class="panel selbar" id="selbar"><span><b>${sg.time.text}</b> on ${esc(sg.column.name)} selected (${esc(detail)}). Click another boat's cell in that column to move it there; if that cell has a time, they swap.</span><div class="grp"><button data-void="${esc(sg.key)}" title="Void it and leave the cell empty for the right time">Clear (V)</button><button data-falsetime="${esc(sg.key)}" title="For a splash or a bird: void it and leave the cell open for this boat's real time">False time</button>${onRow ? `<button data-recover="${esc(onRow)}|${esc(sg.column.id)}">Recover time…</button><button data-keyat="${esc(onRow)}|${esc(sg.column.id)}">Key in backup time here</button>` : ''}<button id="desel">Cancel (Esc)</button></div></div>`;
   }
   sel = null;
   if (cellSel && rowOf(cellSel.row) && colOf(cellSel.pt)) {
@@ -1656,7 +1657,7 @@ function voidKey(key: string) {
 async function finishEvent(marks: Map<string, { m: EndMarks; R: Replay }>) {
   const e = ev!;
   const locks: ActionInput[] = [];
-  for (const [setId, { m, R }] of marks) locks.push(...markActions(setId, m, R));
+  for (const [setId, { m }] of marks) locks.push(...markActions(setId, m));
   for (const st of e.state.sets) {
     const open = st.rows.filter((r) => !r.locked);
     if (!open.length) continue;
@@ -1670,12 +1671,9 @@ async function finishEvent(marks: Map<string, { m: EndMarks; R: Replay }>) {
   await send({ type: 'status', finished: true });
 }
 
-/**
- * DNF and DNS for the boats a set leaves unfinished. A boat marked DNF keeps the times it has:
- * they're pinned first, since automatic times skip boats with a status.
- */
-function markActions(setId: string, m: EndMarks, R: Replay): ActionInput[] {
-  const acts: ActionInput[] = pinsFor(m.dnf, R).map((p) => ({ type: 'pin', seqs: p.seqs, row: p.row }));
+/** DNF and DNS for the boats a set leaves unfinished. Their times stay where they are (the ledger keeps them). */
+function markActions(setId: string, m: EndMarks): ActionInput[] {
+  const acts: ActionInput[] = [];
   for (const r of m.dnf) acts.push({ type: 'row.update', setId, rowId: r.id, patch: { status: 'DNF' } });
   for (const r of m.dns) acts.push({ type: 'row.update', setId, rowId: r.id, patch: { status: 'DNS' } });
   return acts;
@@ -1715,7 +1713,7 @@ function stopLive() {
   const marks = m.dnf.length + m.dns.length;
   if (!marks && !m.noStart.length) { void stop([]); return; }
   ask(`Stop ${st.name}?`, `${marksHtml(m, null)}${marks ? MARK_BOX : ''}<p class="q">New impulses are still recorded but go on no sheet until you make a set live.</p>`, `Stop ${st.name}`, () => {
-    void stop(markChecked() ? markActions(st.id, m, R) : [], m);
+    void stop(markChecked() ? markActions(st.id, m) : [], m);
   });
 }
 
@@ -1737,7 +1735,10 @@ function finishDlg() {
   });
 }
 
-/** A false time (a splash, a bird): void it and let the later automatic times move up a boat. */
+/**
+ * A false time (a splash, a bird): void it. Nothing else moves (every time stays where it landed),
+ * and the cell is left open, so this boat's real time can still land there when it comes.
+ */
 function falseTime(key: string) {
   const R = ev!.R!;
   const g = R.byKey.get(key);
@@ -1745,7 +1746,7 @@ function falseTime(key: string) {
   const pl = R.placement.get(key);
   if (pl && 'row' in pl && isLocked(pl.row)) { toast(LOCKED_MSG); return; }
   if (sel === key) sel = null;
-  void send({ type: 'void', seqs: seqsOf(g) }).then((ok) => ok && toast(`${g.time.text} voided as a false time: later ${g.column.name} times moved up a boat.`));
+  void send({ type: 'void', seqs: seqsOf(g) }).then((ok) => ok && toast(`${g.time.text} voided as a false time. Nothing else moved; this boat's next ${g.column.name} time can land here.`));
 }
 
 /** Read a typed run time: 2:15.33, 135.33 or 1:02:15.3. */
@@ -1780,12 +1781,9 @@ async function keyIn() {
   if (!isStart && stT && at <= stT.at) { keyErr = `${time} is before this boat's start (${stT.time.text}).`; render(); return; }
   if (isStart && fiT && at >= fiT.at) { keyErr = `${time} is after this boat's finish (${fiT.time.text}).`; render(); return; }
   if (ev.state.finished) { toast(FINISHED_MSG); return; }
-  const occ = R.cell(r.id, c.id);
-  const occPl = occ && R.placement.get(occ.key);
   const target = { ...cellSel };
   cellSel = null; keyText = keyErr = '';
-  // A pinned time in the cell is replaced; an automatic one moves down to the next boat.
-  if (occ && occPl && 'row' in occPl && occPl.pinned) await send({ type: 'void', seqs: seqsOf(occ) });
+  // A time already in the cell is replaced (the ledger voids it in the same step); nothing else moves.
   try {
     const res = await api.keyIn(ev.id, { setId: ev.view!, pointId: c.id, time, rowId: target.row, typed: txt, happenedAt: new Date(ev.timeline.wallMs(at)).toISOString() });
     addImpulse(res.impulse, true);
@@ -1893,7 +1891,7 @@ function placeMenu(x: number, y: number) {
 function showMenu(x: number, y: number, rowId: string, colId: string) {
   const R = ev!.R!, g = R.cell(rowId, colId), pl = g && R.placement.get(g.key);
   $('#menu').innerHTML = isLocked(rowId) ? `<button data-unlock="${esc(rowId)}">Unlock row</button>`
-    : `<button data-recover="${esc(rowId)}|${esc(colId)}">Recover time…</button><button data-keyat="${esc(rowId)}|${esc(colId)}">Key in backup time…</button>${g ? `<button data-void="${esc(g.key)}">Clear (key in or recover a time)</button><button data-falsetime="${esc(g.key)}" title="For a splash or a bird: later automatic times move up a boat">False time: void, later times move up</button>` : R.cleared(rowId, colId) ? `<button data-unclear="${esc(rowId)}|${esc(colId)}">Let automatic times land here again</button>` : ''}${g && pl && 'row' in pl && pl.pinned ? `<button data-unpin="${esc(g.key)}">Unpin</button>` : ''}`;
+    : `<button data-recover="${esc(rowId)}|${esc(colId)}">Recover time…</button><button data-keyat="${esc(rowId)}|${esc(colId)}">Key in backup time…</button>${g ? `<button data-void="${esc(g.key)}">Clear (key in or recover a time)</button><button data-falsetime="${esc(g.key)}" title="For a splash or a bird: void it and leave the cell open for this boat's real time">False time: void, the real time can land here</button>` : R.cleared(rowId, colId) ? `<button data-unclear="${esc(rowId)}|${esc(colId)}">Let automatic times land here again</button>` : ''}`;
   placeMenu(x, y);
 }
 function showRowMenu(x: number, y: number, rowId: string) {
@@ -2195,11 +2193,10 @@ document.addEventListener('click', (e) => {
     if (d.rerun) { addRerun(d.rerun); return; }
     if (d.sttimes) { const [rid, m] = d.sttimes.split('|'); startTimesDlg(rid!, m === 'delay' ? 'delay' : 'set'); return; }
     if (d.rowmv) { const [rid, dd] = d.rowmv.split('|'); moveRow(rid!, Number(dd)); return; }
-    if (d.rowdel) { const r = rowOf(d.rowdel); if (!r) return; if (r.locked) { toast(LOCKED_MSG); return; } void send({ type: 'rows.remove', setId: ev.view!, rowIds: [r.id] }).then((ok) => ok && toast(`Row for bib ${r.bib} removed. Undo brings it back.`)); return; }
+    if (d.rowdel) { const r = rowOf(d.rowdel); if (!r) return; if (r.locked) { toast(LOCKED_MSG); return; } if (R?.columns.some((c) => R.cell(r.id, c.id))) { toast(`Bib ${r.bib} has times on the sheet. Move or clear them first (× on each), then remove the row.`); return; } void send({ type: 'rows.remove', setId: ev.view!, rowIds: [r.id] }).then((ok) => ok && toast(`Row for bib ${r.bib} removed. Undo brings it back.`)); return; }
     if (d.recover) { const [rw, pd] = d.recover.split('|'); openRecover(rw!, pd!); return; }
     if (d.rec) { const [k, ch, rw, pd] = d.rec.split('|'); recover(k!, ch!, rw!, pd!); return; }
     if (d.keyat) { const [rw, pd] = d.keyat.split('|'); sel = null; cellSel = { row: rw!, pt: pd! }; keyText = keyErr = ''; render(); document.getElementById('keyin')?.focus(); return; }
-    if (d.unpin) { const g = R?.byKey.get(d.unpin); if (g) void send({ type: 'unpin', seqs: seqsOf(g) }); return; }
     if (d.void) { voidKey(d.void); return; }
     if (d.falsetime) { falseTime(d.falsetime); return; }
     if (d.unclear) { const [rw, pt] = d.unclear.split('|'); void send({ type: 'cell.clear', setId: ev.view!, row: rw!, pt: pt!, on: false }); return; }
@@ -2232,7 +2229,6 @@ document.addEventListener('click', (e) => {
         if (last) { sel = null; cellSel = null; void send({ type: 'undo', target: last.seq }); }
         return;
       }
-      case 'unpin': { const g = sel ? R?.byKey.get(sel) : undefined; sel = null; if (g) void send({ type: 'unpin', seqs: seqsOf(g) }); return; }
       case 'desel': sel = null; cellSel = null; keyText = keyErr = ''; render(); return;
       case 'keysave': void keyIn(); return;
       case 'sttimes': startTimesDlg(null, 'set'); return;

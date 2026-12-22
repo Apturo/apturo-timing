@@ -61,7 +61,7 @@ An open-source timing system for canoe slalom and other timed sports, inspired b
     - Each column has a **role** (start, split, finish or ignored), separate from its name. The role drives elapsed time and the markers.
     - Unused channels can be hidden. The layout is saved as a preset.
     - A column is a source plus a channel, so portable mode works across two Timys.
-  - Times are either automatic (placed by a marker) or pinned (placed by a person). After a void or a skip, automatic times move up to fill the gap and pinned times stay put.
+  - Times are either automatic (placed by a marker) or pinned (placed by a person). **Every time stays where it landed** (user's rule, 2026-12-23: only an impulse or a person puts a time in a cell): the ledger runs every change through `keepTimes` (`packages/race-sheet/src/keep-times.ts`), which adds a `keep` (pins not shown as pinned) for any time on a boat the change would move, and refuses the change if one can't be held. Times the change is about (pinned or voided by it, or by the action an undo reverses) and columns whose role/channels/visibility change are exempt. False time now just voids (the cell stays open for the real time); Unpin was removed.
   - Storage lives in the ledger DB, separate from the impulse table: sheets, rows (bib, DNS/DNF), placements (impulse → cell, not on a row, or void; auto/pinned), and history.
 - **Start and finish have 3 channels each:** a primary beam, a backup beam in the same housing, and a push button wired to the Timy. Splits have a single beam.
   - Each column has an ordered channel list (for example Start = C0 › C1 › C2). Impulses on a column's channels within a fixed 1 s window (not a setting) form one **crossing**, and the crossing uses the highest-priority channel that fired. A second impulse on the same channel inside the window starts a new crossing.
@@ -96,11 +96,11 @@ An open-source timing system for canoe slalom and other timed sports, inspired b
   - The dialog shows the cell's current time at the top ("In this cell now"), marks it in the list (filled channel button) and scrolls to it.
   - Times that fall between the neighbouring boats are highlighted.
   - The picked time goes into the cell. The time already there is voided, or swaps rows if the picked time came from another row.
-  - The right-click menu also has Key in backup time, Void and Unpin.
+  - The right-click menu also has Key in backup time, Clear and False time (Unpin was removed when every time began staying where it landed).
 - **Missed beams / backup stopwatch times:**
   - The backup timekeeper radios the time in. The operator clicks the empty cell and types either a time of day or a run time. A run time is converted using the row's start time, or its finish time when keying a start.
   - The keyed time is pinned and marked "hand", and any elapsed time that uses it is also marked "hand".
-  - If the next boat's automatic time has already landed in that cell, keying the backup time in still works: the automatic time moves down to the next boat.
+  - If a time is already in that cell, the keyed time replaces it (voided in the same step, so it can be recovered). Nothing moves to another boat.
   - Keyed times go into the ledger as impulses from a **manual source**, flagged as keyed in, with the raw text and who entered them. Corrections are void and re-key, never an edit.
   - Open question: do the stopwatches record time of day or run time?
 - Clock drift isn't handled in the first release. The Timys are synced with a cable at the start of each race day.
