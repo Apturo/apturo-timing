@@ -3,13 +3,14 @@ import { Activity } from '../common/activity.js';
 import { Metrics } from '../common/metrics.js';
 import { parseTimeOfDay } from '@apturo-timing/exact-time';
 import type { Impulse, ImpulseInput, ListImpulsesQuery, PostImpulsesResponse } from '@apturo-timing/ledger-client';
-import { and, asc, eq, gt, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import { DB, type Db } from '../db/db.module.js';
 import { type ImpulseRow, impulses, type NewImpulseRow } from '../db/schema.js';
 
 type Input = z.output<typeof ImpulseInput>;
-type Query = z.output<typeof ListImpulsesQuery>;
+/** uploaderIds: only these uploaders (a read key's limit). */
+type Query = z.output<typeof ListImpulsesQuery> & { uploaderIds?: readonly string[] };
 
 const MAX_META_BYTES = 4096;
 
@@ -110,6 +111,7 @@ export class ImpulsesService {
     const where: SQL[] = [];
     if (q.afterSeq) where.push(gt(impulses.seq, BigInt(q.afterSeq)));
     if (q.uploaderId) where.push(eq(impulses.uploaderId, q.uploaderId));
+    if (q.uploaderIds) where.push(inArray(impulses.uploaderId, [...q.uploaderIds]));
     const rows = await this.db
       .select()
       .from(impulses)

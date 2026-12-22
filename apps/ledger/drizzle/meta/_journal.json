@@ -127,6 +127,27 @@
       "when": 1797878319773,
       "tag": "0017_uploader_missed_cleared",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797967436387,
+      "tag": "0018_archived_rows",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797968190972,
+      "tag": "0019_impulse_purge",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797981093247,
+      "tag": "0020_read_keys",
+      "breakpoints": true
     }
   ]
 }

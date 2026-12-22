@@ -13,7 +13,7 @@ This guide is for race organisers and timekeepers. You don't need to be technica
 
 **Up to 1,000 competitors.** The race sheet is for races where competitors start one at a time from a start list, such as canoe slalom, club time trials or hill climbs, with up to 1,000 starts in an event. It slows down beyond that, and it doesn't suit mass starts (a marathon or a big MTB race), where who finished can only come from a chip or a bib reading rather than from the start order.
 
-You can have the race sheet open on more than one computer. Everyone sees the same sheet, and changes appear everywhere straight away.
+You can have the race sheet open on more than one computer. Everyone sees the same sheet, and changes appear everywhere straight away. If two people change the same time or boat at almost the same moment, the second change isn't made: that person is told who changed what (for example "Sam changed bib 12's Finish a moment ago"), their sheet catches up, and they can check it and try again. The same goes for copying: if a boat's times changed while you were copying them, you're told to copy again.
 
 ## Before race day
 
@@ -100,7 +100,7 @@ Every fix is one move, with no "are you sure?" boxes, and everything can be undo
 | The race is held up (a swim, a delay) | Right-click the next boat's bib, **Delay from here…**, and type the minutes: it and everyone after it move back |
 | A boat needs a rerun | Right-click its bib, **Add rerun** |
 
-Times are never deleted. Anything voided or moved can be brought back.
+Times are never deleted while the event is in use. Anything voided or moved can be brought back. Three months after anyone last changed an event it's **archived**: its start lists and each run's start, finish and elapsed time are kept (Copy all still works), but splits and the raw times go and it can't be changed. The race sheet warns two weeks before.
 
 **Every time stays where it landed.** A time only gets into a cell when it arrives from a beam or button, or when you put it there (drag, swap, Recover time, key in). Nothing you do elsewhere slides other boats' times along: marking a boat DNS or DNF, clearing a start, adding a row, Undo, hiding a column. If a time is on the wrong boat, move it yourself. A row with times can't be removed until they're moved or cleared, and keying a time into a cell that has one replaces it (the old one can be recovered).
 

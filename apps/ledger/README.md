@@ -47,6 +47,7 @@ Migrations run at start-up unless `LEDGER_MIGRATE=false` (then run `pnpm --filte
 | `TERMS_URL`, `PRIVACY_URL` | | Your own terms of use and privacy pages, linked instead of the built-in ones |
 | `METRICS_TOKEN` | | At least 24 characters. Turns on `GET /metrics` (Prometheus text) for scrapers sending it as a bearer token |
 | `LEDGER_ADMIN_TOKEN` | | Optional, at least 24 characters. In network mode, a bearer token for scripts (acts as an operator) |
+| `LEDGER_READ_TOKEN` | | Optional, at least 24 characters. A read-only bearer token for every uploader's impulses and uploaders, for an app run alongside the ledger by the same people (Apturo sets it for its hosted slalom app). Read keys made under Connected apps do the same for chosen uploaders |
 | `SIGNUP` | `invite` | Network mode. `open`: anyone can make an account from the sign-in page (an emailed link confirms the address; hosted Apturo). `invite`: only by invitation |
 | `LIMIT_UPLOADERS` | `20` | Network mode, per person (operators aren't limited; `0` = no limit): uploaders you're an admin of |
 | `LIMIT_EVENTS_PER_MONTH` | `50` | Events you made in the last 30 days |
@@ -86,8 +87,12 @@ To run a network-mode ledger on the internet with HTTPS, see [docs/deploy.md](..
 | `GET /v1/pairing` | Has the code been typed in yet: `waiting`, `paired` (with the uploader) or `expired` | the key from `POST /v1/pairing` |
 | `POST /v1/checkin` | `{ deviceConnected?, clockOffsetMs?, computerOffsetMs?, queued?, software?, missed? }`, about every 30 s. `missed` lists gaps in the device's own impulse numbers from the last 12 hours, `[{ from, to, noticedAt }]` (at most 20). Returns the ledger's `serverTime`, so the uploader can tell how far off its own clock is | uploader key |
 | `POST /v1/impulses` | `{ impulses: [...] }`, 1 to 500, stored in order. Returns `created`, `duplicate` or `conflict` for each | uploader key |
-| `GET /v1/impulses?afterSeq=&uploaderId=&limit=` | Impulses in sequence order, with `nextAfterSeq` for paging | admin |
-| `GET /v1/impulses/stream?afterSeq=&uploaderId=` | Server-sent events: `impulse.received` (id = seq) and `ping`. Sends everything after `afterSeq` (or `Last-Event-ID`), then live | admin |
+| `GET /v1/impulses?afterSeq=&uploaderId=&limit=` | Impulses in sequence order, with `nextAfterSeq` for paging. A read key gets only its uploaders' (403 for another `uploaderId`) | admin, or a read key |
+| `GET /v1/impulses/stream?afterSeq=&uploaderId=` | Server-sent events: `impulse.received` (id = seq) and `ping`. Sends everything after `afterSeq` (or `Last-Event-ID`), then live. A read key gets only its uploaders' (the key may also be passed as `?access_token=`) | admin, or a read key |
+| `GET /v1/read/uploaders` | The uploaders a read key may read: `[{ id, name, kind, description, device, lastImpulseAt }]` | a read key, or admin |
+| `GET /v1/console/read-keys` | Connected apps: read-only keys (`ldr_…`), what each reads, who made it, last used | operator |
+| `POST /v1/console/read-keys` | `{ name, allUploaders, uploaderIds }`: a read-only key for every uploader or chosen ones. The whole key is in the answer only; only a hash is stored | operator |
+| `DELETE /v1/console/read-keys/:id` | Revoke a read key | operator |
 
 ### Race sheet (ledger console)
 
@@ -100,8 +105,8 @@ The console's own tables live in a separate `console` schema and never touch the
 | `GET /v1/console/events/live-uploaders` | `[{ uploaderId, eventId, eventName, lead }]`: which uploaders are live on which events, so people can see an uploader is in use | signed in |
 | `GET /v1/console/events/:id` | The event and its whole action log | official |
 | `PATCH /v1/console/events/:id` | `{ name?, date?, timeZone? }` (time zones are IANA names such as `Pacific/Auckland`; unknown ones get 400). Recorded in the audit log | lead |
-| `POST /v1/console/events/:id/actions` | `{ action, actor? }`. `live`, `pointer` and `swap` are stamped with the newest impulse seq. Making a set live, or adding or swapping in an uploader while live, when another event **you're on** is live on that uploader returns 409 with that event; events you're not on are never stopped, and come back in `alsoFeeding` instead. `swap` `{ from, to }` replaces a failed uploader with a spare in the uploader list and every column; the failed one's impulses up to the swap stay the event's (shown as the spare's), later ones don't. A finished event only accepts reopening | official; `status` (finish, reopen) needs a lead |
-| `POST /v1/console/events/:id/keyed` | A hand-timed backup time `{ setId, pointId, time, rowId?, typed?, actor? }`. Stored in the ledger as an impulse from the "Keyed in on the race sheet" uploader, flagged `keyed`, and pinned to the row | official |
+| `POST /v1/console/events/:id/actions` | `{ action, actor?, seenSeq? }`. `seenSeq` is the optimistic lock: the newest action the sender's screen had. If someone else has since changed the times, boats or cells the action is about, it's refused with 409 `{ message, stale: { changed, by } }` and nothing is recorded (your own changes and impulses arriving meanwhile never count; without `seenSeq` there's no check). `live`, `pointer` and `swap` are stamped with the newest impulse seq. Making a set live, or adding or swapping in an uploader while live, when another event **you're on** is live on that uploader returns 409 with that event; events you're not on are never stopped, and come back in `alsoFeeding` instead. `swap` `{ from, to }` replaces a failed uploader with a spare in the uploader list and every column; the failed one's impulses up to the swap stay the event's (shown as the spare's), later ones don't. A finished event only accepts reopening | official; `status` (finish, reopen) needs a lead |
+| `POST /v1/console/events/:id/keyed` | A hand-timed backup time `{ setId, pointId, time, rowId?, typed?, actor?, seenSeq? }`. Stored in the ledger as an impulse from the "Keyed in on the race sheet" uploader, flagged `keyed`, and pinned to the row. With `seenSeq`, a cell someone else changed meanwhile gives the same 409, before anything goes into the ledger | official |
 | `GET /v1/console/events/:id/impulses?afterSeq=` | Impulses this event can use: from its uploaders since it was created, plus its own keyed-in times | official |
 | `GET /v1/console/events/:id/stream?impulseAfter=&actionAfter=` | Server-sent events `impulse`, `action` and `ping`: backlog, then live. One per open screen | official |
 | `GET /v1/console/events/:id/people` | `{ people, invites, others }`: leads and officials, invitations not yet taken up, and (for leads) people they've worked with to pick from (operators: everyone) | official |

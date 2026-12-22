@@ -2,7 +2,7 @@ import { Impulse, LedgerError, readEventStream } from '@apturo-timing/ledger-cli
 import type { ActionInput } from './actions.js';
 import {
   ActionEntry, type AddPersonRequest, AddPersonResponse, type ConfigContent, ConfigVersion, CONSOLE_EVENTS, type CreateConfigRequest,
-  type CreatePersonalKeyRequest, type CreateSiteRequest, EventDetail, NewPersonalKey, PersonalKey, Invitation, EventImpulsesResponse, EventPeople, EventPerson, type EventRole, EventSummary, KeyedTimeResponse,
+  type CreatePersonalKeyRequest, type CreateReadKeyRequest, type CreateSiteRequest, EventDetail, NewPersonalKey, NewReadKey, PersonalKey, ReadKey, Invitation, EventImpulsesResponse, EventPeople, EventPerson, type EventRole, EventSummary, KeyedTimeResponse,
   LiveUploader, Organisation, OrganisationDetail, PostActionResponse, Site, SiteConfig, SiteDetail, SiteSummary, type UpdateEventRequest, type UpdateSiteRequest,
 } from './api.js';
 
@@ -73,6 +73,11 @@ export class ConsoleClient {
     return EventSummary.parse(await this.request('PATCH', `/${id}`, patch));
   }
 
+  /** Archive an event now (operators, network mode): keeps start, finish and elapsed times only, read-only for good. */
+  async archive(id: string): Promise<EventDetail> {
+    return EventDetail.parse(await this.request('POST', `/${id}/archive`));
+  }
+
   async get(id: string): Promise<EventDetail> {
     return EventDetail.parse(await this.request('GET', `/${id}`));
   }
@@ -82,8 +87,8 @@ export class ConsoleClient {
   }
 
   /** As act, with the other events also live on the same uploaders (after making a set live). */
-  async actFull(id: string, action: ActionInput): Promise<PostActionResponse> {
-    return PostActionResponse.parse(await this.request('POST', `/${id}/actions`, { action, actor: this.actor }));
+  async actFull(id: string, action: ActionInput, opts: { seenSeq?: string } = {}): Promise<PostActionResponse> {
+    return PostActionResponse.parse(await this.request('POST', `/${id}/actions`, { action, actor: this.actor, ...opts }));
   }
 
   async liveUploaders(): Promise<LiveUploader[]> {
@@ -177,6 +182,20 @@ export class ConsoleClient {
     await this.request('DELETE', `~/keys/${id}`);
   }
 
+  /** Read-only keys for apps such as the slalom app (operators only). */
+  async readKeys(): Promise<ReadKey[]> {
+    return ReadKey.array().parse(await this.request('GET', '~/read-keys'));
+  }
+
+  /** Make a read-only key; the whole key is in the answer only. */
+  async createReadKey(req: CreateReadKeyRequest): Promise<NewReadKey> {
+    return NewReadKey.parse(await this.request('POST', '~/read-keys', req));
+  }
+
+  async revokeReadKey(id: string): Promise<void> {
+    await this.request('DELETE', `~/read-keys/${id}`);
+  }
+
   /** Say an uploader is used at a site (its admins only). */
   async linkUploader(siteId: string, uploaderId: string): Promise<void> {
     await this.request('PUT', `~/sites/${siteId}/uploaders/${uploaderId}`);
@@ -186,7 +205,7 @@ export class ConsoleClient {
     await this.request('DELETE', `~/sites/${siteId}/uploaders/${uploaderId}`);
   }
 
-  async keyIn(id: string, req: { setId: string; pointId: string; time: string; rowId?: string; typed?: string; happenedAt?: string }) {
+  async keyIn(id: string, req: { setId: string; pointId: string; time: string; rowId?: string; typed?: string; happenedAt?: string; seenSeq?: string }) {
     return KeyedTimeResponse.parse(await this.request('POST', `/${id}/keyed`, { ...req, actor: this.actor }));
   }
 

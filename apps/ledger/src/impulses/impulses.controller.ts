@@ -2,14 +2,15 @@ import { Metrics } from '../common/metrics.js';
 import { RateLimiter, tooMany } from '../common/rate-limit.js';
 import { LEDGER_CONFIG, type LedgerConfig } from '../config.js';
 import {
-  BadRequestException, Inject, Body, Controller, Get, Headers, HttpCode, type MessageEvent, Post, Query, Req, Sse, UseGuards,
+  BadRequestException, Inject, Body, Controller, ForbiddenException, Get, Headers, HttpCode, type MessageEvent, Post, Query, Req, Sse, UseGuards,
 } from '@nestjs/common';
 import {
   type Impulse, ListImpulsesQuery, type ListImpulsesResponse, PostImpulsesRequest, SeqString, STREAM_EVENTS,
 } from '@apturo-timing/ledger-client';
 import { interval, map, merge, Observable } from 'rxjs';
 import { z } from 'zod';
-import { SiteAdminGuard, UploaderKeyGuard, type UploaderRequest } from '../auth/guards.js';
+import { UploaderKeyGuard, type UploaderRequest } from '../auth/guards.js';
+import { mayRead, ReadGuard, type ReadRequest, readLimit } from '../read/read.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { ImpulseHub } from './impulse-hub.js';
 import { ImpulsesService } from './impulses.service.js';
@@ -58,9 +59,10 @@ export class ImpulsesController {
   }
 
   @Get()
-  @UseGuards(SiteAdminGuard)
-  async list(@Query(new ZodPipe(ListImpulsesQuery)) q: z.output<typeof ListImpulsesQuery>): Promise<ListImpulsesResponse> {
-    const list = await this.service.list(q);
+  @UseGuards(ReadGuard)
+  async list(@Req() req: ReadRequest, @Query(new ZodPipe(ListImpulsesQuery)) q: z.output<typeof ListImpulsesQuery>): Promise<ListImpulsesResponse> {
+    if (q.uploaderId && !mayRead(req, q.uploaderId)) throw new ForbiddenException('This key can\'t read that uploader');
+    const list = await this.service.list({ ...q, uploaderIds: readLimit(req) });
     return { impulses: list, nextAfterSeq: list.at(-1)?.seq ?? null };
   }
 
@@ -70,13 +72,16 @@ export class ImpulsesController {
    * Event ids are sequence numbers.
    */
   @Sse('stream')
-  @UseGuards(SiteAdminGuard)
+  @UseGuards(ReadGuard)
   stream(
+    @Req() req: ReadRequest,
     @Query(new ZodPipe(StreamQuery)) q: z.output<typeof StreamQuery>,
     @Headers('last-event-id') lastEventId?: string,
   ): Observable<MessageEvent> {
     const start = q.afterSeq ?? (lastEventId && /^\d{1,19}$/.test(lastEventId) ? lastEventId : undefined);
-    const wanted = (imp: Impulse) => !q.uploaderId || imp.uploaderId === q.uploaderId;
+    if (q.uploaderId && !mayRead(req, q.uploaderId)) throw new ForbiddenException('This key can\'t read that uploader');
+    const limit = readLimit(req);
+    const wanted = (imp: Impulse) => (!q.uploaderId || imp.uploaderId === q.uploaderId) && mayRead(req, imp.uploaderId);
 
     const impulses$ = new Observable<Impulse>((sub) => {
       let last = start === undefined ? null : BigInt(start);
@@ -97,7 +102,7 @@ export class ImpulsesController {
         if (start !== undefined) {
           let after = start;
           for (;;) {
-            const page = await this.service.list({ afterSeq: after, uploaderId: q.uploaderId, limit: 1000 });
+            const page = await this.service.list({ afterSeq: after, uploaderId: q.uploaderId, uploaderIds: limit, limit: 1000 });
             page.forEach(send);
             if (page.length < 1000) break;
             after = page.at(-1)!.seq;

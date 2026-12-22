@@ -2,6 +2,7 @@
 import { Impulse } from '@apturo-timing/ledger-client';
 import { z } from 'zod';
 import { Action, Column } from './actions.js';
+import { EventArchive } from './archive.js';
 
 export const EventState = z.enum(['upcoming', 'in progress', 'finished']);
 
@@ -43,6 +44,13 @@ export const EventSummary = z.object({
   lastActivityAt: z.string().nullable().default(null),
   /** Your part in it (network mode): null when you aren't on it (local mode, or a site admin looking in). */
   myRole: EventRole.nullable().default(null),
+  /**
+   * When its race sheets were archived: only each boat's start, finish and
+   * elapsed time are kept, and it can't be changed or reopened. Its state is finished.
+   */
+  archivedAt: z.string().nullable().default(null),
+  /** When it will be archived automatically if nothing more happens on it (null once archived). */
+  archivesAt: z.string().nullable().default(null),
 });
 export type EventSummary = z.infer<typeof EventSummary>;
 
@@ -77,7 +85,11 @@ export const ActionEntry = z.object({
 });
 export type ActionEntry = z.infer<typeof ActionEntry>;
 
-export const EventDetail = z.object({ event: EventSummary, actions: z.array(ActionEntry), floorSeq: z.string() });
+export const EventDetail = z.object({
+  event: EventSummary, actions: z.array(ActionEntry), floorSeq: z.string(),
+  /** An archived event's race sheets, as they were when archived (null until then). */
+  archive: EventArchive.nullable().default(null),
+});
 export type EventDetail = z.infer<typeof EventDetail>;
 
 /** Does an action add a row with no bib, or clear a row's bib? Every row needs one (older logs may have blanks). */
@@ -88,9 +100,14 @@ function blankBib(a: Action): boolean {
 }
 
 /** New actions are checked here. Stored ones (ActionEntry) aren't, so older logs still load. */
+/** The newest action a screen had when its change was made: the optimistic lock (see stale.ts). */
+const SeenSeq = z.string().regex(/^\d+$/).max(20);
+
 export const PostActionRequest = z.object({
   action: Action.refine((a) => !blankBib(a), 'every row needs a bib'),
   actor: z.string().trim().max(60).optional(),
+  /** Refuse the change if someone else changed what it's about after this action. */
+  seenSeq: SeenSeq.optional(),
 });
 
 /** Another event (one you aren't on) that's also live on one of your uploaders. */
@@ -121,6 +138,8 @@ export const KeyedTimeRequest = z.object({
    */
   happenedAt: z.iso.datetime({ offset: true }).optional(),
   actor: z.string().trim().max(60).optional(),
+  /** Refuse it if someone else changed that cell after this action. */
+  seenSeq: SeenSeq.optional(),
 });
 
 export const KeyedTimeResponse = z.object({ impulse: Impulse, entries: z.array(ActionEntry) });
@@ -349,6 +368,40 @@ export const PersonalKey = z.object({
 });
 export type PersonalKey = z.infer<typeof PersonalKey>;
 
+// ---------- read-only keys for apps (operators) ----------
+// "Connect a slalom app": a key that only reads impulses and uploaders.
+
+export const CreateReadKeyRequest = z.object({
+  name: z.string().trim().min(1, 'Give the key a name, e.g. Slalom app on the club laptop').max(60),
+  /** Every uploader, now and later. Otherwise only uploaderIds. */
+  allUploaders: z.boolean().default(false),
+  uploaderIds: z.array(z.uuid()).max(200).default([]),
+}).refine((r) => r.allUploaders || r.uploaderIds.length > 0, { message: 'Choose at least one uploader, or every uploader' });
+export type CreateReadKeyRequest = z.input<typeof CreateReadKeyRequest>;
+
+export const ReadKey = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** The start of the key (ldr_<prefix>_…), to tell keys apart. */
+  prefix: z.string(),
+  allUploaders: z.boolean(),
+  uploaders: z.array(z.object({ id: z.string(), name: z.string() })),
+  createdBy: z.string().nullable(),
+  createdAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+});
+export type ReadKey = z.infer<typeof ReadKey>;
+
+export const NewReadKey = z.object({ key: ReadKey, secret: z.string() });
+export type NewReadKey = z.infer<typeof NewReadKey>;
+
 /** A new key: the whole key is shown this once and never again. */
 export const NewPersonalKey = z.object({ key: PersonalKey, secret: z.string() });
 export type NewPersonalKey = z.infer<typeof NewPersonalKey>;
+
+/** The body of a 409 when someone else changed what a change was about first. */
+export const StaleConflict = z.object({
+  message: z.string(),
+  stale: z.object({ changed: z.array(z.string()), by: z.array(z.string()) }),
+});
+export type StaleConflict = z.infer<typeof StaleConflict>;

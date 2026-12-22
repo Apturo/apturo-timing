@@ -65,6 +65,33 @@ export const personalKeys = ledger.table('personal_keys', {
 }, (t) => [index('personal_keys_user_idx').on(t.userId)]);
 
 /**
+ * Read-only keys for apps that follow the ledger, such as the slalom app (`ldr_<prefix>_<secret>`).
+ * A key reads impulses and uploaders and nothing else: every uploader, or only those listed in
+ * read_key_uploaders. Operators make them in the console ("Connect a slalom app"). Only a hash is stored.
+ */
+export const readKeys = ledger.table('read_keys', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  prefix: text('prefix').notNull().unique(),
+  hash: text('hash').notNull(),
+  allUploaders: boolean('all_uploaders').notNull().default(false),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  lastUsedAt: ts('last_used_at'),
+  revokedAt: ts('revoked_at'),
+});
+
+/** The uploaders a read key may read, when it isn't for every uploader. */
+export const readKeyUploaders = ledger.table(
+  'read_key_uploaders',
+  {
+    keyId: uuid('key_id').notNull().references(() => readKeys.id, { onDelete: 'cascade' }),
+    uploaderId: uuid('uploader_id').notNull().references(() => uploaders.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.keyId, t.uploaderId] }), index('read_key_uploaders_uploader_idx').on(t.uploaderId)],
+);
+
+/**
  * An uploader asking for a key (network mode): it holds the key already, but
  * the key only works once a signed-in person types the code into the console.
  * Only a hash of the key is stored. Codes last 15 minutes.
@@ -112,8 +139,29 @@ export const rateLimits = ledger.table('rate_limits', {
 });
 
 /**
- * Append-only. A trigger (see the append_only migration) rejects UPDATE,
- * DELETE and TRUNCATE, and another sends NOTIFY ledger_impulse on insert.
+ * Each run of the nightly purge (archive stale events, remove old impulses):
+ * when it ran and what it did, or why it skipped or failed. The once-a-day
+ * check and the "run anyway after a week of skips" rule read it.
+ */
+export const purgeRuns = ledger.table('purge_runs', {
+  id: bigserial('id', { mode: 'bigint' }).primaryKey(),
+  startedAt: ts('started_at').notNull(),
+  finishedAt: ts('finished_at'),
+  /** running, done, skipped or failed. */
+  outcome: text('outcome').notNull(),
+  dryRun: boolean('dry_run').notNull().default(false),
+  /** Impulses received before this were old enough to remove. */
+  cutoff: ts('cutoff').notNull(),
+  eventsArchived: integer('events_archived').notNull().default(0),
+  impulsesDeleted: integer('impulses_deleted').notNull().default(0),
+  /** Why it skipped or failed, or that it ran despite a race after a week of skips. */
+  note: text('note'),
+}, (t) => [index('purge_runs_started_idx').on(t.startedAt)]);
+
+/**
+ * Append-only. A trigger (see the append_only and impulse_purge migrations)
+ * rejects UPDATE and TRUNCATE, and DELETE except by the nightly purge, and
+ * another sends NOTIFY ledger_impulse on insert.
  */
 export const impulses = ledger.table(
   'impulses',

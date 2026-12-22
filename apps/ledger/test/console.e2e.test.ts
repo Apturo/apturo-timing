@@ -3,6 +3,7 @@ import { LedgerClient, LedgerError, type Impulse } from '@apturo-timing/ledger-c
 import { type ActionEntry, ConsoleClient, foldLog, fromLedger, replay } from '@apturo-timing/race-sheet';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ConsoleService } from '../src/console/console.service.js';
 import { impulse, startTestLedger, type TestLedger } from './helpers.js';
 
 let t: TestLedger;
@@ -264,5 +265,99 @@ describe('event time zone', () => {
     await expect(c.createSite({ name: 'Nowhere', timeZone: 'Mars/Olympus' })).rejects.toThrow();
     const e = await c.create({ name: 'Fixed later' });
     expect((await c.update(e.event.id, { timeZone: 'Pacific/Chatham', date: '2027-02-01' })).timeZone).toBe('Pacific/Chatham');
+  });
+});
+
+describe('two people at once (optimistic lock)', () => {
+  const newest = async (id: string) => (await c.get(id)).actions.at(-1)!.seq;
+  const ann = () => new ConsoleClient({ baseUrl: t.url, actor: 'Ann' });
+  const bob = () => new ConsoleClient({ baseUrl: t.url, actor: 'Bob' });
+
+  async function race() {
+    const src = await timy(`Timy ${randomUUID().slice(0, 8)}`);
+    const id = await newEvent('Two officials', src.id);
+    await c.act(id, { type: 'live', setId: 'heats' });
+    const s1 = await fire(src, 'C0', '10:00:00.00');
+    const s2 = await fire(src, 'C0', '10:01:00.00');
+    const f1 = await fire(src, 'C5', '10:01:30.00');
+    return { id, src, s1, s2, f1 };
+  }
+
+  it('refuses a change to a time someone else changed after your screen last updated', async () => {
+    const { id, f1 } = await race();
+    const seen = await newest(id);
+    await bob().act(id, { type: 'pin', seqs: [f1], row: 'r12' });
+    const err = await ann().actFull(id, { type: 'void', seqs: [f1] }, { seenSeq: seen }).catch((x: unknown) => x);
+    expect(err).toBeInstanceOf(LedgerError);
+    expect((err as LedgerError).status).toBe(409);
+    expect((err as LedgerError).body).toMatchObject({
+      message: "Bob changed bib 12's Finish (10:01:30.00) a moment ago. Check it and try again.",
+      stale: { by: ['Bob'] },
+    });
+    // Nothing was recorded, and Bob's change stands.
+    expect((await sheet(id)).cell('r12', 'finish')?.time.text).toBe('10:01:30.00');
+    // Once Ann's screen has Bob's change, she can go ahead.
+    await ann().actFull(id, { type: 'void', seqs: [f1] }, { seenSeq: await newest(id) });
+    expect((await sheet(id)).cell('r12', 'finish')).toBeUndefined();
+  });
+
+  it('lets through changes to other boats, your own earlier changes and old clients', async () => {
+    const { id, s1, s2 } = await race();
+    const seen = await newest(id);
+    await bob().act(id, { type: 'row.update', setId: 'heats', rowId: 'r11', patch: { name: 'Jo' } });
+    await ann().act(id, { type: 'pin', seqs: [s2], row: 'r12' });
+    await ann().actFull(id, { type: 'void', seqs: [s2] }, { seenSeq: seen });
+    // No seenSeq (an older console, or an assistant): no check, as before.
+    await ann().act(id, { type: 'pin', seqs: [s1], row: 'r11' });
+  });
+
+  it('refuses a key-in to a cell someone else just keyed, before the time goes into the ledger', async () => {
+    const { id } = await race();
+    const seen = await newest(id);
+    // Both radio'd the same missed finish for bib 12; Bob keys it in first.
+    await bob().keyIn(id, { setId: 'heats', pointId: 'finish', time: '10:02:40.00', rowId: 'r12' });
+    const before = (await c.impulses(id)).length;
+    const err = await ann().keyIn(id, { setId: 'heats', pointId: 'finish', time: '10:02:41.00', rowId: 'r12', seenSeq: seen }).catch((x: unknown) => x);
+    expect((err as LedgerError).status).toBe(409);
+    expect(((err as LedgerError).body as { message: string }).message).toMatch(/^Bob changed bib 12's Finish/);
+    expect((await c.impulses(id)).length).toBe(before);
+  });
+});
+
+describe('archiving', () => {
+  it('saves start, finish and elapsed for each boat and makes the event read-only for good', async () => {
+    const id = await newEvent('Archived race', timyA.id);
+    await c.act(id, { type: 'live', setId: 'heats' });
+    await fire(timyA, 'C0', '10:00:00.000');
+    await fire(timyA, 'C0', '10:01:00.000');
+    await fire(timyA, 'C5', '10:01:35.123');
+    const service = t.app.get(ConsoleService);
+    expect(await service.archiveEvent(id)).toBe(2);
+    expect(await service.archiveEvent(id)).toBeNull();
+
+    const d = await c.get(id);
+    expect(d.event).toMatchObject({ state: 'finished', liveSetId: null });
+    expect(d.event.archivedAt).toBeTruthy();
+    expect(d.archive?.sets).toEqual([{
+      id: 'heats', name: 'Heats', rows: [
+        expect.objectContaining({ bib: '11', start: { time: '10:00:00.000', day: 0, kind: 'primary' }, finish: { time: '10:01:35.123', day: 0, kind: 'primary' }, elapsed: '95.123', elapsedMicros: '95123000' }),
+        expect.objectContaining({ bib: '12', start: { time: '10:01:00.000', day: 0, kind: 'primary' }, finish: null, elapsed: null }),
+      ],
+    }]);
+    // It uses no impulses any more, and nothing about it can change.
+    expect(await c.impulses(id)).toEqual([]);
+    await expect(c.act(id, { type: 'settings', autoHide: true })).rejects.toMatchObject({ status: 409 });
+    await expect(c.act(id, { type: 'status', finished: false })).rejects.toMatchObject({ status: 409 });
+    await expect(c.keyIn(id, { setId: 'heats', pointId: 'finish', time: '10:02:40.00' })).rejects.toMatchObject({ status: 409 });
+    await expect(c.update(id, { name: 'Renamed' })).rejects.toMatchObject({ status: 409 });
+    expect((await c.list()).find((e) => e.id === id)).toMatchObject({ state: 'finished', liveSetId: null });
+
+    // Its setup can still be copied.
+    const copy = await c.create({ name: 'Next race', copyFrom: id });
+    expect(foldLog(copy.actions).columns?.map((x) => x.name)).toEqual(['Start', 'Finish']);
+
+    // The archive is written once, and an archived event stays archived.
+    await expect(t.sql(`update console.archived_rows set bib = 'x' where event_id = $1`, [id])).rejects.toThrow(/write-once/);
+    await expect(t.sql(`update console.events set archived_at = null where id = $1`, [id])).rejects.toThrow(/stays archived/);
   });
 });

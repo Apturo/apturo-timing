@@ -59,9 +59,16 @@ AWS_SES_REGION=ap-southeast-2
 # Optional, for scripts (acts as an operator). At least 24 random characters.
 # LEDGER_ADMIN_TOKEN=
 
+# Optional: a read-only token for an app you run beside the ledger, such as the slalom app
+# (every uploader's impulses, nothing else). Or make read keys for chosen uploaders under
+# Connected apps in the console. At least 24 random characters.
+# LEDGER_READ_TOKEN=
+
 # Privacy: who to contact, and how long the audit log (emails, sign-in addresses) is kept.
 PRIVACY_CONTACT=privacy@example.org
 # AUDIT_KEEP_DAYS=400
+# How long raw impulses are kept (at least 30). Events unused this long are archived first.
+# IMPULSE_KEEP_DAYS=90
 # Or link your own pages instead of the built-in ones:
 # TERMS_URL=https://example.org/timing-terms
 # PRIVACY_URL=https://example.org/timing-privacy
@@ -194,6 +201,8 @@ Uploaders check in about every 30 seconds (`POST /v1/checkin`), which is what th
 ## Privacy
 
 The console has a **privacy** page (`#/privacy`) and **terms of use** (`#/terms`), linked from the sign-in screen, sign-up and Account. They describe what the software keeps and for how long, using `PRIVACY_CONTACT`, `AUDIT_KEEP_DAYS` and the session length. Read them before opening sign-up and check they fit your country's privacy law; link your own with `TERMS_URL` and `PRIVACY_URL` if they don't. An hourly clean-up removes audit entries older than `AUDIT_KEEP_DAYS`, ended sessions, spent links, old pairing codes and expired rate-limit counts.
+
+Once a day, when no race is on, the ledger also **purges**: events with no activity for `IMPULSE_KEEP_DAYS` (90) are archived, keeping each run's start, finish and elapsed time, and then impulses that old which no open event can use are removed, a few thousand at a time. If races keep it from running for a week, it runs anyway, gently (it's safe mid-race). Each run is recorded in `ledger.purge_runs`. To see what it would do, or run it by hand: `pnpm --filter @apturo-timing/ledger purge --dry-run` (drop `--dry-run` to run it; `--force` runs even during a race). Your nightly backups keep removed impulses for as long as you keep the backups.
 
 ## Things to know
 

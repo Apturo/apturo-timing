@@ -27,6 +27,12 @@ const Schema = z
     HOST: z.string().optional(),
     LEDGER_MODE: z.enum(['local', 'network']).default('local'),
     LEDGER_ADMIN_TOKEN: z.string().min(24, 'LEDGER_ADMIN_TOKEN must be at least 24 characters').optional(),
+    /**
+     * A read-only token for every uploader's impulses, for an app run alongside this ledger by the
+     * same people (Apturo sets it for its hosted slalom app, so nobody has to make a key).
+     * Read keys made in the console do the same for chosen uploaders.
+     */
+    LEDGER_READ_TOKEN: z.string().min(24, 'LEDGER_READ_TOKEN must be at least 24 characters').optional(),
     /** Network mode: the address people use, e.g. https://wellington.apturo.app (http only for localhost). */
     PUBLIC_URL: z.url().optional(),
     /**
@@ -75,6 +81,12 @@ const Schema = z
     RATE_LIMIT_STORE: z.enum(['postgres', 'memory']).default('postgres'),
     /** How long audit-log entries (which hold emails and sign-in addresses) are kept. At least 30 days. */
     AUDIT_KEEP_DAYS: z.coerce.number().int().min(30).default(400),
+    /**
+     * How long raw impulses are kept. Each night, events with no activity for this
+     * long are archived (start, finish and elapsed times kept), then impulses this
+     * old that no open event can use are removed. At least 30 days.
+     */
+    IMPULSE_KEEP_DAYS: z.coerce.number().int().min(30).default(90),
     /** Who to contact about privacy: an email address or a web address, shown on the privacy page. */
     PRIVACY_CONTACT: z.string().trim().min(3).max(200).optional(),
     /** Your own terms of use and privacy pages, instead of the built-in ones. */

@@ -108,6 +108,6 @@ describe('metrics', () => {
 describe('info', () => {
   it('tells the privacy page what to say', async () => {
     const i = await (await fetch(`${t.url}/v1/info`)).json();
-    expect(i).toMatchObject({ mode: 'network', signup: 'invite', privacy: { contact: 'privacy@example.org', auditKeepDays: 90, sessionDays: 30, termsUrl: null } });
+    expect(i).toMatchObject({ mode: 'network', signup: 'invite', privacy: { contact: 'privacy@example.org', auditKeepDays: 90, impulseKeepDays: 90, sessionDays: 30, termsUrl: null } });
   });
 });

@@ -18,6 +18,7 @@ import { beepsOn, dueState, scheduleBeeps, schedMs, setBeeps, testBeep, todMs, u
 import { ago, clockText, initPlaces, isOnline, likelyFirst, missedText, plural, recentlyActive, secs, statusHtml, watchFired } from './places.js';
 import { legalLink, legalLinks, showLegal } from './legal.js';
 import { promoHtml, promotionReady } from './promotion.js';
+import { showArchived } from './archived.js';
 import { initDashboard } from './dashboard.js';
 import { layout, needsLooking, setProblems } from './shell.js';
 
@@ -29,9 +30,9 @@ followScheme();
 lightQuery.addEventListener('change', followScheme);
 import {
   type ActionEntry, type ActionInput, type AddPersonResponse, type LiveUploader, type SiteSummary, chanKey, channelColumnId, type EventPeople, type EventRole, type Column, ConsoleClient, type Crossing, effectiveColumns, type EventDetail, insertBySeq,
-  atOf, boatsOnCourse, DAY_MICROS, eventGroup, type EventSummary, foldLog, type Invitation, todayIn, fromLedger, lastUndoable, type LiveConflict, liveSetId, newRowsOnly, orderWarnings,
+  atOf, boatsOnCourse, DAY_MICROS, eventGroup, type EventSummary, foldLog, type Invitation, todayIn, fromLedger, lastUndoable, type LiveConflict, liveSetId, StaleConflict, newRowsOnly, orderWarnings,
   ON_COURSE_WINDOW_MICROS, parseStartList, type PastedRow, nearestTo, probableTime, type Replay, delayFrom, moveRowActions, parseClock, parseMinutes, replay, type SchedChange, scheduleFrom, type Row, runLabels, setOf, type SheetColumn, type SheetImpulse,
-  type SheetState, span, swapped, Timeline, type PersonalKey,
+  type SheetState, span, swapped, Timeline, type PersonalKey, type ReadKey,
   endMarks, type EndMarks,
   type BibChange, copyCompetitors, type CopyOrder, elapsed, fillBibs, nextBib, parseBibList, parseFirstBib, renumber,
 } from '@apturo-timing/race-sheet';
@@ -82,12 +83,12 @@ const bgApi = new ConsoleClient({ baseUrl: location.origin, token, actor: actor 
 const bgLedger = new LedgerClient({ baseUrl: location.origin, token, fetch: backgroundFetch });
 
 let toastT: number | undefined;
-function toast(msg: string) {
+function toast(msg: string, ms = 2600) {
   const t = $('#toast');
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toastT);
-  toastT = window.setTimeout(() => t.classList.remove('show'), 2600);
+  toastT = window.setTimeout(() => t.classList.remove('show'), ms);
 }
 const errText = (e: unknown) => {
   if (e instanceof AuthError) return e.message;
@@ -138,6 +139,29 @@ function deleteSet() {
   const matches = () => input.value.trim().toLowerCase() === DELETE_WORD;
   input.oninput = () => { okBtn.disabled = !matches(); };
   // Enter would press the form's first button (Cancel); make it delete once the word is typed.
+  input.onkeydown = (k) => { if (k.key === 'Enter') { k.preventDefault(); if (matches()) $<HTMLDialogElement>('#ask').close('ok'); } };
+  input.focus();
+}
+
+/** Operators can archive an event before its 3 months are up; it can't be undone, so they type "archive". */
+const ARCHIVE_WORD = 'archive';
+function archiveDlg() {
+  const e = ev;
+  if (!e) return;
+  const live = liveSetId(e.state);
+  ask(`Archive ${e.detail.event.name}?`,
+    `<p>Archiving keeps only each boat's <b>start, finish and elapsed time</b>. Splits, voided times and every other channel's times are no longer shown, Recover time stops working, and the raw times are removed from the ledger once they're 3 months old.</p>
+     <p><b>It can't be undone</b>: the event stays read-only for good and can't be reopened. Its setup can still be copied into a new event.${live ? ' Its live set is stopped.' : ''}</p>
+     <label class="lab" for="arcWord">Type <b>${ARCHIVE_WORD}</b> to confirm</label>
+     <input id="arcWord" autocomplete="off" spellcheck="false" style="display:block;width:100%;margin-top:6px">`,
+    'Archive event',
+    () => void api.archive(e.id).then(() => { toast('Archived.'); if (ev === e) void route(); }).catch((x) => toast(errText(x))));
+  const okBtn = $<HTMLButtonElement>('#askOk');
+  okBtn.className = 'danger';
+  okBtn.disabled = true;
+  const input = $<HTMLInputElement>('#arcWord');
+  const matches = () => input.value.trim().toLowerCase() === ARCHIVE_WORD;
+  input.oninput = () => { okBtn.disabled = !matches(); };
   input.onkeydown = (k) => { if (k.key === 'Enter') { k.preventDefault(); if (matches()) $<HTMLDialogElement>('#ask').close('ok'); } };
   input.focus();
 }
@@ -449,6 +473,54 @@ async function showAccount() {
   <div class="grp"><button id="delacct" class="stop">Delete my account</button></div>${legalLinks()}`;
 }
 
+/**
+ * Connected apps (operators, network mode): read-only keys for apps that follow this ledger,
+ * such as the slalom app. A key reads impulses and uploaders, every uploader or chosen ones.
+ */
+async function showApps() {
+  document.title = 'Connected apps';
+  const head = header('<p class="crumbs"><a href="#/">Dashboard</a></p><h1>Connected apps</h1>');
+  let keys: ReadKey[], ups: UploaderWithKeys[];
+  try {
+    [keys, ups] = await Promise.all([api.readKeys(), ledger.listUploaders()]);
+  } catch (e) {
+    $('#app').innerHTML = head + `<p class="err">${esc(errText(e))}</p>`;
+    return;
+  }
+  const reads = (k: ReadKey) => (k.allUploaders ? 'every uploader' : k.uploaders.map((u) => esc(u.name)).join(', ') || 'no uploaders left');
+  $('#app').innerHTML = head + `
+  <p class="q">Connect an app that follows this ledger, such as the slalom app, with a <b>read-only key</b>. It can read impulses and uploaders and nothing else: not events, not the console, and it can't post impulses. Apturo's own hosted apps are connected already and need no key here.</p>
+  ${keys.length ? `<table class="evlist acct"><thead><tr><th>Name</th><th>Key</th><th>Reads</th><th>Made</th><th>Last used</th><th></th></tr></thead><tbody>
+  ${keys.map((k) => `<tr><td>${esc(k.name)}</td><td><code>${esc(k.prefix)}_…</code></td><td>${reads(k)}</td><td>${when(k.createdAt)}${k.createdBy ? ` by ${esc(k.createdBy)}` : ''}</td><td>${when(k.lastUsedAt)}</td><td><button data-rmrk="${esc(k.id)}" data-rkname="${esc(k.name)}">Revoke</button></td></tr>`).join('')}
+  </tbody></table>` : '<p class="q">No apps are connected yet.</p>'}
+  <h2 class="h2">Connect an app</h2>
+  <form id="rkForm" class="flex flex-col gap-3" style="max-width:560px;margin-bottom:20px">
+    <input id="rkName" maxlength="60" required placeholder="e.g. Slalom app on the club laptop" aria-label="App name" autocomplete="off">
+    <label class="q"><input type="radio" name="rkAll" value="all" checked> Every uploader, now and later</label>
+    <label class="q"><input type="radio" name="rkAll" value="some"> Only these uploaders:</label>
+    <div id="rkUps" class="flex flex-col gap-1" style="padding-left:24px">
+      ${ups.map((u) => `<label class="q"><input type="checkbox" data-rkup="${esc(u.id)}"> ${esc(u.name)}</label>`).join('') || '<span class="q">No uploaders yet.</span>'}
+    </div>
+    <div class="grp"><button class="on">Make a read-only key</button></div>
+  </form>${legalLinks()}`;
+}
+
+async function makeReadKey() {
+  const name = $<HTMLInputElement>('#rkName').value.trim();
+  const all = (document.querySelector('input[name=rkAll]:checked') as HTMLInputElement | null)?.value !== 'some';
+  const uploaderIds = [...document.querySelectorAll<HTMLInputElement>('input[data-rkup]:checked')].map((x) => x.dataset.rkup!);
+  if (!all && !uploaderIds.length) { toast('Tick at least one uploader, or choose every uploader.'); return; }
+  try {
+    const r = await api.createReadKey({ name, allUploaders: all, uploaderIds: all ? [] : uploaderIds });
+    void showApps();
+    ask('Your new read-only key', `<p><b>This is the only time the whole key is shown.</b> Paste it into the app now; if it's lost, revoke it and make another.</p>
+      <code class="keybox" id="rkKey">${esc(r.secret)}</code><div class="grp"><button type="button" data-copyfrom="rkKey">Copy the key</button></div>
+      <p class="q">In the app, the ledger's address is <code>${esc(location.origin)}</code>.</p>`, 'Done', () => undefined);
+  } catch (e) {
+    toast(errText(e));
+  }
+}
+
 /** Make a key for an AI assistant, then show it once with how to connect. Needs a recent passkey sign-in. */
 async function makeAiKey(name: string, readOnly: boolean, retried = false): Promise<void> {
   try {
@@ -667,6 +739,7 @@ async function route() {
     if (location.hash === '#/account') { void showAccount(); return; }
     if (location.hash === '#/people' && me.role === 'admin') { void showPeople(); return; }
     if (location.hash === '#/audit' && me.role === 'admin') { void showAudit(); return; }
+    if (location.hash === '#/apps' && me.role === 'admin') { void showApps(); return; }
   }
   if (places.route(location.hash)) return;
   if (m) { autoOpen = false; void openEvent(m[1]!); }
@@ -730,7 +803,8 @@ function renderList() {
   const iso = todayIn(null);
   const f = listFilter.toLowerCase();
   const shown = events.filter((e) => !f || e.name.toLowerCase().includes(f) || (e.date ?? '').includes(f));
-  const pill = (e: EventSummary) => e.liveSetId ? '<span class="pill live">live</span>'
+  const pill = (e: EventSummary) => e.archivedAt ? '<span class="pill finished" title="Only start, finish and elapsed times are kept">archived</span>'
+    : e.liveSetId ? '<span class="pill live">live</span>'
     : `<span class="pill ${e.state === 'finished' ? 'finished' : ''}">${e.state}</span>`;
   $('#app').innerHTML = header('<p class="crumbs"><a href="#/">Dashboard</a></p><h1>Events</h1>') + `
   <p class="m-0 mb-4 max-w-3xl text-sm text-muted">An event here is a <b class="text-ink">simple timing event for any sport</b>: start lists, the times from your uploaders paired into elapsed times on a race sheet, and copied into Excel. It knows nothing about any sport's rules.</p>
@@ -911,6 +985,11 @@ async function openEvent(id: string) {
     $('#app').innerHTML = wideHeader('<p class="crumbs"><a href="#/">Dashboard</a> › <a href="#/events">Events</a></p><h1>Event</h1>') + `<p class="err">${esc(errText(e))}</p>`;
     return;
   }
+  if (detail.archive) {
+    const d = detail;
+    showArchived($('#app'), d, `<p class="crumbs"><a href="#/">Dashboard</a> › <a href="#/events">Events</a> › ${esc(d.event.name)}${d.event.date ? ' · ' + esc(d.event.date) : ''}${d.event.siteId ? ` · <a href="#/sites/${esc(d.event.siteId)}">${esc(d.event.siteName ?? 'site')}</a>` : ''}</p>`, (t, l) => void copy(t, l));
+    return;
+  }
   const [uploaders, liveOn] = await Promise.all([
     ledger.listUploaders().catch(() => [] as UploaderWithKeys[]), api.liveUploaders().catch(() => [] as LiveUploader[]),
   ]);
@@ -1002,6 +1081,22 @@ function addImpulse(i: Impulse, live: boolean) {
   }
 }
 
+/** The newest action this screen has: sent with every change, so the ledger can refuse one made on an out-of-date sheet. */
+const seenSeq = (e: Ev) => e.log.at(-1)?.seq ?? '0';
+
+/**
+ * Someone else changed what this change was about first (the ledger's optimistic lock). Say who
+ * and what, for long enough to read, and bring in their change now rather than waiting for the stream.
+ */
+function staleRefused(e: Ev, err: unknown): boolean {
+  if (!(err instanceof LedgerError) || err.status !== 409) return false;
+  const body = StaleConflict.safeParse(err.body);
+  if (!body.success) return false;
+  toast(body.data.message, 6000);
+  void api.get(e.id).then((d) => { if (ev === e) { addEntries(d.actions, false); render(); } }).catch(() => {});
+  return true;
+}
+
 function addEntries(list: ActionEntry[], live: boolean) {
   if (!ev) return;
   let added = false;
@@ -1029,13 +1124,14 @@ async function send(action: ActionInput, opts: { quiet?: boolean } = {}): Promis
   if (!e) return null;
   if (e.state.finished && action.type !== 'status') { toast(FINISHED_MSG); return null; }
   try {
-    const { entries, alsoFeeding } = await api.actFull(e.id, action);
+    const { entries, alsoFeeding } = await api.actFull(e.id, action, { seenSeq: seenSeq(e) });
     if (ev === e) { addEntries(entries, false); render(); }
     if (alsoFeeding.length) {
       toast(`Also feeding ${alsoFeeding.map((o) => `${o.name}${o.lead ? `, run by ${o.lead}` : ''}`).join('; ')}. Their race isn't affected; check you chose the right uploaders.`);
     }
     return entries;
   } catch (err) {
+    if (staleRefused(e, err)) { if (ev === e) render(); return null; }
     if (err instanceof LedgerError && err.status === 409 && (err.body as LiveConflict | null)?.conflict) {
       const c = (err.body as LiveConflict).conflict;
       ask('Another of your events is live on this uploader', `<p><b>${esc(c.name)}</b> is live and gets the same uploader's impulses. An uploader feeds one of your live sets at a time.</p><p>Stop ${esc(c.name)} and make this set live?</p>`,
@@ -1238,6 +1334,10 @@ function render() {
   let h = wideHeader(`<p class="crumbs"><a href="#/">Dashboard</a> › <a href="#/events">Events</a> › ${esc(e.detail.event.name)}${e.detail.event.date ? ' · ' + esc(e.detail.event.date) : ''}${zoneNote(e.detail.event.timeZone)}${canLead() && !st.finished ? ' <button id="evDetails" class="linkish" title="Rename, or change the date or time zone">Edit</button>' : ''}${e.detail.event.siteId ? ` · <a href="#/sites/${esc(e.detail.event.siteId)}">${esc(e.detail.event.siteName ?? 'site')}</a>` : ''} <span class="conn${e.connected ? '' : ' bad'}">${e.connected ? '● connected' : e.asleep ? '● the ledger is asleep <button id="wakeLedger" class="linkish" title="Nobody was using it, so it stopped. It takes about a minute to start.">Wake it</button>' : '● reconnecting…'}</span></p>
     <div class="top"><h1>${actV ? 'Beam activity' : 'Race sheet'}</h1><div class="views" role="group" aria-label="View"><button id="vSheet" class="${actV ? '' : 'on'}" aria-pressed="${!actV}">Race sheet</button><button id="vAct" class="${actV ? 'on' : ''}" aria-pressed="${actV}">Beam activity</button></div></div>`);
 
+  const due = e.detail.event.archivesAt ? Date.parse(e.detail.event.archivesAt) : NaN;
+  if (due - Date.now() < 14 * 86_400_000) {
+    h += `<div class="banner"><span><b>This event will be archived on ${esc(new Date(due).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }))}</b>, as nothing has changed on it for a while. After that only each boat's start, finish and elapsed time are kept (no splits or raw times), and it can't be changed. Any change before then puts it off.</span></div>`;
+  }
   if (st.finished) h += `<div class="banner"><b>Finished.</b> This event is read-only.<span class="gap"></span>${canLead() ? '<button id="reopen">Reopen for corrections</button>' : '<span class="q">Its lead can reopen it.</span>'}</div>`;
 
   h += `<div class="panel"><div class="grp"><span class="lab">Clock</span><span class="clock" id="clock">--:--:--</span></div>
@@ -1246,7 +1346,7 @@ function render() {
     ${st.finished ? '' : `<div class="grp"><button id="cdbeeps" class="${beepsOn() ? 'on' : ''}" aria-pressed="${beepsOn()}" title="A beep each second for the last 5 seconds before a boat's scheduled start, and a long one at the start. This browser only.">Countdown beeps: ${beepsOn() ? 'on' : 'off'}</button></div>`}
     <div class="grp"><button id="undo"${lastUndoable(e.log, mine) && !st.finished ? '' : ' disabled'}>Undo</button></div>
     ${appMode === 'network' ? `<div class="grp"><button id="evPeople">People</button>${e.detail.event.myRole ? `<span class="q">You're ${e.detail.event.myRole === 'lead' ? 'a lead' : 'an official'}</span>` : ''}</div>` : ''}
-    <span class="gap" style="flex:1"></span>${st.finished || !canLead() ? '' : '<button id="finishEv">Finish event</button>'}</div>`;
+    <span class="gap" style="flex:1"></span>${isOperator() ? '<button id="archiveEv" title="Operators: keep only start, finish and elapsed times, read-only for good. Events are archived automatically 3 months after they were last used.">Archive now…</button>' : ''}${st.finished || !canLead() ? '' : '<button id="finishEv">Finish event</button>'}</div>`;
 
   // Live bar
   h += `<div id="livebar" class="livebar${live ? '' : ' stopped'}">` + (live
@@ -1842,12 +1942,13 @@ async function keyIn() {
   cellSel = null; keyText = keyErr = '';
   // A time already in the cell is replaced (the ledger voids it in the same step); nothing else moves.
   try {
-    const res = await api.keyIn(ev.id, { setId: ev.view!, pointId: c.id, time, rowId: target.row, typed: txt, happenedAt: new Date(ev.timeline.wallMs(at)).toISOString() });
+    const res = await api.keyIn(ev.id, { setId: ev.view!, pointId: c.id, time, rowId: target.row, typed: txt, happenedAt: new Date(ev.timeline.wallMs(at)).toISOString(), seenSeq: seenSeq(ev) });
     addImpulse(res.impulse, true);
     addEntries(res.entries, false);
     render();
     toast(`Backup time ${time} keyed in for bib ${r.bib}`);
   } catch (e) {
+    if (ev && staleRefused(ev, e)) { render(); return; }
     toast(errText(e));
     render();
   }
@@ -2199,6 +2300,7 @@ document.addEventListener('submit', (e) => {
   if (f.id === 'signupForm') { e.preventDefault(); void requestSignup(); return; }
   if (f.id === 'inviteForm') { e.preventDefault(); void invite(); return; }
   if (f.id === 'pplAdd') { e.preventDefault(); void addPerson(); return; }
+  if (f.id === 'rkForm') { e.preventDefault(); void makeReadKey(); return; }
   if (f.id === 'aikForm') {
     e.preventDefault();
     const name = $<HTMLInputElement>('#aikName').value.trim();
@@ -2246,6 +2348,12 @@ document.addEventListener('click', (e) => {
     const id = target.dataset.rmaik, name = target.dataset.aikname ?? 'this key';
     ask(`Revoke ${name}?`, '<p>Any assistant using it stops working straight away. Changes it already made stay.</p>', 'Revoke', () =>
       void api.revokePersonalKey(id).then(() => { toast(`${name} revoked`); void showAccount(); }, (x) => toast(errText(x))));
+    return;
+  }
+  if (target.dataset.rmrk) {
+    const id = target.dataset.rmrk, name = target.dataset.rkname ?? 'this key';
+    ask(`Revoke ${name}?`, '<p>The app using it stops getting impulses straight away.</p>', 'Revoke', () =>
+      void api.revokeReadKey(id).then(() => { toast(`${name} revoked`); void showApps(); }, (x) => toast(errText(x))));
     return;
   }
   if (target.id === 'delacct') { deleteAccount(); return; }
@@ -2367,6 +2475,7 @@ document.addEventListener('click', (e) => {
       case 'finishEv':
         finishDlg();
         return;
+      case 'archiveEv': archiveDlg(); return;
       case 'reopen': void send({ type: 'status', finished: false }).then((ok) => ok && toast('Reopened for corrections. Rows stay locked: unlock the ones you need to change.')); return;
       case 'paste': {
         const st = viewSet();

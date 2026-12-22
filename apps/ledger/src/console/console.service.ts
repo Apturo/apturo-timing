@@ -2,16 +2,18 @@ import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Impulse } from '@apturo-timing/ledger-client';
 import {
-  type Action, type ActionEntry, canMoveTimes, type EventDetail, type EventSummary, foldLog, fromLedger, isTimeZone, isUndoable, keepTimes, type LiveConflict, type LogEntry,
-  type LiveUploader, movedMessage, type OtherLiveEvent, replay, type SheetImpulse, type SheetState, Timeline, type UpdateEventRequest,
+  type Action, type ActionEntry, archiveSheets, type EventArchive, canMoveTimes, type EventDetail, type EventSummary, foldLog, fromLedger, isTimeZone, isUndoable, keepTimes, type LiveConflict, type LogEntry,
+  type LiveUploader, movedMessage, type OtherLiveEvent, replay, type SheetImpulse, type SheetState, type StaleCell, type StaleConflict, staleChange,
+  staleMessage, Timeline, type UpdateEventRequest,
 } from '@apturo-timing/race-sheet';
 import type { z } from 'zod';
 import { and, asc, desc, eq, gt, isNotNull, max, ne, or, sql, type SQL } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.module.js';
 import { LEDGER_CONFIG, type LedgerConfig } from '../config.js';
-import { eventActions, type EventActionRow, eventMembers, type EventRow, events, impulses, sites, uploaders, users } from '../db/schema.js';
+import { archivedRows, type ArchivedRowRow, eventActions, type EventActionRow, eventMembers, type EventRow, events, impulses, sites, uploaders, users } from '../db/schema.js';
 import { ImpulsesService, toImpulse } from '../impulses/impulses.service.js';
 import { EventPeopleService, type Who } from './event-people.service.js';
+import { archiveDueAt } from './retention.js';
 import { SitesService } from './sites.service.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -29,15 +31,36 @@ export interface Actor {
   id: string | null;
 }
 
-function summary(e: EventRow, everLive: boolean, myRole: EventSummary['myRole'] = null, siteName: string | null = null, lastActivityAt: Date | null = null): EventSummary {
+function summary(e: EventRow, keepDays: number, everLive: boolean, myRole: EventSummary['myRole'] = null, siteName: string | null = null, lastActivityAt: Date | null = null): EventSummary {
   return {
     timeZone: e.timeZone, lastActivityAt: lastActivityAt?.toISOString() ?? null,
     id: e.id, name: e.name, date: e.date,
-    state: e.finishedAt ? 'finished' : e.liveSetId || everLive ? 'in progress' : 'upcoming',
+    state: e.finishedAt || e.archivedAt ? 'finished' : e.liveSetId || everLive ? 'in progress' : 'upcoming',
     liveSetId: e.liveSetId, uploaderIds: e.uploaderIds, siteId: e.siteId, siteName, configId: e.configId,
     createdAt: e.createdAt.toISOString(), finishedAt: e.finishedAt?.toISOString() ?? null, myRole,
+    archivedAt: e.archivedAt?.toISOString() ?? null,
+    archivesAt: e.archivedAt ? null : archiveDueAt(e, lastActivityAt, keepDays).toISOString(),
   };
 }
+
+/** Archived rows back into sets, in sheet order. */
+function toArchive(archivedAt: Date, rows: ArchivedRowRow[]): EventArchive {
+  const sets: EventArchive['sets'] = [];
+  for (const r of rows) {
+    let set = sets.at(-1);
+    if (set?.id !== r.setId) sets.push(set = { id: r.setId, name: r.setName, rows: [] });
+    const end = (time: string | null, day: number | null, kind: string | null) =>
+      time === null ? null : { time, day: day ?? 0, kind: kind as 'primary' | 'backup' | 'button' | 'hand' };
+    set.rows.push({
+      rowId: r.rowId, bib: r.bib, name: r.name, run: r.run, sched: r.sched, status: r.status as '' | 'DNS' | 'DNF',
+      start: end(r.startTime, r.startDay, r.startKind), finish: end(r.finishTime, r.finishDay, r.finishKind),
+      elapsed: r.elapsed, elapsedMicros: r.elapsedMicros?.toString() ?? null, note: r.note,
+    });
+  }
+  return { archivedAt: archivedAt.toISOString(), sets };
+}
+
+const ARCHIVED_MSG = "This event is archived: only its start, finish and elapsed times are kept, and it can't be changed.";
 
 
 @Injectable()
@@ -81,7 +104,7 @@ export class ConsoleService {
       .leftJoin(sites, eq(sites.id, events.siteId))
       .where(onlyMine ? sql`${events.id} in (select ${eventMembers.eventId} from ${eventMembers} where ${eventMembers.userId} = ${who.user.id})` : undefined)
       .orderBy(desc(events.date), desc(events.createdAt));
-    return rows.map((r) => summary(r.e, r.everLive, mine.get(r.e.id) ?? null, r.siteName, r.lastAt ? new Date(r.lastAt) : null));
+    return rows.map((r) => summary(r.e, this.config.IMPULSE_KEEP_DAYS, r.everLive, mine.get(r.e.id) ?? null, r.siteName, r.lastAt ? new Date(r.lastAt) : null));
   }
 
   async create(req: { name: string; date?: string; copyFrom?: string; siteId?: string; configId?: string; timeZone?: string }, actor: Actor, who: Who): Promise<EventDetail> {
@@ -127,15 +150,48 @@ export class ConsoleService {
     const [site] = e.siteId ? await this.db.select({ name: sites.name }).from(sites).where(eq(sites.id, e.siteId)) : [];
     const last = rows.at(-1)?.at ?? null;
     return {
-      event: summary(e, rows.some((r) => r.action.type === 'live'), myRole, site?.name ?? null, last),
+      event: summary(e, this.config.IMPULSE_KEEP_DAYS, rows.some((r) => r.action.type === 'live'), myRole, site?.name ?? null, last),
       actions: rows.map(toEntry),
       floorSeq: e.floorSeq.toString(),
+      archive: e.archivedAt ? await this.archive(e.id, e.archivedAt) : null,
     };
+  }
+
+  private async archive(id: string, archivedAt: Date): Promise<EventArchive> {
+    const rows = await this.db.select().from(archivedRows).where(eq(archivedRows.eventId, id))
+      .orderBy(asc(archivedRows.setPosition), asc(archivedRows.position));
+    return toArchive(archivedAt, rows);
+  }
+
+  /**
+   * Archive an event: save what each of its race sheets shows (start, finish
+   * and elapsed time for every boat) and make it read-only for good, so its
+   * impulses can later be removed from the ledger. A live set is stopped
+   * (nothing more goes on its sheets). Returns how many rows were saved, or
+   * null if it was already archived.
+   */
+  async archiveEvent(id: string, now = new Date()): Promise<number | null> {
+    return this.db.transaction(async (tx) => {
+      const e = await this.event(tx, id, true);
+      if (e.archivedAt) return null;
+      const sets = archiveSheets(foldLog(await this.log(tx, id)), await this.sheetImpulses(tx, e));
+      const values = sets.flatMap((set, setPosition) => set.rows.map((r, position) => ({
+        eventId: id, setId: set.id, setName: set.name, setPosition, rowId: r.rowId, position,
+        bib: r.bib, name: r.name, run: r.run, sched: r.sched, status: r.status,
+        startTime: r.start?.time ?? null, startDay: r.start?.day ?? null, startKind: r.start?.kind ?? null,
+        finishTime: r.finish?.time ?? null, finishDay: r.finish?.day ?? null, finishKind: r.finish?.kind ?? null,
+        elapsed: r.elapsed, elapsedMicros: r.elapsedMicros === null ? null : BigInt(r.elapsedMicros), note: r.note,
+      })));
+      for (let i = 0; i < values.length; i += 500) await tx.insert(archivedRows).values(values.slice(i, i + 500));
+      await tx.update(events).set({ archivedAt: now, liveSetId: null }).where(eq(events.id, id));
+      return values.length;
+    });
   }
 
   /** Rename an event, or change its date or time zone. Returns what changed, for the audit log. */
   async update(id: string, patch: z.output<typeof UpdateEventRequest>): Promise<Record<string, unknown>> {
     const e = await this.event(this.db, id);
+    if (e.archivedAt) throw new ConflictException(ARCHIVED_MSG);
     const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => v !== undefined && e[k as keyof EventRow] !== v));
     if (Object.keys(changed).length) await this.db.update(events).set(changed).where(eq(events.id, id));
     return changed;
@@ -160,16 +216,22 @@ export class ConsoleService {
    * is live on the same uploader: if you're on that event, you're asked to stop
    * it first (409); if you aren't, it's left alone and returned in alsoFeeding.
    */
-  async act(id: string, actor: Actor, action: Action, who: Who = { kind: 'everyone' }): Promise<{ entries: ActionEntry[]; alsoFeeding: OtherLiveEvent[] }> {
+  async act(id: string, actor: Actor, action: Action, who: Who = { kind: 'everyone' }, seenSeq?: string): Promise<{ entries: ActionEntry[]; alsoFeeding: OtherLiveEvent[] }> {
     const alsoFeeding: OtherLiveEvent[] = [];
     const parts = (a: Action): Action[] => (a.type === 'many' ? a.actions : [a]);
     // Deleting a set takes its start list and times off the sheet: only the event's lead can.
     if (parts(action).some((a) => a.type === 'set.delete')) await this.people.require(id, who, 'lead');
     const entries = await this.db.transaction(async (tx) => {
       const e = await this.event(tx, id, true);
+      if (e.archivedAt) throw new ConflictException(ARCHIVED_MSG);
       const log = await this.log(tx, id);
       const before = foldLog(log);
       const toAdd: Action[] = [];
+      let imps: SheetImpulse[] | null = null;
+      const sheetImps = async () => (imps ??= await this.sheetImpulses(tx, e));
+      // The optimistic lock: refuse a change made on a screen that hadn't seen someone else's
+      // change to the same times or boats (the event row is locked, so this is the latest log).
+      if (seenSeq !== undefined) this.refuseStale(log, await sheetImps(), action, actor, seenSeq);
 
       if (before.finished && action.type !== 'status') {
         throw new ConflictException('This event is finished. Reopen it to make corrections.');
@@ -222,7 +284,7 @@ export class ConsoleService {
       // Every time stays where it landed: hold any time this would move to another boat, and
       // refuse it if one can't be held (its boat removed, or another time put in its cell).
       if (canMoveTimes(action)) {
-        const kept = keepTimes(log, await this.sheetImpulses(tx, e), action);
+        const kept = keepTimes(log, await sheetImps(), action);
         if (kept.moved.length) throw new ConflictException(movedMessage(action, kept.moved));
         action = kept.action;
       }
@@ -252,11 +314,18 @@ export class ConsoleService {
   async keyIn(
     id: string,
     actor: Actor,
-    req: { setId: string; pointId: string; time: string; rowId?: string; typed?: string; happenedAt?: string },
+    req: { setId: string; pointId: string; time: string; rowId?: string; typed?: string; happenedAt?: string; seenSeq?: string },
   ): Promise<{ impulse: Impulse; entries: ActionEntry[] }> {
-    const state = foldLog(await this.log(this.db, id));
+    if ((await this.event(this.db, id)).archivedAt) throw new ConflictException(ARCHIVED_MSG);
+    const log0 = await this.log(this.db, id);
+    const state = foldLog(log0);
     if (state.finished) throw new ConflictException('This event is finished. Reopen it to make corrections.');
     if (!state.sets.some((s) => s.id === req.setId)) throw new BadRequestException('No set with that id');
+    // Check before the time goes into the ledger, so a refused key-in leaves nothing behind
+    // (act() checks again, under the event's lock).
+    if (req.rowId && req.seenSeq !== undefined) {
+      this.refuseStale(log0, await this.sheetImpulses(this.db, await this.event(this.db, id)), null, actor, req.seenSeq, [{ row: req.rowId, col: req.pointId }]);
+    }
     const uploaderId = await this.manualUploader();
     const res = await this.impulsesService.post(uploaderId, [{
       id: randomUUID(),
@@ -282,9 +351,20 @@ export class ConsoleService {
       const action: Action = occ && !occ.imps.some((m) => m.seq === seq)
         ? { type: 'many', actions: [{ type: 'void', seqs: occ.imps.map((m) => m.seq) }, pin] }
         : pin;
-      entries = (await this.act(id, actor, action)).entries;
+      entries = (await this.act(id, actor, action, undefined, req.seenSeq)).entries;
     }
     return { impulse: toImpulse(row!), entries };
+  }
+
+  /** 409 if someone else changed what this change is about since the screen's last action. */
+  private refuseStale(log: readonly LogEntry[], imps: SheetImpulse[], action: Action | null, actor: Actor, seenSeq: string, cells?: StaleCell[]) {
+    // Yours: by account when signed in (your AI assistant's changes too), else by name, as Undo does.
+    const mine = (x: LogEntry) => (actor.id ? x.actorId === actor.id : x.actor === actor.name || x.actor.startsWith(`${actor.name} via `));
+    const r = staleChange(log, imps, action, { seenSeq, mine, cells });
+    if (!r.changed.length) return;
+    const copying = !!action && (action.type === 'many' ? action.actions : [action]).some((a) => a.type === 'rows.lock' && a.copied);
+    const body: StaleConflict = { message: staleMessage(r, copying), stale: r };
+    throw new ConflictException(body);
   }
 
   /**
@@ -294,6 +374,8 @@ export class ConsoleService {
    */
   async impulses(id: string, afterSeq: bigint, limit: number): Promise<Impulse[]> {
     const e = await this.event(this.db, id);
+    // An archived event's sheets are saved; it uses no impulses any more.
+    if (e.archivedAt) return [];
     const from = afterSeq > e.floorSeq ? afterSeq : e.floorSeq;
     const rows = await this.db
       .select().from(impulses)
@@ -301,6 +383,11 @@ export class ConsoleService {
       .orderBy(asc(impulses.seq))
       .limit(limit);
     return rows.map(toImpulse);
+  }
+
+  /** Impulses this event can use (the rule impulses() reads by), for the purge to keep them. */
+  usableBy(e: EventRow): SQL {
+    return and(gt(impulses.seq, e.floorSeq), this.belongs(e))!;
   }
 
   /** Every impulse the event can use, as its race sheet sees them (in arrival order, on one running clock). */
@@ -311,8 +398,8 @@ export class ConsoleService {
   }
 
   /** The same rule as impulses(), for one impulse arriving live. */
-  wants(e: Pick<EventRow, 'id' | 'uploaderIds' | 'floorSeq' | 'swaps'>, imp: Impulse, manualUploaderId: string | null): boolean {
-    if (BigInt(imp.seq) <= e.floorSeq) return false;
+  wants(e: Pick<EventRow, 'id' | 'uploaderIds' | 'floorSeq' | 'swaps' | 'archivedAt'>, imp: Impulse, manualUploaderId: string | null): boolean {
+    if (e.archivedAt || BigInt(imp.seq) <= e.floorSeq) return false;
     if (e.swaps.some((w) => w.from === imp.uploaderId && BigInt(imp.seq) <= BigInt(w.upTo)) && !imp.flags.includes('keyed')) return true;
     if (imp.flags.includes('keyed')) {
       // Only the race sheet's own uploader makes keyed-in times.
