@@ -127,6 +127,13 @@
       "when": 1797878319773,
       "tag": "0017_uploader_missed_cleared",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797967436387,
+      "tag": "0018_archived_rows",
+      "breakpoints": true
     }
   ]
 }

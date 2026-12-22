@@ -45,6 +45,8 @@ At the course, `/mcp` is open to the local network like the console, and needs n
 
 A read-only key gets only the first five.
 
+An **archived** event (see [retention-plan.md](retention-plan.md)) still answers the reading tools, from what was saved when it was archived: `get_results` gives Start and Finish only, with no splits. The changing tools refuse it.
+
 ## For developers
 
 The server uses the official TypeScript SDK, Streamable HTTP and **stateless** mode. Each POST stands alone and gets a JSON answer; GET and DELETE return 405. The tools call the console's own services, so the same permission checks apply. Calls are limited to 120 a minute per key (per address in local mode). Requests with an `Origin` header from another site are refused, so a web page can't drive it from someone's browser. Code: `apps/ledger/src/mcp/`, keys in `apps/ledger/src/account/personal-keys.*`, tests in `apps/ledger/test/mcp.e2e.test.ts`.

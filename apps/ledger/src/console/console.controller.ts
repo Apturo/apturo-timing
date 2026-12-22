@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, Controller, Delete, NotFoundException, Get, HttpCode, type MessageEvent, Param, Patch, Post, Query, Req, Sse, UseGuards,
+  BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, NotFoundException, Get, HttpCode, type MessageEvent, Param, Patch, Post, Query, Req, Sse, UseGuards,
 } from '@nestjs/common';
 import { SeqString } from '@apturo-timing/ledger-client';
 import {
@@ -141,6 +141,25 @@ export class ConsoleController {
     await this.people.require(id, this.people.who(req), body.action.type === 'status' ? 'lead' : 'run');
     const who = this.people.who(req);
     return this.service.act(id, actorOf(req, body.actor), body.action, who, body.seenSeq);
+  }
+
+  /**
+   * Archive an event now (operators only, network mode): save each boat's
+   * start, finish and elapsed time and make it read-only for good. Events are
+   * archived automatically three months after their last activity; this is
+   * for trying it out, and for tidying up.
+   */
+  @Post(':id/archive')
+  @HttpCode(200)
+  async archive(@Req() req: AuthedRequest, @Param('id') id: string): Promise<EventDetail> {
+    this.people.networkOnly();
+    const who = this.people.who(req);
+    if (who.kind !== 'user' || who.user.role !== 'admin') throw new ForbiddenException('Only operators can archive an event.');
+    await this.people.require(id, who, 'view');
+    const rows = await this.service.archiveEvent(id);
+    if (rows === null) throw new ConflictException('This event is already archived.');
+    await this.auth.audit.record({ kind: 'event.archived', subject: id, detail: { eventId: id, rows } });
+    return this.service.get(id, await this.memberRole(id, who));
   }
 
   @Post(':id/keyed')

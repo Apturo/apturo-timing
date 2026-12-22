@@ -73,6 +73,11 @@ export class ConsoleClient {
     return EventSummary.parse(await this.request('PATCH', `/${id}`, patch));
   }
 
+  /** Archive an event now (operators, network mode): keeps start, finish and elapsed times only, read-only for good. */
+  async archive(id: string): Promise<EventDetail> {
+    return EventDetail.parse(await this.request('POST', `/${id}/archive`));
+  }
+
   async get(id: string): Promise<EventDetail> {
     return EventDetail.parse(await this.request('GET', `/${id}`));
   }
