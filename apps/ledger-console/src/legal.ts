@@ -8,7 +8,7 @@
 interface Info {
   mode: 'local' | 'network';
   siteName: string;
-  privacy: { contact: string | null; termsUrl: string | null; privacyUrl: string | null; auditKeepDays: number; sessionDays: number };
+  privacy: { contact: string | null; termsUrl: string | null; privacyUrl: string | null; auditKeepDays: number; sessionDays: number; impulseKeepDays?: number };
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -37,6 +37,7 @@ export async function showLegal(page: 'privacy' | 'terms'): Promise<void> {
   if (own) { location.replace(own); return; }
   const site = esc(info?.siteName ?? 'This site');
   const p = info?.privacy ?? { contact: null, auditKeepDays: 400, sessionDays: 30 };
+  const keep = info?.privacy.impulseKeepDays ?? 90;
   const contact = contactHtml(p.contact);
   const local = info?.mode === 'local';
   document.title = page === 'privacy' ? 'Privacy' : 'Terms of use';
@@ -69,7 +70,8 @@ export async function showLegal(page: 'privacy' | 'terms'): Promise<void> {
       <li>Signed-in browsers: ${p.sessionDays} days after the last sign-in, or until you sign out.</li>
       <li>Invitation and recovery links: removed 30 days after they're used or expire.</li>
       <li>The audit log: ${p.auditKeepDays} days, then removed automatically. It can't be changed before then, so it can be trusted when something needs checking.</li>
-      <li>Races and their times: kept, so results can be checked later. Ask ${contact} if an event should be removed. Changing a name on a race sheet keeps the old one in the event's history.</li>
+      <li>Raw times from timing devices: ${keep} days, then removed automatically, unless an event still in use needs them.</li>
+      <li>Races: once an event has had no activity for ${keep} days it's archived. Its start lists, each run's start, finish and elapsed time, and the history of changes are kept, so results can be checked later; splits and the raw times go. Ask ${contact} if an event should be removed. Changing a name on a race sheet keeps the old one in the event's history.</li>
     </ul>
     <h2 class="h2">Removing your data</h2>
     <p>${local ? 'Ask whoever runs this computer.' : 'Delete your account from the <a href="#/account">Account</a> page.'} That removes your email address, passkeys and signed-in browsers straight away. Your name stays on the changes you made to races, because the race history needs to show who did what. Audit-log entries stay until they're ${p.auditKeepDays} days old.</p>
