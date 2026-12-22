@@ -1,6 +1,6 @@
 # Slalom race compiler: storage and working together
 
-_Plan, December 2026. Status: **draft for discussion**, nothing built. This replaces the "every decision is saved and results are recalculated from them" idea in the race control section of [design.md](design.md)._
+_Plan, December 2026. Status: **draft**, nothing built. The first round of questions is answered (see [Decisions](#decisions)); a few new ones are at the end. This replaces the "every decision is saved and results are recalculated from them" idea in the race control section of [design.md](design.md)._
 
 The slalom race compiler (race control) is the canoe slalom program: start lists, run times, gate penalties, totals, ranks and promotion. Its hardest requirement isn't the rules. It's **many people changing the same competitor's run at the same moment without getting in each other's way.**
 
@@ -9,11 +9,11 @@ The slalom race compiler (race control) is the canoe slalom program: start lists
 When a boat goes down the course, all of these can be changing its run within the same minute:
 
 - the **start** and **finish** operators in the timing shed (start and finish times, false starts, missed beams);
-- up to **five gate judges**, one per section of the course, each entering penalties for their own gates;
+- **gate judges**, one or more for each section of the course, each marking penalties for the gates they can see (with crowd judging, possibly many people per section);
 - the **penalty controller**, checking and correcting any gate;
 - other officials **tidying up**: a DNF, a wrong bib, a note.
 
-That's up to nine people on one row. None of them should ever wait for another, and one person's change should only be refused when someone else changed **the very same value** after they last saw it.
+That's nine or more people on one row. None of them should ever wait for another, and one person's change should only be refused when someone else changed **the very same value** after they last saw it.
 
 ## Why not the race sheet's design
 
@@ -25,58 +25,98 @@ The ledger console's race sheet is event-sourced: one append-only log of actions
 
 So the compiler uses **ordinary tables that are changed in place**, with a version on every value, and **only the ledger's impulse table stays append-only**. History is kept beside the values, not instead of them.
 
+## Where it runs
+
+The compiler is **its own app (`apps/slalom`) with its own database**. It never reads the ledger's database: it's an ordinary client of the ledger's HTTP API, like any [timing program](timing-programs.md). So the two can run in different places:
+
+| Ledger | Slalom app | When |
+| --- | --- | --- |
+| Apturo's (online) | on a laptop at the course | The usual club setup: Timys upload to Apturo, the timing shed runs slalom locally with its own Postgres. |
+| Apturo's (online) | Apturo's (online) | Officials and judges anywhere, nothing to install. |
+| on the laptop (local mode) | on the same laptop | No internet at the course at all. |
+
+What that means for the slalom app:
+
+- **It connects to a ledger by URL and a key.** It reads the event's impulses (`GET /v1/impulses` from a seq, then the live stream) for the uploaders it's told to follow. The key is a read-only key for those uploaders, made in the ledger (a personal key or one made for this purpose; see the questions).
+- **It remembers the last impulse seq it has placed**, so after a dropped connection, a restart or a laptop going to sleep it catches up from there, in order, with nothing missed or doubled.
+- **It works without the ledger for a while.** Penalties, start lists, corrections and results all keep working; only new times wait. The timing shed sees that the ledger connection is down and since when, and can key in times from the Timy's printer as usual.
+- **Its own sign-in.** Run locally, it has the same two modes as the ledger: local mode (anyone on the course network, who types their name) or network mode with its own accounts. Hosted by Apturo, it signs in with Apturo accounts.
+
+A slalom app on a laptop at the course is only reachable by phones on the course network, unless something forwards to it from the internet. That matters for crowd judging (see the questions).
+
 ## The model: a row per run, a cell per value
 
-What people see, and what the API returns, is **one row per competitor run**: bib, name, class, start, splits, finish, the gate penalties, status, and the worked-out run time, penalty total, total and rank.
+What people see, and what the API returns, is **one row per competitor run** with these columns: bib, name, class, start, splits, finish, **Elapsed**, the gates, **Pen** (total penalties), **Total** (elapsed + penalties), status and rank.
 
 Underneath, every value anyone can change is a **cell** with its own version, stored so that changing one cell never writes to another:
 
 | Table | One row per | Holds | Version on |
 | --- | --- | --- | --- |
-| `runs` | competitor run | event, phase (e.g. Heats run 1), class, competitor, bib, start order, scheduled start | each editable field: bib, status (DNS/DNF/DSQ), order, note |
+| `sets` | set of runs (Heats run 1, Semi-final, Final…) | name, order, which is live | the row |
+| `gates` | set × gate | gate number, type (downstream, upstream) | the row |
+| `sections` | set × section | first and last gate (a run of gates a judge can see from one spot) | the row |
+| `runs` | competitor run | set, class, competitor, bib, start order, scheduled start | each editable field: bib, status (DNS/DNF/DSQ), order, note |
 | `run_times` | run × timing point (start, split 1, split 2, finish) | the time (exact, as the Timy gave it), the ledger impulse it came from (seq), how it got there (auto, moved, keyed in), which channel (primary, backup, button) | the cell |
-| `penalties` | run × gate | 0, 2, 50 or not entered yet; who entered it and from which device | the cell |
+| `penalty_marks` | run × gate × judge | that judge's mark: 0, 2 or 50; which device | the cell |
+| `penalty_rulings` | run × gate | the penalty controller's value, when they've set one | the cell |
 | `cell_history` | change | every cell change: which cell, old value, new value, new version, who, which device, when, why (e.g. "undo") | (append-only) |
 
-Why times and penalties are rows of their own, not columns on `runs`:
+**Gates and sections belong to a set**, because the course can change between sets: the number of gates, and so the sections. A section is a run of gates one judge can see from where they stand (for example gates 1 to 4). A set has between one section and one per gate, though one per gate would be unusual. Changing a set's gates or sections is only allowed before any marks are entered for that set, or for gates that have none.
 
-- **Changing a penalty never writes to the run row.** Two people never lock or overwrite the same database row unless they're changing the same value.
-- **Courses differ.** The number of gates (up to about 25) and splits changes from course to course; a row per gate needs no schema change.
+Why times and marks are rows of their own, not columns on `runs`:
+
+- **A mark never writes to the run row.** Two people never lock or overwrite the same database row unless they're changing the same value.
+- **Courses differ.** The number of gates (up to about 25) and splits changes from set to set, so having a row per gate means the schema never has to change.
 - **Nothing gets written back stale.** With one wide row, a screen that saves "the whole run" could put back an old finish time while saving a penalty. Here a save only ever names one cell.
 
-**Worked-out values are never stored as something you can edit.** Run time, penalty total, total, rank and promotion are calculated when they're read (by `packages/slalom-rules`), so fixing a finish time doesn't touch the total, the rank or any penalty, and can't conflict with them. For races of up to 1,000 competitors, ranking on every read is cheap. If it ever isn't, a cache that's rebuilt after changes is enough; it's never what people edit.
+**Worked-out values are never stored as something you can edit.** Elapsed, each gate's official penalty, Pen, Total, rank and promotion are calculated when they're read (by `packages/slalom-rules`). Fixing a finish time touches none of them and can't conflict with them. Penalties **count as soon as they're entered**; there's no approval step. For races of up to 1,000 competitors, working these out on every read is cheap. If it ever isn't, a cache that's rebuilt after changes is enough; it's never what people edit.
+
+## Crowd judging: the majority decides
+
+Any number of judges can mark the same gate, each independently, and **the server works out the gate's penalty from the majority**. This is new to Apturo: a race can have its appointed judges, or many more people judging from the bank, and the result is steadier than any one person's call.
+
+- **Each judge's mark is their own cell** (`penalty_marks`, run × gate × judge). Only that judge writes it, so judges can never conflict with each other, however many there are. A judge can change their own mark; the lock only matters if they do it from two devices at once.
+- **A gate's penalty is worked out on read:**
+  1. If the penalty controller has ruled on it (`penalty_rulings`), that's the penalty.
+  2. Otherwise, the value most judges gave.
+  3. If there are no marks yet, the gate is blank and counts as 0 in Pen until marked, shown as not yet judged.
+  4. On a tie, see the questions; until it's decided the plan assumes the lower value counts and the gate is flagged for the controller.
+- **The controller sees the vote**, for example "50: 3, 2: 1", with gates that split or tie highlighted, and can rule with one tap. A ruling is a cell with its own version, so two controllers can't overwrite each other without being told.
+- **Judges don't see each other's marks** on their tablets, so each call is independent.
+- The rules for the majority (ties, how many marks are needed, whether appointed judges count for more) live in `packages/slalom-rules` with tests, like every other rule.
 
 ## Changing a cell: the optimistic lock
 
 Every change says which cell, the new value and **the version the person last saw**:
 
 ```sql
--- A penalty: the first entry creates the cell, later ones need the version they saw.
-INSERT INTO slalom.penalties (run_id, gate, value, version, by_user, device)
-VALUES ($run, $gate, $value, 1, $user, $device)
-ON CONFLICT (run_id, gate) DO UPDATE
-  SET value = excluded.value, version = penalties.version + 1, by_user = excluded.by_user, device = excluded.device
-  WHERE penalties.version = $seen
+-- A judge's mark: the first creates the cell, later ones need the version they saw.
+INSERT INTO slalom.penalty_marks (run_id, gate, judge_id, value, version, device)
+VALUES ($run, $gate, $judge, $value, 1, $device)
+ON CONFLICT (run_id, gate, judge_id) DO UPDATE
+  SET value = excluded.value, version = penalty_marks.version + 1, device = excluded.device
+  WHERE penalty_marks.version = $seen
 RETURNING version;
 ```
 
 - **It matched:** the change is saved together with its `cell_history` row in one short transaction, and everyone gets it straight away.
-- **No row came back:** someone changed that cell since. The change is refused with the cell's current value, who changed it and when, e.g. *"Sam set gate 7 to 50 a moment ago."* The screen shows the current value and the person decides.
-- **Same value as now:** treated as success, not a conflict (two judges both enter 2 at gate 7, a tablet resends after a dropped connection).
+- **No row came back:** someone changed that cell since. The change is refused, and the screen shows the cell's **current value**, who set it and when, e.g. *"Sam set the finish to 10:02:41.12 a moment ago."* The person looks and decides; nothing more is offered.
+- **Same value as now:** treated as success, not a conflict (a tablet resends after a dropped connection, two people make the same fix).
 
-Each change locks one database row for about a millisecond. A finish time and a penalty on the same run are different rows, so they never wait for each other or conflict. Nine people on one run means nine independent single-row writes.
+Each change locks one database row for about a millisecond. A finish time, a judge's mark at gate 7 and a ruling at gate 3 on the same run are three different rows, so they never wait for each other or conflict.
 
 ## Times from the ledger
 
-The compiler follows the ledger's impulses for its event's timers, as the race sheet does, but places them **once, when they arrive**, and stores the result:
+The compiler follows the ledger's impulses for its event's uploaders, and places them **once, when they arrive**, storing the result:
 
 - **One placer per event** takes impulses in ledger order and decides each one's run and timing point by the start-order rules (next boat to start; first boat on the course without a finish). Only the placer makes automatic placements, so they never race each other.
-- **It only fills an empty cell.** The write is conditional on the cell not existing (or not having been touched by a person). If an operator has already keyed in or moved a time there, the impulse goes to the list of times not on a boat instead of overwriting them.
-- **Times stay where they land** without anything extra: a stored time doesn't move when something else on the sheet changes.
-- **Primary, backup and button** for the same crossing (within 1 s) are grouped by the placer: the cell takes the highest-priority channel that fired, and upgrades from button to beam if the beam's impulse arrives a moment later, but only if nobody has changed the cell since the placer last wrote it.
-- **Moving or swapping** a time between runs is a change to two cells, each with the version the person saw, in one transaction: both succeed or neither does.
-- **The "next boat" markers** are small rows with versions too, one per timing point and phase.
-- Each time cell keeps a copy of the time as well as the impulse seq, so results don't depend on the ledger keeping impulses beyond its three months.
+- **It only fills an empty cell.** If an operator has already keyed in or moved a time there, the impulse goes to the list of times not on a boat instead of overwriting it.
+- **Times stay where they land** without anything extra: a stored time doesn't move when something else changes.
+- **Primary, backup and button** for the same crossing (within 1 s) are grouped by the placer. The cell takes the highest-priority channel that fired, and upgrades from button to beam if the beam's impulse arrives a moment later, but only if nobody has changed the cell since the placer last wrote it.
+- **Times that arrive late** (the ledger link was down, an uploader queued them) are placed by their Timy time, not their arrival, so a backlog lands on the right boats. If an operator has keyed a time in meanwhile, the late impulse goes to the list instead, and the operator can swap it in.
+- **Moving or swapping** a time between runs changes two cells, each with the version the person saw, in one transaction: both succeed or neither does.
+- **The "next boat" markers** are small rows with versions too, one per timing point and set.
+- Each time cell keeps a copy of the time as well as the impulse seq, so results don't depend on the ledger keeping impulses beyond its three months, or on the ledger being reachable at all once a race is done.
 
 ## Undo and history
 
@@ -90,32 +130,39 @@ The compiler follows the ledger's impulses for its event's timers, as the race s
 - Each history row has an increasing number per event, so a screen that reconnects asks for "changes after N" and catches up.
 - The site agent (start clock, GAZ boards) and public live results follow the same stream.
 
-## Gate judges' tablets
+## Judges' tablets and phones
 
-- Each tablet is set up for **one section** (for example gates 1 to 5) and shows only those gates, so judges don't normally share cells. The penalty controller can change any gate.
-- Tablets work **offline**: each entry is queued with an id chosen on the tablet (so a resend is stored once) and the version the judge saw.
-- When a queued entry arrives:
-  - the cell is unchanged since the judge saw it: it's saved;
-  - it now holds the same value: nothing to do;
-  - someone else changed it meanwhile (usually the penalty controller): **the controller's value stands**, and the judge's entry goes to the controller's list of conflicts to look at, with both values. Nothing is lost.
+- A judge picks (or is given) **a section of the current set**, and their screen shows only those gates. When the next set has different gates or sections, they pick again.
+- Entering a mark is one tap per gate: clear (0), touch (2) or missed (50).
+- Tablets work **offline**: each mark is queued with an id chosen on the device (so a resend is stored once) and the version the judge saw. Because a judge only ever writes their own marks, a queued mark can only clash with their own mark made from another device.
+- The penalty controller can mark or rule on any gate.
 
 ## What this costs, compared with the race sheet
 
 - **No full history replay.** "What did the sheet look like at 10:42?" isn't free any more. `cell_history` can answer it for a run, which is what officials actually ask.
-- **Placement rules apply when a time arrives**, not on every read. If the rules change, old races keep the times they were given, which is what you want for results that have been published.
+- **Placement rules apply when a time arrives**, not on every read. If the rules change, old races keep the times they were given, which is what you want for published results.
 - **More tables and more careful writes.** Every write path must name exactly one cell (or one pair for a move) and its version. This lives in one service, with tests for each conflict.
 
 ## Phases
 
-1. **Runs and times.** Events, classes, phases, start lists (pasted or from MCP), the placer, the timing shed screen, cell locking, history, undo, live updates.
-2. **Penalties.** The tablet web app (offline queue, sections), the penalty controller's screen and conflict list.
+1. **Runs and times.** Its own app and database, connecting to a ledger by URL and key, sets with gates and sections, start lists (pasted or through MCP), the placer, the timing shed screen, cell locking, history, undo and live updates.
+2. **Penalties.** The judges' web app (offline queue, sections), crowd judging with majority, and the penalty controller's screen.
 3. **Results.** Totals, ranks, promotion to semi-finals and finals, team events, results publishing and ICF formats.
 4. **The site agent.** Start clock and GAZ boards at the course.
 
+## Decisions
+
+Agreed in December 2026:
+
+1. **Its own app and its own database.** It may run locally while the ledger is Apturo's online one, or anywhere else: it only uses the ledger's API.
+2. **Several judges per gate, and crowd judging**: the server takes the majority. This is unique to Apturo.
+3. **Penalties count as soon as they're entered.** The sheet shows Elapsed, Pen (total penalties) and Total (both added together).
+4. **Gates and sections are set per set**, because the course can change between sets. A section is the gates one judge can see; there can be up to one section per gate, though that's unusual.
+5. **A refused change shows the current value** (who set it, and when). No "use mine instead".
+
 ## Open questions
 
-1. **Where it runs.** The design so far keeps race control as its own app with its own database, separate from the ledger. It also needs sign-in, people, sites and the uploaders' impulses, which the ledger already has. Recommendation: its own app (`apps/slalom`) and its own Postgres schema, signing in with the same accounts and reading impulses over the ledger's API, deployed alongside the ledger on Apturo's hosting.
-2. **One judge per gate, or two?** If two judges can mark the same gate independently and the controller picks, penalties need a row per judge plus the official value. The plan above assumes one judge per gate.
-3. **Do penalties need approving** by the controller before they count in results, or do they count when entered (with the controller correcting)?
-4. **Sections:** are they fixed per course (set up once at the site), or set per event?
-5. **Do officials want the refused change kept for them** (e.g. "Use mine instead" next to the message), or is showing the current value enough?
+1. **Ties.** When the marks for a gate are tied (one 2 and one 50, say), what counts until the controller rules? The plan assumes the lower value (the benefit of the doubt goes to the athlete) and flags the gate.
+2. **Who can crowd judge?** Anyone who scans the event's QR code, or only people the organiser lets in? Should the controller be able to drop a judge whose marks keep disagreeing with everyone else's? Do appointed judges count for more than the crowd, or is every mark equal?
+3. **Crowd judging when the slalom app runs at the course.** Phones can only reach a laptop on the course network. Is the course Wi-Fi enough, or should crowd judges go through Apturo's online service and be passed on to the laptop?
+4. **The key the slalom app uses.** A read-only key per event or per set of uploaders, made in the ledger console ("Connect a slalom app"), or a personal key? A read-only key for impulses would be new in the ledger.
