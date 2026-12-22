@@ -395,6 +395,7 @@ dialog p{margin:0 0 10px}
 .stin{min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 10px;font-size:14px;width:7em}
 select.stin{width:100%;margin-top:4px}
 .stprev{min-height:2.6em;margin:10px 0}
+.stin.wide{width:12em}
 /* Start countdown: a small dot on the bib of a boat due to start (pulsing for the last 5 s). */
 td.bibc{position:relative}
 td.bibc.due::after{content:"";position:absolute;right:6px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:var(--ok,#1f9d55)}

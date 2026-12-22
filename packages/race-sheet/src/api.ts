@@ -80,7 +80,18 @@ export type ActionEntry = z.infer<typeof ActionEntry>;
 export const EventDetail = z.object({ event: EventSummary, actions: z.array(ActionEntry), floorSeq: z.string() });
 export type EventDetail = z.infer<typeof EventDetail>;
 
-export const PostActionRequest = z.object({ action: Action, actor: z.string().trim().max(60).optional() });
+/** Does an action add a row with no bib, or clear a row's bib? Every row needs one (older logs may have blanks). */
+function blankBib(a: Action): boolean {
+  if (a.type === 'many') return a.actions.some(blankBib);
+  if (a.type === 'set.add' || a.type === 'rows.add') return a.rows.some((r) => !r.bib.trim());
+  return a.type === 'row.update' && a.patch.bib !== undefined && !a.patch.bib.trim();
+}
+
+/** New actions are checked here. Stored ones (ActionEntry) aren't, so older logs still load. */
+export const PostActionRequest = z.object({
+  action: Action.refine((a) => !blankBib(a), 'every row needs a bib'),
+  actor: z.string().trim().max(60).optional(),
+});
 
 /** Another event (one you aren't on) that's also live on one of your uploaders. */
 export const OtherLiveEvent = z.object({ eventId: z.string(), name: z.string(), lead: z.string().nullable() });

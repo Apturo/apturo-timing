@@ -62,7 +62,9 @@ Bib   Name            Start
 2     Sam Jones       10:01:00
 ```
 
-- Only the bib is needed. The name, the start time and a run label are optional.
+- Every competitor needs a line; everything on it is optional. **No bibs?** Paste just the names and they're numbered in start order from a first bib (1, or the next after the bibs already in the set). Type any **missing bibs** (bibs often go missing), such as `7, 12` or `20-25`, and they're skipped.
+- **Bibs…** above the sheet numbers the bibs again from any boat on, the same way: a first bib, one apart, skipping missing ones. Locked rows keep theirs.
+- **Copy from another set.** A new set can take its competitors from another set instead of a paste, for example the semi-finalists from the heats: in the same start order, or by elapsed time (fastest first, or fastest last as in many finals). Keep their bibs, or start fresh and number them in the new order. Names come too; start times don't. Competitors with no elapsed time count as slowest.
 - **No start times?** Paste just bibs and names, then press **Start times…** above the sheet: type the first start (10:00) and the gap between boats (1:00, or 0:45), and every boat gets a time. It previews them before applying.
 - With a header row, the columns are worked out from it. Other columns such as Club or Class are ignored.
 - A bib can appear more than once (two runs each). Reruns can be added later with a right-click.

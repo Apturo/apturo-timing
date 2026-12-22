@@ -32,6 +32,7 @@ import {
   atOf, boatsOnCourse, DAY_MICROS, eventGroup, type EventSummary, foldLog, type Invitation, todayIn, fromLedger, lastUndoable, type LiveConflict, liveSetId, newRowsOnly, orderWarnings,
   ON_COURSE_WINDOW_MICROS, parseStartList, type PastedRow, nearestTo, probableTime, type Replay, delayFrom, moveRowActions, parseClock, parseMinutes, replay, type SchedChange, scheduleFrom, type Row, runLabels, setOf, type SheetColumn, type SheetImpulse,
   type SheetState, span, swapped, Timeline, type PersonalKey,
+  type BibChange, copyCompetitors, type CopyOrder, elapsed, fillBibs, nextBib, parseBibList, parseFirstBib, renumber,
 } from '@apturo-timing/race-sheet';
 
 // ---------- small helpers ----------
@@ -1129,6 +1130,62 @@ function startTimesDlg(fromRowId: string | null, mode: 'set' | 'delay') {
   update();
   $<HTMLInputElement>(mode === 'delay' ? '#stBy' : '#stFirst').focus();
 }
+/**
+ * Number the bibs of the set you're looking at, from one boat on, in start order: from a first
+ * bib, one apart, skipping bibs that have gone missing. Locked rows keep theirs. One Undo.
+ */
+function bibsDlg(fromRowId: string | null) {
+  const e = ev, set = viewSet();
+  if (!e || !set) return;
+  if (e.state.finished) { toast(FINISHED_MSG); return; }
+  if (!set.rows.length) { toast('Add the start list first.'); return; }
+  const firstOpen = Math.max(0, set.rows.findIndex((r) => !r.locked));
+  const from0 = fromRowId ? Math.max(0, set.rows.findIndex((r) => r.id === fromRowId)) : firstOpen;
+  const opt = (r: Row, i: number) => `<option value="${i}"${i === from0 ? ' selected' : ''}>Bib ${esc(r.bib)}${r.name ? ' · ' + esc(r.name) : ''}${r.locked ? ' (locked)' : ''}</option>`;
+  const startAt = (i: number) => (i === 0 ? 1 : nextBib(set.rows.slice(0, i)));
+  ask('Bibs', `
+    <label class="lab" for="bnFrom">From</label>
+    <select id="bnFrom" class="stin">${set.rows.map(opt).join('')}</select>
+    <div class="strow">
+      <label class="lab">First bib <input id="bnFirst" class="stin" autocomplete="off" inputmode="numeric" value="${startAt(from0)}"></label>
+      <label class="lab">Missing bibs <input id="bnMissing" class="stin wide" autocomplete="off" placeholder="for example 7, 12"></label>
+    </div>
+    <p id="bnPrev" class="q stprev"></p>
+    <p class="q">That boat and every boat after it, in start order, one apart. Missing bibs are skipped, and so are the bibs of locked rows, which keep theirs. A competitor listed twice (two runs) gets one bib. Undo puts them all back.</p>`,
+  'Apply', () => {
+    const c = changes();
+    if (!c?.length) return;
+    const acts = c.map((x) => ({ type: 'row.update' as const, setId: set.id, rowId: x.rowId, patch: { bib: x.to } }));
+    void send(acts.length === 1 ? acts[0]! : { type: 'many', actions: acts as never })
+      .then((ok) => ok && toast(`${plural(c.length, 'bib')} changed. Undo puts them back.`));
+  });
+  const d = $<HTMLDialogElement>('#ask'), okBtn = $<HTMLButtonElement>('#askOk');
+  const val = (id: string) => $<HTMLInputElement>('#' + id).value;
+  let firstTyped = false;
+  const changes = (): BibChange[] | null => {
+    const f = parseFirstBib(val('bnFirst')), m = parseBibList(val('bnMissing'));
+    return f === null || m === null ? null : renumber(set.rows, Number(val('bnFrom')), f, m);
+  };
+  const update = () => {
+    const c = changes();
+    okBtn.disabled = !c?.length;
+    const show = (x: BibChange) => `${x.from ? esc(x.from) : '(none)'} → <b>${esc(x.to)}</b>`;
+    $('#bnPrev').innerHTML = c === null
+      ? '<span class="err">The first bib is a whole number, like 1; type missing bibs like 7, 12 or 20-25.</span>'
+      : c.length ? `${plural(c.length, 'bib')}: ${(c.length > 4 ? [...c.slice(0, 3).map(show), '…', show(c.at(-1)!)] : c.map(show)).join(', ')}` : 'These boats already have those bibs.';
+  };
+  $<HTMLSelectElement>('#bnFrom').onchange = () => { if (!firstTyped) $<HTMLInputElement>('#bnFirst').value = String(startAt(Number(val('bnFrom')))); update(); };
+  $<HTMLInputElement>('#bnFirst').oninput = () => { firstTyped = true; update(); };
+  $<HTMLInputElement>('#bnMissing').oninput = update;
+  d.querySelectorAll<HTMLInputElement>('input').forEach((el) => {
+    // Enter would press the form's first button (Cancel): apply instead, once it's valid.
+    el.onkeydown = (k) => { if (k.key === 'Enter') { k.preventDefault(); if (changes()?.length) d.close('ok'); } };
+  });
+  const done = d.onclose;
+  d.onclose = (ev2) => { okBtn.disabled = false; done?.call(d, ev2); };
+  update();
+  $<HTMLInputElement>('#bnFirst').focus();
+}
 const rows = (): Row[] => viewSet()?.rows ?? [];
 const rowOf = (id: string) => rows().find((r) => r.id === id);
 const isLocked = (id: string) => !!rowOf(id)?.locked;
@@ -1218,7 +1275,7 @@ function render() {
 
   const hid = R.columns.filter((c) => c.hidden);
   h += `<div class="panel" id="sheetPanel">
-    <div class="grp"><button id="paste">Add to start list…</button><button id="addbib">Add bib</button><button id="sttimes" title="Give the boats start times from a first start and an interval, or push them back after a delay">Start times…</button></div>
+    <div class="grp"><button id="paste">Add to start list…</button><button id="addbib">Add bib</button><button id="bibs" title="Number the bibs in start order from a first bib, skipping any that have gone missing">Bibs…</button><button id="sttimes" title="Give the boats start times from a first start and an interval, or push them back after a delay">Start times…</button></div>
     <div class="grp"><span class="lab">Columns</span><button id="preset">Shed preset</button><button id="ungroup">One column per channel</button></div>
     <div class="grp"><button id="copyall">Copy all</button></div>
     <div class="grp"><button id="autohide" class="${st.autoHide ? 'on' : ''}" aria-pressed="${st.autoHide}">Auto-hide copied rows: ${st.autoHide ? 'on' : 'off'}</button><label class="lab" for="keepN">keep last</label><input id="keepN" type="number" min="0" max="20" value="${st.keep}" style="width:4em"><span class="lab">visible</span></div>
@@ -1817,7 +1874,7 @@ function showMenu(x: number, y: number, rowId: string, colId: string) {
 function showRowMenu(x: number, y: number, rowId: string) {
   const r = rowOf(rowId);
   if (!r) return;
-  $('#menu').innerHTML = `<button data-rerun="${esc(rowId)}">Add rerun for bib ${esc(r.bib)}</button>${r.locked ? `<button data-unlock="${esc(rowId)}">Unlock row</button>` : `<button data-lock="${esc(rowId)}">Lock row</button>`}<button data-sttimes="${esc(rowId)}|set">Start times from here…</button><button data-sttimes="${esc(rowId)}|delay">Delay from here…</button><button data-rowmv="${esc(rowId)}|-1">Move row up</button><button data-rowmv="${esc(rowId)}|1">Move row down</button>${r.locked ? '' : `<button data-rowdel="${esc(rowId)}">Remove row</button>`}`;
+  $('#menu').innerHTML = `<button data-rerun="${esc(rowId)}">Add rerun for bib ${esc(r.bib)}</button>${r.locked ? `<button data-unlock="${esc(rowId)}">Unlock row</button>` : `<button data-lock="${esc(rowId)}">Lock row</button>`}<button data-sttimes="${esc(rowId)}|set">Start times from here…</button><button data-bibs="${esc(rowId)}">Bibs from here…</button><button data-sttimes="${esc(rowId)}|delay">Delay from here…</button><button data-rowmv="${esc(rowId)}|-1">Move row up</button><button data-rowmv="${esc(rowId)}|1">Move row down</button>${r.locked ? '' : `<button data-rowdel="${esc(rowId)}">Remove row</button>`}`;
   placeMenu(x, y);
 }
 
@@ -1828,27 +1885,89 @@ function addRerun(rowId: string) {
     .then((ok) => ok && toast(`Rerun for bib ${r.bib} added ${nx >= 0 ? 'as the next start' : 'at the end'}. Rename it in the Run column, or move the row.`));
 }
 
-function setDialog(title: string, name: string, ok: (name: string, list: PastedRow[], mode: string) => void, opts: { nameOnly?: boolean; mode?: boolean; kept?: number } = {}) {
+/**
+ * The set dialog: a new set (paste a start list, or copy the competitors from another set),
+ * adding to a set's start list, or renaming one. Rows without a bib are numbered from a first
+ * bib, skipping missing ones, so every row the dialog saves has a bib.
+ */
+function setDialog(
+  title: string, name: string, ok: (name: string, list: PastedRow[], mode: string) => void,
+  opts: { nameOnly?: boolean; mode?: boolean; kept?: number; copy?: boolean; taken?: { all: readonly Row[]; kept: readonly Row[] } } = {},
+) {
   $('#setT').textContent = title;
   $<HTMLInputElement>('#setName').value = name;
   const ta = $<HTMLTextAreaElement>('#setList');
   ta.value = '';
   $('#setInfo').textContent = '';
-  ta.hidden = !!opts.nameOnly;
-  $('#setHelp').hidden = !!opts.nameOnly;
+  const sets = opts.copy ? ev?.state.sets.filter((x) => x.rows.length) ?? [] : [];
+  $('#srcMode').hidden = !sets.length;
+  $<HTMLInputElement>('#srcMode input[value=paste]').checked = true;
+  $<HTMLInputElement>('#srcCopy input[value=keep]').checked = true;
+  $<HTMLSelectElement>('#cpOrder').value = 'start';
+  const view = viewSet();
+  $('#cpFrom').innerHTML = sets.map((x) => `<option value="${esc(x.id)}"${x.id === view?.id ? ' selected' : ''}>${esc(x.name)} (${plural(x.rows.length, 'row')})</option>`).join('');
   $('#pmode').hidden = !opts.mode;
   if (opts.mode) $<HTMLInputElement>('#pmode input[value=append]').checked = true;
-  const d = $<HTMLDialogElement>('#setDlg');
+  const first = $<HTMLInputElement>('#bibFirst'), missing = $<HTMLInputElement>('#bibMissing');
+  missing.value = '';
+  let firstTyped = false;
+  first.oninput = () => { firstTyped = true; upd(); };
+  const d = $<HTMLDialogElement>('#setDlg'), okBtn = $<HTMLButtonElement>('#setOk');
+  const checked = (n: string) => document.querySelector<HTMLInputElement>(`input[name="${n}"]:checked`)?.value ?? '';
+  const copying = () => !!sets.length && checked('src') === 'copy';
+  /** Bibs the new rows mustn't take: the rows staying in the set. */
+  const taken = () => (checked('pmode') === 'replace' ? opts.taken?.kept : opts.taken?.all) ?? [];
+  /** What Save would add, with every bib filled in; or why it can't. */
+  const result = (): { list: PastedRow[]; numbered: string[]; error?: string } => {
+    let list: PastedRow[];
+    if (copying()) {
+      const from = ev!.state.sets.find((x) => x.id === $<HTMLSelectElement>('#cpFrom').value);
+      if (!from) return { list: [], numbered: [] };
+      const R = replay(ev!.state, from.id, ev!.imps);
+      list = copyCompetitors(from.rows, (id) => elapsed(R, id), $<HTMLSelectElement>('#cpOrder').value as CopyOrder);
+      if (checked('cpBibs') === 'fresh') list = list.map((x) => ({ ...x, bib: '' }));
+    } else list = parseStartList(ta.value);
+    const blanks = list.filter((x) => !x.bib).length;
+    if (!blanks) return { list, numbered: [] };
+    const f = parseFirstBib(first.value), m = parseBibList(missing.value);
+    if (f === null) return { list, numbered: [], error: 'The first bib is a whole number, like 1.' };
+    if (m === null) return { list, numbered: [], error: 'Type missing bibs as numbers, like 7, 12 or 20-25.' };
+    const filled = fillBibs(list, f, m, copying() ? [] : taken());
+    return { list: filled, numbered: filled.filter((_, i) => !list[i]!.bib).map((x) => x.bib) };
+  };
   const upd = () => {
     if (opts.nameOnly) return;
-    const l = parseStartList(ta.value);
-    $('#setInfo').textContent = `${l.length} competitors read${l.length ? `: ${l.filter((x) => x.name).length} with names, ${l.filter((x) => x.sched).length} with start times` : ''}.${opts.kept ? ` ${opts.kept} rows already have times or are locked; a paste never changes them.` : ''}`;
+    const cp = copying();
+    $('#srcPaste').hidden = cp;
+    $('#srcCopy').hidden = !cp;
+    // Numbering carries on after the bibs already in the set, until the first bib is typed.
+    if (!firstTyped) first.value = String(cp ? 1 : nextBib(taken()));
+    const r = result(), l = r.list;
+    $('#bibNum').hidden = !r.numbered.length && !r.error?.includes('bib');
+    if (cp) {
+      const shown = l.slice(0, 4).map((x) => `${esc(x.bib)}${x.name ? ' ' + esc(x.name) : ''}`);
+      $('#setInfo').innerHTML = r.error ? `<span class="err">${esc(r.error)}</span>` : `${plural(l.length, 'competitor')}${l.length ? `: ${shown.join(', ')}${l.length > 4 ? ', …' : '.'}` : '.'}`;
+    } else {
+      const n = r.numbered, few = n.length <= 6;
+      const numbered = n.length ? ` ${plural(n.length, 'competitor')} without a bib: ${n.length === 1 ? `bib ${n[0]}` : few ? `bibs ${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : `bibs ${n[0]} to ${n.at(-1)}`}.` : '';
+      $('#setInfo').innerHTML = (r.error ? `<span class="err">${esc(r.error)}</span> ` : '')
+        + esc(`${plural(l.length, 'competitor')} read${l.length ? `: ${l.filter((x) => x.name).length} with names, ${l.filter((x) => x.sched).length} with start times` : ''}.${numbered}${opts.kept ? ` ${opts.kept} rows already have times or are locked; a paste never changes them.` : ''}`);
+    }
+    okBtn.disabled = !!r.error;
   };
+  ta.hidden = !!opts.nameOnly;
+  $('#setHelp').hidden = !!opts.nameOnly;
+  if (opts.nameOnly) { $('#srcMode').hidden = true; $('#srcCopy').hidden = true; $('#bibNum').hidden = true; $('#srcPaste').hidden = false; }
   ta.oninput = upd;
+  missing.oninput = upd;
+  d.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input[type=radio],select').forEach((el) => { el.onchange = upd; });
   upd();
   d.returnValue = '';
   d.onclose = () => {
-    if (d.returnValue === 'ok') ok($<HTMLInputElement>('#setName').value.trim() || 'Untitled', parseStartList(ta.value), document.querySelector<HTMLInputElement>('#pmode input:checked')?.value ?? 'append');
+    okBtn.disabled = false;
+    if (d.returnValue !== 'ok') return;
+    const r = opts.nameOnly ? { list: [] } : result();
+    ok($<HTMLInputElement>('#setName').value.trim() || 'Untitled', r.list, checked('pmode') || 'append');
   };
   d.showModal();
   (opts.mode ? ta : $('#setName')).focus();
@@ -2112,6 +2231,7 @@ document.addEventListener('click', (e) => {
     if (d.lock) { const r = rowOf(d.lock); if (r) void send({ type: 'rows.lock', setId: ev.view!, rowIds: [r.id], copied: false, pins: pinsFor([r]) }).then((ok) => ok && toast(`Bib ${r.bib} locked`)); return; }
     if (d.rerun) { addRerun(d.rerun); return; }
     if (d.sttimes) { const [rid, m] = d.sttimes.split('|'); startTimesDlg(rid!, m === 'delay' ? 'delay' : 'set'); return; }
+    if (d.bibs) { bibsDlg(d.bibs); return; }
     if (d.rowmv) { const [rid, dd] = d.rowmv.split('|'); moveRow(rid!, Number(dd)); return; }
     if (d.rowdel) { const r = rowOf(d.rowdel); if (!r) return; if (r.locked) { toast(LOCKED_MSG); return; } void send({ type: 'rows.remove', setId: ev.view!, rowIds: [r.id] }).then((ok) => ok && toast(`Row for bib ${r.bib} removed. Undo brings it back.`)); return; }
     if (d.recover) { const [rw, pd] = d.recover.split('|'); openRecover(rw!, pd!); return; }
@@ -2154,11 +2274,10 @@ document.addEventListener('click', (e) => {
       case 'desel': sel = null; cellSel = null; keyText = keyErr = ''; render(); return;
       case 'keysave': void keyIn(); return;
       case 'sttimes': startTimesDlg(null, 'set'); return;
-      case 'addbib': {
-        const last = rows().at(-1), n = last && /^\d+$/.test(last.bib) ? String(Number(last.bib) + 1) : '';
-        void send({ type: 'rows.add', setId: ev.view!, at: null, rows: [{ id: uuid(), bib: n, sched: '', label: '' }] });
+      case 'bibs': bibsDlg(null); return;
+      case 'addbib':
+        void send({ type: 'rows.add', setId: ev.view!, at: null, rows: [{ id: uuid(), bib: String(nextBib(rows())), sched: '', label: '' }] });
         return;
-      }
       case 'preset': shedPreset(); return;
       case 'ungroup': ungroup(); return;
       case 'timys': void chooseTimys(); return;
@@ -2186,7 +2305,7 @@ document.addEventListener('click', (e) => {
           if (!acts.length) { toast('Nothing new to add.'); return; }
           void send(acts.length === 1 ? acts[0]! : { type: 'many', actions: acts as never })
             .then((ok) => ok && toast(`${add.length} rows ${how === 'replace' ? 'now follow the rows with times' : 'added to the end'}${skipped ? `; ${skipped} already in the list were skipped` : ''}. Rows with times were not changed.`));
-        }, { mode: true, kept });
+        }, { mode: true, kept, taken: { all: st.rows, kept: st.rows.filter(hasData) } });
         return;
       }
       case 'newset':
@@ -2201,7 +2320,7 @@ document.addEventListener('click', (e) => {
               ? `${name} added with ${plural(list.length, 'competitor')}. Press Start times… to give them start times, and Make live when it starts.`
               : `${name} added with ${plural(list.length, 'competitor')}. Press Make live when it starts.`);
           });
-        });
+        }, { copy: true });
         return;
       case 'stoplive': {
         const n = ev.state.sets.find((s) => s.id === liveSetId(ev!.state))?.name ?? 'The live set';
@@ -2300,7 +2419,11 @@ document.addEventListener('change', (e) => {
   if (t.id === 'keepN') { const n = Math.max(0, Math.min(20, parseInt(v, 10) || 0)); void send({ type: 'settings', keep: n }); return; }
   if (d.nm) { const id = d.nm; editColumns((cols) => { const c = cols.find((x) => x.id === id); if (c) c.name = v.slice(0, 40); }); return; }
   if (d.role) { const id = d.role; editColumns((cols) => { const c = cols.find((x) => x.id === id); if (c) c.role = v as Column['role']; }); return; }
-  if (d.bib) { void send({ type: 'row.update', setId, rowId: d.bib, patch: { bib: v } }); return; }
+  if (d.bib) {
+    if (!v) { toast('Every row needs a bib. To number them all, press Bibs…'); t.value = rowOf(d.bib)?.bib ?? ''; return; }
+    void send({ type: 'row.update', setId, rowId: d.bib, patch: { bib: v } });
+    return;
+  }
   if (d.runl) { void send({ type: 'row.update', setId, rowId: d.runl, patch: { label: v } }); return; }
   if (d.pname !== undefined) { void send({ type: 'row.update', setId, rowId: d.pname, patch: { name: v.slice(0, 60) } }); return; }
   if (d.sch) {
