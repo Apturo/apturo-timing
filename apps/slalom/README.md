@@ -12,7 +12,7 @@ The app follows its ledger's impulses (`GET /v1/impulses/stream` with the read k
 
 Each impulse is handled once, in ledger order, by the **placer**, the only thing that makes automatic placements:
 
-- It joins a **crossing** if one at the same timing point began within 1 s and doesn't have that channel yet (primary, backup beam and button). The cell takes the highest-priority channel that fired, and a button time is upgraded to the beam's if the beam's impulse arrives a moment later, unless a person changed the cell since.
+- It joins a **crossing** if one at the same timing point began within 1 s and doesn't have that channel yet (main, backup and manual, whatever the device). The cell takes the highest-priority channel that fired, and a manual time is upgraded to the main or backup one if its impulse arrives a moment later, unless a person changed the cell since.
 - A new crossing goes on the boat the **race sheet's placement rule** picks (`nextRow` from `packages/race-sheet`, the same code the ledger console uses): a start on the first boat after the last start, a split or finish on the earliest boat that started before it and has no time there. A marker a person moved wins, once. While no set is live, or the point is paused, times go on no boat but are kept for Recover time.
 - Times stay where they landed: reordering boats, DNS/DNF and other changes never move them.
 - Times of day sit on the event's **running clock** (from the first impulse and when it was received), so events can run past midnight.

@@ -232,7 +232,7 @@ async function eventsPage() {
         ${list.length ? `<optgroup label="Like an earlier race">${list.map((e) => `<option value="ev|${e.id}">${esc(e.name)}${e.date ? ` · ${esc(e.date)}` : ''}</option>`).join('')}</optgroup>` : ''}
         <option value="">Set up the timing by hand</option>
       </select></label>
-      <p class="q">${setups.length ? 'A site\'s setup brings the start, splits and finish with their Timys and channels, as saved for the site in the ledger. ' : ''}${list.length ? 'An earlier race brings its timing points, classes and runs with their courses, never start lists or times. ' : ''}${setups.length ? '' : 'Sites with a saved setup in the ledger appear here, so you don\'t have to set the Timys up each time.'}</p>
+      <p class="q">${setups.length ? 'A site\'s setup brings the start, splits and finish with their uploaders and channels, as saved for the site in the ledger. ' : ''}${list.length ? 'An earlier race brings its timing points, classes and runs with their courses, never start lists or times. ' : ''}${setups.length ? '' : 'Sites with a saved setup in the ledger appear here, so you don\'t have to set the uploaders up each time.'}</p>
       <div><button class="on">Create</button></div>
     </form>`);
   $('newF').onsubmit = async (e) => {
@@ -566,12 +566,12 @@ function timeCell(v: View, r: Run, p: TimingPoint): string {
   if (t?.time) text = esc(t.time);
   else if (t?.cleared) text = '×';
   else if (p.role === 'start' && r.sched) { cls.push('sched'); text = esc(r.sched); }
-  const title = t?.time ? `${t.kind === 'hand' ? 'Keyed in' : t.kind === 'primary' ? 'Beam' : t.kind === 'backup' ? 'Backup beam' : 'Push button'}${t.how && t.how !== 'auto' ? `, ${t.how}` : ''}. Drag to another boat to move it; right-click for more.` : mk?.runId === r.id ? (mk.paused ? 'Paused: new times are kept but land on no boat. Click to resume.' : 'The next time lands here. Click to pause.') : 'Click to make the next time land here. Right-click for more.';
+  const title = t?.time ? `${t.kind === 'hand' ? 'Keyed in' : t.kind === 'primary' ? 'Main' : t.kind === 'backup' ? 'Backup' : 'Manual'}${t.how && t.how !== 'auto' ? `, ${t.how}` : ''}. Drag to another boat to move it; right-click for more.` : mk?.runId === r.id ? (mk.paused ? 'Paused: new times are kept but land on no boat. Click to resume.' : 'The next time lands here. Click to pause.') : 'Click to make the next time land here. Right-click for more.';
   return `<td class="${cls.join(' ')}" data-pt="${p.id}"${t?.time ? ' draggable="true"' : ''} title="${esc(title)}">${text}</td>`;
 }
 
 function legend(): string {
-  return `<div class="legend"><span><span class="g z"></span>clear</span><span><span class="g t">2</span>touch</span><span><span class="g m">50</span>missed</span><span><span class="g"></span>not marked yet</span><span><span class="g o"></span>outstanding (the boat has gone past, nobody has marked it)</span><span><span class="g z q"></span>judges disagree</span><span class="ml-4"><span class="sw" style="background:var(--k-backup)"></span>backup beam</span><span><span class="sw" style="background:var(--k-button)"></span>push button</span><span><span class="sw" style="background:var(--k-hand)"></span>keyed in</span><span><span class="sw" style="box-shadow:inset 0 0 0 2px var(--ap-marker)"></span>next time lands here</span><span><span class="sw" style="box-shadow:inset 0 0 0 1px var(--ap-blue);background:var(--ap-blue-soft)"></span>someone else just changed it</span></div>`;
+  return `<div class="legend"><span><span class="g z"></span>clear</span><span><span class="g t">2</span>touch</span><span><span class="g m">50</span>missed</span><span><span class="g"></span>not marked yet</span><span><span class="g o"></span>outstanding (the boat has gone past, nobody has marked it)</span><span><span class="g z q"></span>judges disagree</span><span class="ml-4"><span class="sw" style="background:var(--k-backup)"></span>backup</span><span><span class="sw" style="background:var(--k-button)"></span>manual (a button or a tap)</span><span><span class="sw" style="background:var(--k-hand)"></span>keyed in</span><span><span class="sw" style="box-shadow:inset 0 0 0 2px var(--ap-marker)"></span>next time lands here</span><span><span class="sw" style="box-shadow:inset 0 0 0 1px var(--ap-blue);background:var(--ap-blue-soft)"></span>someone else just changed it</span></div>`;
 }
 
 // ---------- setup ----------
@@ -663,7 +663,7 @@ async function loadUploaders() {
   render();
 }
 
-// ---------- timing points: a site's setup, fire to identify, your Timys first ----------
+// ---------- timing points: a site's setup, fire to identify, your uploaders first ----------
 
 /** Sites in the ledger with their saved setups (null until fetched). */
 let sites: ReadableSite[] | null = null;
@@ -675,34 +675,38 @@ async function loadSites(andRender = true) {
 }
 
 type PointRole = 'start' | 'split' | 'finish';
-/** What each channel of a timing point is, in priority order. */
-const SLOTS: Record<PointRole, string[]> = { start: ['Beam', 'Backup beam', 'Button'], split: ['Beam'], finish: ['Beam', 'Backup beam', 'Button'] };
+/**
+ * What each channel of a timing point is, in priority order, whatever the device: main (a beam, a
+ * phone's line…), backup (a second beam…) and manual (a push button, a tap…).
+ */
+const SLOTS: Record<PointRole, string[]> = { start: ['Main', 'Backup', 'Manual'], split: ['Main'], finish: ['Main', 'Backup', 'Manual'] };
+const SLOT_HINT = ['A beam, a phone\'s line or any sensor: the time used first', 'A second sensor, used if the main one misses', 'A push button or a tap, used if both miss'];
 const ROLE_NAME: Record<PointRole, string> = { start: 'Start', split: 'Split', finish: 'Finish' };
 interface Draft { name: string; role: PointRole; slots: { uploaderId: string; channel: string }[] }
 const freshDraft = (role: PointRole = 'start'): Draft => ({ name: '', role, slots: SLOTS[role].map(() => ({ uploaderId: '', channel: '' })) });
 /** The timing point being added by hand: kept here, as the page is redrawn whenever the race changes. */
 let draft = freshDraft();
-/** Text to find a Timy that isn't yours or used at this site. */
-let findTimy = '';
-/** Waiting for a beam or button to fire, to fill in this slot. */
+/** Text to find an uploader that isn't yours or used at this site. */
+let findUp = '';
+/** Waiting for a channel to fire, to fill in this slot. */
 let listening: { slot: number; after: string; until: number } | null = null;
 
 const upName = (id: string) => uploaders?.find((u) => u.id === id)?.name ?? `${id.slice(0, 8)}…`;
 
-/** A Timy list with yours first, then those used at this race's site, then the rest (newest first, found by name). */
+/** An uploader list with yours first, then those used at this race's site, then the rest (newest first, found by name). */
 function upOptions(selected: string): string {
   const all = uploaders ?? [];
   const siteId = ev?.event.siteId;
   const yours = all.filter((u) => u.yours);
   const here = all.filter((u) => !u.yours && siteId && u.siteIds.includes(siteId));
-  const f = findTimy.trim().toLowerCase();
+  const f = findUp.trim().toLowerCase();
   const others = all.filter((u) => !yours.includes(u) && !here.includes(u))
     .filter((u) => u.id === selected || !f || `${u.name} ${u.device ?? ''} ${u.description ?? ''}`.toLowerCase().includes(f))
     .sort((a, b) => (b.lastImpulseAt ?? '').localeCompare(a.lastImpulseAt ?? ''))
     .slice(0, 40);
   const opt = (u: ReadableUploader) => `<option value="${u.id}"${u.id === selected ? ' selected' : ''}>${esc(u.name)}${u.device ? ` (${esc(u.device)})` : ''}</option>`;
   const group = (label: string, list: ReadableUploader[]) => (list.length ? `<optgroup label="${esc(label)}">${list.map(opt).join('')}</optgroup>` : '');
-  return `<option value=""${selected ? '' : ' selected'}>Choose a Timy</option>${group('Yours', yours)}${group(`Used at ${ev?.event.siteName ?? 'this site'}`, here)}${group(yours.length || here.length ? 'Other Timys' : 'Timys', others)}`;
+  return `<option value=""${selected ? '' : ' selected'}>Choose an uploader</option>${group('Yours', yours)}${group(`Used at ${ev?.event.siteName ?? 'this site'}`, here)}${group(yours.length || here.length ? 'Other uploaders' : 'Uploaders', others)}`;
 }
 
 function timingSetup(): string {
@@ -717,21 +721,21 @@ function timingSetup(): string {
   const setups = (sites ?? []).filter((s) => s.configs.length);
   const fromSite = ev.points.length ? '' : sites === null ? '<p class="q">Looking for sites in the ledger…</p>' : setups.length
     ? `<form id="siteF" class="flex flex-wrap items-end gap-3"><label class="f grow">Use a site's setup<select id="siteSel">${setups.map((s) => `<optgroup label="${esc(s.name)}">${s.configs.map((c) => `<option value="${s.id}|${c.id}"${e.siteId === s.id && e.configId === c.id ? ' selected' : ''}>${esc(s.name)} · ${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select></label><button class="on">Use it</button></form>
-      <p class="q">Brings the start, splits and finish with their Timys and channels, as saved for the site in the ledger. Or add them by hand below.</p>`
+      <p class="q">Brings the start, splits and finish with their uploaders and channels, as saved for the site in the ledger. Or add them by hand below.</p>`
     : '<p class="q">No site in the ledger has a saved setup yet (Sites, in the ledger\'s console). Add the timing points by hand below.</p>';
   const slots = SLOTS[draft.role];
   const hand = `<form id="pointF" class="flex flex-col gap-3 border-t border-line pt-3">
     <h4 class="font-semibold">Add a timing point</h4>
-    <div class="flex flex-wrap items-end gap-3"><label class="f">What<select id="pRole">${(['start', 'split', 'finish'] as PointRole[]).map((r) => `<option value="${r}"${draft.role === r ? ' selected' : ''}>${ROLE_NAME[r]}</option>`).join('')}</select></label><label class="f">Name<input id="pName" maxlength="40" placeholder="${ROLE_NAME[draft.role]}" value="${esc(draft.name)}" style="width:150px"></label><label class="f grow">Find another Timy<input id="pFind" placeholder="Its name, if it isn't listed" value="${esc(findTimy)}"></label></div>
+    <div class="flex flex-wrap items-end gap-3"><label class="f">What<select id="pRole">${(['start', 'split', 'finish'] as PointRole[]).map((r) => `<option value="${r}"${draft.role === r ? ' selected' : ''}>${ROLE_NAME[r]}</option>`).join('')}</select></label><label class="f">Name<input id="pName" maxlength="40" placeholder="${ROLE_NAME[draft.role]}" value="${esc(draft.name)}" style="width:150px"></label><label class="f grow">Find another uploader<input id="pFind" placeholder="Its name or device, if it isn't listed" value="${esc(findUp)}"></label></div>
     ${slots.map((label, i) => {
       const sl = draft.slots[i]!;
       const fire = listening?.slot === i
-        ? `<span class="flex items-center gap-2 text-sm"><span class="spin"></span>Now break the ${i === 2 ? 'beam or press the button' : 'beam'}…</span><button type="button" data-fire-stop>Cancel</button>`
-        : `<button type="button" data-fire="${i}" title="Then break this beam or press this button: the app finds which Timy and channel it is">Fire to set</button>`;
-      return `<div class="flex flex-wrap items-end gap-3"><span class="w-28 pb-2 text-sm">${label}${i ? ' <span class="q">(if any)</span>' : ''}</span><label class="f">Timy<select data-slot-up="${i}">${upOptions(sl.uploaderId)}</select></label><label class="f">Channel<input data-slot-ch="${i}" maxlength="8" placeholder="C${i}" value="${esc(sl.channel)}" style="width:80px"></label>${fire}</div>`;
+        ? `<span class="flex items-center gap-2 text-sm"><span class="spin"></span>Now make it fire…</span><button type="button" data-fire-stop>Cancel</button>`
+        : `<button type="button" data-fire="${i}" title="Then make it fire (break the beam, press the button, cross the phone's line…): the app finds which uploader and channel it is">Fire to set</button>`;
+      return `<div class="flex flex-wrap items-end gap-3"><span class="w-28 pb-2 text-sm" title="${esc(SLOT_HINT[i] ?? '')}">${label}${i ? ' <span class="q">(if any)</span>' : ''}</span><label class="f">Uploader<select data-slot-up="${i}">${upOptions(sl.uploaderId)}</select></label><label class="f">Channel<input data-slot-ch="${i}" maxlength="8" placeholder="C${i}" value="${esc(sl.channel)}" style="width:80px"></label>${fire}</div>`;
     }).join('')}
-    <p class="q"><b>Fire to set:</b> press it, then break that beam or press that button. The app sees which Timy and channel fired. When a beam and its backup fire together, both are filled in; swap them if they're the wrong way round.</p>
-    ${uploaders !== null && !uploaders.length ? '<p class="q">This app can\'t read any Timys yet. Check the ledger link: in network mode it needs a read-only key from the ledger\'s Connected apps.</p>' : ''}
+    <p class="q"><b>Main</b> is the time used first (a beam, a phone's line…), <b>Backup</b> a second sensor if the main one misses, <b>Manual</b> a push button or a tap if both miss. <b>Fire to set:</b> press it, then make that channel fire: break the beam, press the button, cross the phone's line or tap. The app sees which uploader and channel fired. When a main sensor and its backup fire together, both are filled in; swap them if they're the wrong way round.</p>
+    ${uploaders !== null && !uploaders.length ? '<p class="q">This app can\'t read any uploaders yet. Check the ledger link: in network mode it needs a read-only key from the ledger\'s Connected apps.</p>' : ''}
     <div><button class="on">Add ${esc(draft.name.trim() || ROLE_NAME[draft.role])}</button></div>
   </form>`;
   return `<div class="flex flex-col gap-3"><h3 class="font-semibold">Timing points</h3>${where}${points}${fromSite}${hand}</div>`;
@@ -739,10 +743,10 @@ function timingSetup(): string {
 
 function stopListening() { listening = null; }
 
-/** Fire to set: wait (up to two minutes) for a beam or button, and fill in the slot from what fired. */
+/** Fire to set: wait (up to two minutes) for a channel to fire, and fill in the slot from what fired. */
 async function listenFor(slot: number) {
   let after: string;
-  try { after = ((await (await fetch('/v1/info/fired')).json()) as FiredResponse).lastSeq; } catch { note('Can\'t listen for the Timys right now. Try again in a moment.', true); return; }
+  try { after = ((await (await fetch('/v1/info/fired')).json()) as FiredResponse).lastSeq; } catch { note('Can\'t listen for the uploaders right now. Try again in a moment.', true); return; }
   const me = { slot, after, until: Date.now() + 120_000 };
   listening = me;
   render();
@@ -750,11 +754,11 @@ async function listenFor(slot: number) {
   for (;;) {
     await new Promise((ok) => setTimeout(ok, 700));
     if (listening !== me) return;
-    if (Date.now() > me.until) { listening = null; note('Nothing fired in two minutes. Check the Timy is on and its uploader is running.', true); render(); return; }
+    if (Date.now() > me.until) { listening = null; note('Nothing fired in two minutes. Check the device is on and its uploader is running.', true); render(); return; }
     let r: FiredResponse;
     try { r = await (await fetch(`/v1/info/fired?after=${me.after}`)).json() as FiredResponse; } catch { continue; }
     if (!r.fired.length) continue;
-    // A beam and its backup in the same housing fire together: wait a moment to catch both.
+    // A main sensor and its backup (two beams in one housing) fire together: wait a moment to catch both.
     if (!firstAt) { firstAt = Date.now(); continue; }
     if (Date.now() - firstAt < 1200) continue;
     listening = null;
@@ -859,7 +863,7 @@ async function recover(v: View, r: Run, p: TimingPoint) {
   const where = (g: RecoverList['crossings'][number]) => (g.runId === r.id ? 'in this cell' : g.bib ? `on bib ${esc(g.bib)}` : g.voided ? 'voided' : `on no boat${g.unplaced ? ` · ${esc(g.unplaced)}` : ''}`);
   const rows = list.crossings.map((g) => {
     const chans = g.channels.length > 1
-      ? g.channels.map((c) => `<button class="ch ${c.kind}${c.used ? ' used' : ''}" data-x="${g.id}" data-seq="${c.seq}" title="${c.kind}: ${esc(c.channel)}">${esc(c.time)}</button>`).join('<span class="q">›</span>')
+      ? g.channels.map((c) => `<button class="ch ${c.kind}${c.used ? ' used' : ''}" data-x="${g.id}" data-seq="${c.seq}" title="${({ primary: 'Main', backup: 'Backup', button: 'Manual', hand: 'Keyed in' } as Record<string, string>)[c.kind] ?? c.kind}: ${esc(c.channel)}">${esc(c.time)}</button>`).join('<span class="q">›</span>')
       : `<button class="ch ${g.kind === 'hand' ? '' : g.kind}" data-x="${g.id}">${g.runId === r.id ? 'In use' : 'Use this'}</button>`;
     return `<div class="rec${g.between ? ' between' : ''}${g.runId === r.id ? ' cur' : ''}"><span class="mono" style="min-width:130px">${esc(g.time)}</span><span class="q" style="min-width:120px">${where(g)}${g.typed ? ` · keyed in by ${esc(g.keyedBy)}: ${esc(g.typed)}` : ''}</span><span class="ml-auto flex flex-wrap items-center gap-1">${chans}</span></div>`;
   }).join('');
@@ -950,7 +954,7 @@ app.addEventListener('input', (e) => {
   if (t.id === 'pName') draft.name = t.value;
   else if (t.dataset.slotCh) draft.slots[Number(t.dataset.slotCh)]!.channel = t.value.trim().toUpperCase();
   else if (t.id === 'pFind') {
-    findTimy = t.value;
+    findUp = t.value;
     // Just the lists, so typing carries on in the box.
     document.querySelectorAll<HTMLSelectElement>('[data-slot-up]').forEach((sel) => { sel.innerHTML = upOptions(draft.slots[Number(sel.dataset.slotUp)]!.uploaderId); });
   }
@@ -1052,7 +1056,7 @@ app.addEventListener('submit', (e) => {
     void act([`t:${s.runId}:${s.pointId}`], (c) => c.keyIn({ ...cellRef(v, s.runId, s.pointId), ...(isTod ? { time: typed } : { runTime: typed }) }), 'Keyed in.').then((ok) => { if (ok) { sel = null; render(); } });
   } else if (f.id === 'pointF') {
     const half = draft.slots.findIndex((s) => !!s.uploaderId !== !!s.channel);
-    if (half >= 0) { note(`${SLOTS[draft.role][half]}: choose its Timy and its channel (or Fire to set).`, true); return; }
+    if (half >= 0) { note(`${SLOTS[draft.role][half]}: choose its uploader and its channel (or Fire to set).`, true); return; }
     const channels = draft.slots.filter((s) => s.uploaderId && s.channel);
     const name = draft.name.trim() || ROLE_NAME[draft.role];
     listening = null;
