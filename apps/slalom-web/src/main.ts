@@ -12,6 +12,7 @@ import {
   type RunResult, type RunSet, type RunTime, SlalomClient, SlalomError, type TimingPoint,
 } from '@apturo-timing/slalom-client';
 import { eventPageSettings } from './eventpage.js';
+import { paddlersPage } from './paddlers.js';
 import { eventPage, eventsList, previewPage } from './public.js';
 import { shell } from './shell.js';
 
@@ -172,6 +173,7 @@ function route() {
   if (j && mode === 'network') { void joinEvent(j[1]!); return; }
   const pv = /^#\/preview\/([0-9a-f-]{36})$/.exec(h);
   if (pv) { void previewPage(pv[1]!); return; }
+  if (h === '#/paddlers') { void paddlersPage(); return; }
   const ep = /^#\/events\/([0-9a-f-]{36})\/page$/.exec(h);
   if (ep) { void eventPageSettings(ep[1]!); return; }
   const m = /^#\/events\/([0-9a-f-]{36})(?:\/sets\/([0-9a-f-]{36}))?/.exec(location.hash);
@@ -181,7 +183,7 @@ function route() {
 
 const bar = (middle = '') => `<header class="flex flex-wrap items-center gap-4 border-b border-line px-6 py-3">
   <a href="#/" class="flex items-baseline gap-2 no-underline text-ink"><span class="font-display text-lg font-bold">Apturo</span><span class="text-sm text-muted">Slalom</span></a>
-  <nav class="flex items-center gap-3 text-sm"><a href="#/events">Events</a>${mode === 'local' || person ? '<a href="#/">Your races</a>' : ''}</nav>
+  <nav class="flex items-center gap-3 text-sm"><a href="#/events">Events</a>${mode === 'local' || person ? '<a href="#/">Your races</a>' : ''}${person ? '<a href="#/paddlers">Your paddlers</a>' : ''}</nav>
   ${middle}
   <span class="flex-1"></span>
   ${mode === 'network'

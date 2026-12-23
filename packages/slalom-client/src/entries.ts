@@ -117,3 +117,51 @@ export const PublicEvent = z.object({
   you: z.object({ role: z.enum(['lead', 'official']).nullable() }).nullable(),
 });
 export type PublicEvent = z.infer<typeof PublicEvent>;
+
+// ---------- paddlers registered with an account ----------
+
+export const Sex = z.enum(['women', 'men']);
+export type Sex = z.infer<typeof Sex>;
+/** How a paddler's name is shown in public: in full, or first name and initial ("Aroha N."). */
+export const ShowAs = z.enum(['full', 'initial']);
+export type ShowAs = z.infer<typeof ShowAs>;
+
+/** A name as the public sees it. */
+export function shownName(name: string, showAs: ShowAs): string {
+  if (showAs === 'full') return name;
+  const parts = name.trim().split(/\s+/);
+  return parts.length < 2 ? parts[0] ?? '' : `${parts[0]} ${parts.at(-1)![0]!.toUpperCase()}.`;
+}
+
+/** One of your paddlers: you, or a child you enter. */
+export const MyPaddler = z.object({
+  id: z.string(),
+  name: z.string(),
+  club: z.string(),
+  birthDate: z.string().nullable(),
+  sex: Sex.nullable(),
+  showAs: ShowAs,
+  /** You yourself, rather than your child. */
+  self: z.boolean(),
+  version: z.int(),
+});
+export type MyPaddler = z.infer<typeof MyPaddler>;
+
+const BirthDate = z.iso.date().refine((d) => d >= '1900-01-01' && d <= new Date().toISOString().slice(0, 10), { message: 'That date of birth can\'t be right' });
+
+export const PaddlerRequest = z.object({
+  name: z.string().trim().min(1).max(60),
+  club: Text(60).default(''),
+  birthDate: BirthDate,
+  sex: Sex,
+  showAs: ShowAs.default('full'),
+  self: z.boolean().default(false),
+});
+export type PaddlerRequest = z.input<typeof PaddlerRequest>;
+export const UpdatePaddlerRequest = PaddlerRequest.extend({ version: z.int().min(1) });
+export type UpdatePaddlerRequest = z.input<typeof UpdatePaddlerRequest>;
+
+/** A one-time code that moves a paddler (a child old enough to have their own account) to whoever uses it. */
+export const TransferCode = z.object({ code: z.string(), expiresAt: z.string() });
+export type TransferCode = z.infer<typeof TransferCode>;
+export const ClaimRequest = z.object({ code: z.string().trim().min(6).max(40) });

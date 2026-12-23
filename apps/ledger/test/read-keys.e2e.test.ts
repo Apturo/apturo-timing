@@ -105,6 +105,24 @@ describe('read-only keys (Connect a slalom app)', () => {
     expect(k.lastUsedAt).not.toBeNull();
   });
 
+  it('say which accounts were deleted since a time (ids only), so a signed-in app can forget them', async () => {
+    const key = await newKey({ name: 'Forgetful app', allUploaders: true });
+    const before = new Date(Date.now() - 1000).toISOString();
+    const carl = new Browser();
+    await carl.call('POST', '/v1/auth/signup', { displayName: 'Carl', email: 'carl@example.org' });
+    const token = t.mail.sent.map((m) => /#\/signup\/([A-Za-z0-9_-]+)/.exec(m.text)?.[1]).filter(Boolean).pop()!;
+    await carl.register(new SoftAuthenticator(PUBLIC), { token, displayName: 'Carl' });
+    const me = (await carl.call('GET', '/v1/auth/me')).json;
+    expect((await carl.call('DELETE', '/v1/auth/me')).status).toBeLessThan(300);
+    const r = await reader(key).deletedAccounts(before);
+    expect(r.accounts).toEqual([me.user.id]);
+    expect(Date.parse(r.until)).toBeGreaterThan(Date.parse(before));
+    expect((await reader(key).deletedAccounts(r.until)).accounts).toEqual([]);
+    expect(JSON.stringify(r)).not.toContain('carl');
+    const e = await reader(key).deletedAccounts('not a time').then(() => null, (x: unknown) => x);
+    expect(e).toBeInstanceOf(LedgerError);
+  });
+
   it("read sites and their setups, but only setups using uploaders they may read", async () => {
     const site = (await bea.call('POST', '/v1/console/sites', { name: 'Mangahao', timeZone: 'Pacific/Auckland' })).json;
     const col = (id: string, name: string, role: string, channels: { uploaderId: string; channel: string }[]) => ({ id, name, role, channels, hidden: false });

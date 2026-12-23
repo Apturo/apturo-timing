@@ -371,3 +371,10 @@ export const ReadableSite = z.object({
   })),
 });
 export type ReadableSite = z.infer<typeof ReadableSite>;
+
+/**
+ * Accounts deleted after a time (the ledger's `sub` for each, as Sign in with Apturo gives it), so
+ * an app that signs people in can delete what it keeps about them too. `until`: ask again from here.
+ */
+export const DeletedAccounts = z.object({ accounts: z.array(z.string()), until: z.string() });
+export type DeletedAccounts = z.infer<typeof DeletedAccounts>;

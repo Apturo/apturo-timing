@@ -50,6 +50,13 @@
       "when": 1798066916805,
       "tag": "0006_event_pages",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798067784981,
+      "tag": "0007_paddlers",
+      "breakpoints": true
     }
   ]
 }
