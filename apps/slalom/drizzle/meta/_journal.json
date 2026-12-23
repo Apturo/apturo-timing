@@ -36,6 +36,13 @@
       "when": 1797985915932,
       "tag": "0004_people",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797990048010,
+      "tag": "0005_sites",
+      "breakpoints": true
     }
   ]
 }

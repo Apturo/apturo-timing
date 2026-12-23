@@ -33,8 +33,18 @@ export const EventSummary = z.object({
   liveVersion: z.int(),
   /** Network mode, in the events list: your role on it (null for an operator who isn't on it). */
   myRole: z.enum(['lead', 'official']).nullable().optional(),
+  /** Where it's raced (a site in the ledger), and the site's setup its timing points came from. */
+  siteId: z.string().nullable().default(null),
+  siteName: z.string().nullable().default(null),
+  configId: z.string().nullable().default(null),
+  configName: z.string().nullable().default(null),
+  configVersion: z.int().nullable().default(null),
 });
 export type EventSummary = z.infer<typeof EventSummary>;
+
+/** A site's saved setup in the ledger (Sites › configurations): its timing points come from its columns. */
+export const ConfigRef = z.object({ siteId: z.uuid(), configId: z.uuid() });
+export type ConfigRef = z.infer<typeof ConfigRef>;
 
 export const TimingPoint = z.object({
   id: z.string(), name: z.string(), role: Role, channels: z.array(ChannelRef), position: z.number(), version: z.int(),
@@ -189,7 +199,9 @@ export const CreateEventRequest = z.object({
   timeZone: z.string().max(64).optional(),
   /** Copy another event's timing points, classes and sets (with their courses), never its runs. */
   copyFrom: z.uuid().optional(),
-});
+  /** Or take the timing points from a site's setup in the ledger (and the site's time zone). */
+  fromConfig: ConfigRef.optional(),
+}).refine((r) => !(r.copyFrom && r.fromConfig), { message: 'Copy another race or use a site\'s setup, not both', path: ['fromConfig'] });
 export type CreateEventRequest = z.input<typeof CreateEventRequest>;
 
 /** Change one cell: which field, the new value, and the version you saw. */

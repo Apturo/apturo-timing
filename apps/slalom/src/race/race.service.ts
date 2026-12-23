@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type { ReadableSite } from '@apturo-timing/ledger-client';
 import {
   delayFrom, fillBibs, nextBib, parseBibList, parseClock, parseEntryList, parseMinutes, renumber, type Row, scheduleFrom,
 } from '@apturo-timing/race-sheet';
@@ -8,10 +9,11 @@ import {
   type CreateEventRequest, type CreatePointRequest, type CreateSetRequest, type EntryRow, type EventDetail, type EventSummary, type Gate,
   Role, type Run, RunStatus, type RunSet, Sched, type Section, type SlalomClass, type TimingPoint,
 } from '@apturo-timing/slalom-client';
-import { asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { DB, type Db } from '../db/db.module.js';
-import { classes, events, gates, paddlers, runs, sections, sets, timingPoints } from '../db/schema.js';
+import { classes, events, gates, paddlers, runs, runTimes, sections, sets, timingPoints } from '../db/schema.js';
+import { LedgerLink } from '../ledger-link.js';
 import { PenaltiesService } from '../penalties/penalties.service.js';
 import { ChangeBus } from '../times/bus.js';
 import { TimesService } from '../times/times.service.js';
@@ -24,6 +26,7 @@ type PaddlerRow = typeof paddlers.$inferSelect;
 const toEvent = (e: EventRow): EventSummary => ({
   id: e.id, name: e.name, date: e.date, timeZone: e.timeZone, liveSetId: e.liveSetId, createdBy: e.createdBy,
   createdAt: e.createdAt.toISOString(), version: e.version, liveVersion: e.liveVersion,
+  siteId: e.siteId, siteName: e.siteName, configId: e.configId, configName: e.configName, configVersion: e.configVersion,
 });
 const toPoint = (p: typeof timingPoints.$inferSelect): TimingPoint => ({
   id: p.id, name: p.name, role: p.role, channels: p.channels, position: p.position, version: p.version,
@@ -70,7 +73,10 @@ function course(c: z.output<typeof Course>): { gates: Gate[]; sections: Section[
 
 @Injectable()
 export class RaceService {
-  constructor(@Inject(DB) private readonly db: Db, private readonly times: TimesService, private readonly bus: ChangeBus, private readonly penalties: PenaltiesService) {}
+  constructor(
+    @Inject(DB) private readonly db: Db, private readonly times: TimesService, private readonly bus: ChangeBus,
+    private readonly penalties: PenaltiesService, private readonly ledger: LedgerLink,
+  ) {}
 
   // ---------- reading ----------
 
@@ -136,19 +142,69 @@ export class RaceService {
   // ---------- events ----------
 
   async createEvent(actor: string, req: z.output<typeof CreateEventRequest>): Promise<EventDetail> {
+    const setup = req.fromConfig ? await this.siteSetup(req.fromConfig) : null;
     const id = await this.db.transaction(async (tx) => {
-      const [e] = await tx.insert(events).values({ name: req.name, date: req.date ?? null, timeZone: req.timeZone ?? null, createdBy: actor }).returning();
+      const [e] = await tx.insert(events).values({
+        name: req.name, date: req.date ?? null, timeZone: req.timeZone ?? setup?.site.timeZone ?? null, createdBy: actor,
+      }).returning();
       const who: Who = { eventId: e!.id, actor, reason: 'created' };
       await record(tx, who, cellKey('event', e!.id), null, { name: req.name }, 1);
       if (req.copyFrom) await this.copySetup(tx, req.copyFrom, e!.id, who);
+      if (setup) await this.writeSiteSetup(tx, e!.id, setup, who);
       return e!.id;
     });
     return this.detail(id);
   }
 
+  /** Timing points from a site's setup in the ledger, for a race that has none yet. */
+  async useSiteSetup(eventId: string, actor: string, ref: { siteId: string; configId: string }): Promise<EventDetail> {
+    const setup = await this.siteSetup(ref);
+    await this.db.transaction(async (tx) => {
+      await this.eventRow(tx, eventId);
+      const [n] = await tx.select({ n: sql<number>`count(*)::int` }).from(timingPoints).where(eq(timingPoints.eventId, eventId));
+      if (n!.n > 0) throw new ConflictException('This race has timing points already. Remove them first to use a site\'s setup instead.');
+      await this.writeSiteSetup(tx, eventId, setup, { eventId, actor, reason: 'added' });
+    });
+    this.bus.changed(eventId);
+    return this.detail(eventId);
+  }
+
+  /** A site and one of its setups, read fresh from the ledger (never taken from the browser). */
+  private async siteSetup(ref: { siteId: string; configId: string }): Promise<{ site: ReadableSite; config: ReadableSite['configs'][number] }> {
+    let list: ReadableSite[];
+    try {
+      list = await this.ledger.client.readableSites();
+    } catch {
+      this.ledger.wake();
+      throw new BadGatewayException('Can\'t read the site\'s setup from the ledger right now. If it was asleep it\'s starting: try again in a minute.');
+    }
+    const site = list.find((s) => s.id === ref.siteId);
+    const config = site?.configs.find((c) => c.id === ref.configId);
+    if (!site || !config) throw new NotFoundException('That site\'s setup isn\'t in the ledger, or uses Timys this app can\'t read');
+    return { site, config };
+  }
+
+  /** Each of the setup's time columns (but ignored ones) becomes a timing point, with its channels in the same order. */
+  private async writeSiteSetup(tx: Tx, eventId: string, s: { site: ReadableSite; config: ReadableSite['configs'][number] }, who: Who): Promise<void> {
+    const cols = s.config.columns.filter((c) => c.role !== 'ignored');
+    if (cols.length) {
+      await tx.insert(timingPoints).values(cols.map((c, i) => ({
+        eventId, name: c.name.trim().slice(0, 40) || c.role, role: c.role as 'start' | 'split' | 'finish', channels: c.channels, position: i + 1,
+      })));
+    }
+    await tx.update(events).set({
+      siteId: s.site.id, siteName: s.site.name, configId: s.config.id, configName: s.config.name, configVersion: s.config.version,
+    }).where(eq(events.id, eventId));
+    await record(tx, who, cellKey('event', eventId, 'setup'), null, { site: s.site.name, setup: s.config.name, version: s.config.version }, null);
+  }
+
   /** Another event's timing points, classes and sets (with their courses), never its runs. */
   private async copySetup(tx: Tx, fromId: string, toId: string, who: Who): Promise<void> {
-    await this.eventRow(tx, fromId);
+    const from = await this.eventRow(tx, fromId);
+    // Same place, same setup: it still says where its timing points came from.
+    await tx.update(events).set({
+      siteId: from.siteId, siteName: from.siteName, configId: from.configId, configName: from.configName, configVersion: from.configVersion,
+    }).where(eq(events.id, toId));
     const pts = await tx.select().from(timingPoints).where(eq(timingPoints.eventId, fromId));
     if (pts.length) await tx.insert(timingPoints).values(pts.map((p) => ({ eventId: toId, name: p.name, role: p.role, channels: p.channels, position: p.position })));
     const cls = await tx.select().from(classes).where(eq(classes.eventId, fromId));
@@ -185,8 +241,14 @@ export class RaceService {
   async addPoint(eventId: string, actor: string, req: z.output<typeof CreatePointRequest>): Promise<TimingPoint> {
     await this.eventRow(this.db, eventId);
     return this.db.transaction(async (tx) => {
-      const [m] = await tx.select({ p: sql<number>`coalesce(max(${timingPoints.position}), 0)` }).from(timingPoints).where(eq(timingPoints.eventId, eventId));
-      const [p] = await tx.insert(timingPoints).values({ eventId, name: req.name, role: req.role, channels: req.channels, position: Number(m?.p ?? 0) + 1 }).returning();
+      // In course order: a new start goes after the starts, a split after the splits (before the finish), a finish at the end.
+      const order = { start: 0, split: 1, finish: 2 } as const;
+      const have = await tx.select({ role: timingPoints.role, position: timingPoints.position }).from(timingPoints)
+        .where(eq(timingPoints.eventId, eventId)).orderBy(asc(timingPoints.position));
+      const before = have.filter((x) => order[x.role] <= order[req.role]).at(-1);
+      const after = have.find((x) => x.position > (before?.position ?? -Infinity) && order[x.role] > order[req.role]);
+      const position = before && after ? (before.position + after.position) / 2 : after ? after.position - 1 : (have.at(-1)?.position ?? 0) + 1;
+      const [p] = await tx.insert(timingPoints).values({ eventId, name: req.name, role: req.role, channels: req.channels, position }).returning();
       await record(tx, { eventId, actor, reason: 'added' }, cellKey('point', p!.id), null, { name: req.name, role: req.role, channels: req.channels }, 1);
       return toPoint(p!);
     });
@@ -215,6 +277,9 @@ export class RaceService {
       const [row] = await tx.select().from(timingPoints).where(eq(timingPoints.id, id)).for('update');
       if (!row) return;
       if (row.version !== version) throw new ConflictException({ message: `${p.name} was changed a moment ago. Check it and try again.` });
+      // Its times would go with it: never while a boat has one there.
+      const [t] = await tx.select({ n: sql<number>`count(*)::int` }).from(runTimes).where(and(eq(runTimes.pointId, id), isNotNull(runTimes.time)));
+      if (t!.n > 0) throw new ConflictException({ message: `${p.name} has times on ${t!.n} boat${t!.n === 1 ? '' : 's'}, so it can't be removed. Change its channels instead.` });
       await tx.delete(timingPoints).where(eq(timingPoints.id, id));
       await record(tx, { eventId: p.eventId, actor, reason: 'removed' }, cellKey('point', id), { name: p.name, role: p.role }, null, null);
     });

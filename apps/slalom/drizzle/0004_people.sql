@@ -53,4 +53,8 @@ ALTER TABLE "slalom"."sessions" ADD CONSTRAINT "sessions_person_id_people_id_fk"
 CREATE INDEX "event_people_person_idx" ON "slalom"."event_people" USING btree ("person_id");--> statement-breakpoint
 CREATE INDEX "sessions_person_idx" ON "slalom"."sessions" USING btree ("person_id");--> statement-breakpoint
 CREATE INDEX "cell_history_actor_idx" ON "slalom"."cell_history" USING btree ("event_id","actor_id","seq");--> statement-breakpoint
-UPDATE "slalom"."cell_history" SET "actor_id" = "actor" WHERE "actor_id" IS NULL;
+-- Earlier history (all of it from local mode) keeps its typed name as the actor. History is
+-- append-only, so the trigger stands aside for just this backfill.
+ALTER TABLE "slalom"."cell_history" DISABLE TRIGGER "cell_history_no_update";--> statement-breakpoint
+UPDATE "slalom"."cell_history" SET "actor_id" = "actor" WHERE "actor_id" IS NULL;--> statement-breakpoint
+ALTER TABLE "slalom"."cell_history" ENABLE TRIGGER "cell_history_no_update";

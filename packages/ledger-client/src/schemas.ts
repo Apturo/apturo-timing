@@ -325,5 +325,37 @@ export const ReadableUploader = z.object({
   device: z.string().nullable(),
   /** When its newest impulse arrived. */
   lastImpulseAt: z.string().nullable(),
+  /** The sites it's used at (linked by its keepers, or in a site's setup). */
+  siteIds: z.array(z.string()).default([]),
+  /** With ?person=: whether that person keeps it (registered it, or was made one of its admins). */
+  yours: z.boolean().optional(),
 });
 export type ReadableUploader = z.infer<typeof ReadableUploader>;
+
+/** A time column of a site's setup: a name, a role and its channels in priority order (beam, backup beam, button). */
+export const ReadableColumn = z.object({
+  name: z.string(),
+  role: z.enum(['start', 'split', 'finish', 'ignored']),
+  channels: z.array(z.object({ uploaderId: z.string(), channel: z.string() })),
+});
+export type ReadableColumn = z.infer<typeof ReadableColumn>;
+
+/**
+ * A site as an app with a read-only key sees it (GET /v1/read/sites): where races are held, and
+ * its saved setups (configurations), each with its uploaders and time columns. Only setups whose
+ * uploaders the key may all read are listed.
+ */
+export const ReadableSite = z.object({
+  id: z.string(),
+  name: z.string(),
+  location: z.string().nullable(),
+  timeZone: z.string().nullable(),
+  configs: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    version: z.int(),
+    uploaderIds: z.array(z.string()),
+    columns: z.array(ReadableColumn),
+  })),
+});
+export type ReadableSite = z.infer<typeof ReadableSite>;

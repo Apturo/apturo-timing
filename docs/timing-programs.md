@@ -30,7 +30,8 @@ The ledger has a plain HTTP API ([reference](../apps/ledger/README.md#api)). A p
 | --- | --- |
 | `GET /v1/impulses?afterSeq=&uploaderId=&limit=` | Impulses in order, with `nextAfterSeq` for paging |
 | `GET /v1/impulses/stream?afterSeq=&uploaderId=` | Server-sent events: everything after `afterSeq`, then each new impulse as it's stored (`impulse.received`), with a `ping` now and then |
-| `GET /v1/read/uploaders` | The uploaders your key can read, with when each last sent an impulse |
+| `GET /v1/read/uploaders` | The uploaders your key can read, with when each last sent an impulse and the sites they're used at |
+| `GET /v1/read/sites` | Sites and their saved setups: which uploader and channels are the start, splits and finish |
 
 Each impulse looks like this:
 

@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import {
-  AddRunsRequest, CellChange, CreateClassRequest, CreateEventRequest, CreatePointRequest, CreateSetRequest, DelayRequest, HistorySeq,
+  AddRunsRequest, CellChange, ConfigRef, CreateClassRequest, CreateEventRequest, CreatePointRequest, CreateSetRequest, DelayRequest, HistorySeq,
   MoveRunRequest, RenumberRequest, SetCourseRequest, SetLiveRequest, StartTimesRequest,
 } from '@apturo-timing/slalom-client';
 import type { Request } from 'express';
@@ -67,6 +67,13 @@ export class RaceController {
   @EventOf('event', 'params.id')
   addPoint(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(CreatePointRequest)) b: z.output<typeof CreatePointRequest>) {
     return this.race.addPoint(id, this.who(req), b);
+  }
+
+  /** Timing points from a site's setup in the ledger, for a race with none yet. */
+  @Post('events/:id/points/from-config')
+  @EventOf('event', 'params.id')
+  useConfig(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(ConfigRef)) b: z.output<typeof ConfigRef>) {
+    return this.race.useSiteSetup(id, this.who(req), b);
   }
 
   @Patch('points/:id')

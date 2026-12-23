@@ -9,7 +9,7 @@ The slalom app's web page: the races list and the **timing shed's run sheet**. T
 - **Live:** the page follows `GET /v1/events/:id/changes` and fetches the event again when anything changes. Cells someone else just changed light up blue for a few seconds. A change someone else got to first is refused with a note saying what's there now.
 - **Undo** (or Ctrl+Z) takes back your own last change.
 - **Signing in:** in local mode you type your name. In network mode you **Sign in with Apturo** (on the ledger, with your passkey) and see the races you're on. A race's leads share an **officials' link** under Setup › People, and anyone signed in who opens it joins the race.
-- **Setup:** timing points (a Timy from the ledger and its channels in priority order), each run's course (gates and sections), and pasting a start list from Excel with classes.
+- **Setup:** timing points, each run's course (gates and sections), and pasting a start list from Excel with classes. Timing points come from a **site's setup** in the ledger (chosen when making the race, or in Setup while it has none), or are added by hand: a start or finish has a beam, a backup beam and a button, a split a beam, each a Timy and a channel. **Fire to set** fills one in: press it, break that beam or press that button, and the app finds which Timy and channel it was (a beam and its backup firing together fill both). The Timy lists put yours first (the ones you keep in the ledger), then those used at the race's site, then the rest, found by name.
 
 ## Development
 
