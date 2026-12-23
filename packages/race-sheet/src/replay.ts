@@ -505,7 +505,7 @@ export function orderWarnings(r: Replay, row: Row, visible: SheetColumn[]): Map<
     if (tm[j] === null) {
       if (row.status || r.dns.has(row.id)) return;
       const later = ord.find((_, k) => k > j && tm[k] !== null);
-      if (later) add(c, `No ${c.name} time, but ${later.name} has one: the ${c.name} beam probably missed this boat`, 'missed');
+      if (later) add(c, `No ${c.name} time, but ${later.name} has one: the ${c.name} probably missed this boat`, 'missed');
       return;
     }
     for (let i = 0; i < j; i++) {

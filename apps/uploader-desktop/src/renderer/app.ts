@@ -878,7 +878,7 @@ async function renderLive(id: string | null): Promise<void> {
     <div class="card" id="livestrip"></div>
     <div class="card">
       <div class="actions mt0"><button class="big primary" id="sendtest">Send a test impulse</button><span id="testmsg"></span></div>
-      <p class="small muted">It goes from this computer to the ledger the same way as a time from the Timy, on its own channel, TEST. In the console it shows in Beam activity and under Uploaders when you press Identify. It never goes on a race sheet, so it's safe to send during a race.</p>
+      <p class="small muted">It goes from this computer to the ledger the same way as a time from the Timy, on its own channel, TEST. In the console it shows in the Activity view and under Uploaders when you press Identify. It never goes on a race sheet, so it's safe to send during a race.</p>
     </div>
     <h2>Impulses</h2>
     <table class="feed"><thead><tr><th>Received</th><th>Channel</th><th>Timy time</th><th>No.</th><th>Ledger</th></tr></thead><tbody id="feedrows"></tbody></table>
@@ -941,7 +941,7 @@ function testProgress(e: FeedEntry): void {
   const ms = Date.parse(e.deliveredAt!) - liveTest.at;
   const took = ms < 100 ? 'under 0.1' : (ms / 1000).toFixed(1);
   testMsg(e.status === 'created' || e.status === 'duplicate'
-    ? `<span class="ok"><b>✓ It reached the ledger</b> in ${took} s.</span> Look for channel TEST in the console's Beam activity.`
+    ? `<span class="ok"><b>✓ It reached the ledger</b> in ${took} s.</span> Look for channel TEST in the console's Activity view.`
     : '<span class="red">The ledger refused it. See the log.</span>');
   liveTest = null;
 }

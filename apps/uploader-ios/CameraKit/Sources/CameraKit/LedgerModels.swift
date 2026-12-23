@@ -6,7 +6,7 @@ public enum CameraChannel {
   public static let line = "C0"
   /// The Tap button: a time recorded by hand.
   public static let tap = "C1"
-  /// Test impulses (the ledger shows them in beam activity, never on a race sheet).
+  /// Test impulses (the ledger shows them in the Activity view, never on a race sheet).
   public static let test = "TEST"
 }
 

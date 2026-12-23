@@ -42,7 +42,7 @@ There's **no device entity**. The ledger only knows uploaders; what's behind one
 - **Anyone can see any uploader:** its name, notes, device, status and the sites it's used at. Anyone can add it to an event; that only reads its times.
 - **Only its admins can change it:** rename, edit notes and device, set where it's used, add or remove admins, manage keys, retire it. An uploader always keeps at least one admin.
 - **Anyone can clone an uploader.** The clone copies its name, notes, device and "used at" sites; it gets its own key and the person cloning is its admin. It never shares the original's key or impulses. If you want an uploader to be different, clone it.
-- **Only admins see keys.** Beam activity and raw impulses are visible to anyone using the uploader on an event.
+- **Only admins see keys.** Activity view and raw impulses are visible to anyone using the uploader on an event.
 
 ### Identifier
 

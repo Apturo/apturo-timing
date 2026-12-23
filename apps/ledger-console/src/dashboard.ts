@@ -176,7 +176,7 @@ export function initDashboard(ctx: DashboardContext) {
           <span class="flex flex-wrap gap-1.5">${statusTags(u, liveOn(u.id))}</span>
           <span class="text-xs text-muted">${[u.device, u.status ? `checked in ${ago(u.status.checkedInAt)}` : null, `last impulse ${ago(u.lastImpulseAt)}`].filter(Boolean).map(esc).join(' · ')}</span></a>`).join('')
         + (sortedUps.length > 6 ? `<p class="m-0 text-xs text-muted">and ${sortedUps.length - 6} more</p>` : '')
-        : `<p class="m-0 text-sm text-muted">None yet. Start Apturo Uploader on the computer beside the Timy, then type its pairing code on the Uploaders page.</p>`}
+        : `<p class="m-0 text-sm text-muted">None yet. Start Apturo Uploader on the computer beside your timing device, or Apturo Uploader on an iPhone, then type its pairing code on the Uploaders page.</p>`}
     </section>`;
 
     return `<div class="flex flex-col gap-8">${head}${tiles}
@@ -212,11 +212,11 @@ export function initDashboard(ctx: DashboardContext) {
       if (gaps.length) {
         const n = gaps.reduce((t, g) => t + g.to - g.from + 1, 0);
         const when = gaps.map((g) => ago(g.noticedAt)).join(', ');
-        out.push({ title: `${esc(u.name)} missed impulses ${gaps.map(range).join(', ')}`, detail: esc(`${plural(n, 'impulse')} the Timy fired never reached the uploader (${when}). Find them in the Timy's memory or printout, or clear the warning if they don't matter.`), href: at, action: 'Open uploader', serious: true, extra: clearMissedBtn(u, esc, 'btn btn-secondary h-9') });
+        out.push({ title: `${esc(u.name)} missed impulses ${gaps.map(range).join(', ')}`, detail: esc(`${plural(n, 'impulse')} the device fired never reached the uploader (${when}). Find them in the device's memory or printout, or clear the warning if they don't matter.`), href: at, action: 'Open uploader', serious: true, extra: clearMissedBtn(u, esc, 'btn btn-secondary h-9') });
       }
       const off = s?.online ? s.clockOffsetMs : null;
       if (off !== null && off !== undefined && Math.abs(off) > CLOCK_OFF_MS) {
-        out.push({ title: `${esc(u.name)}'s clock is ${esc(clockText(u) ?? '')}`, detail: 'Run times are fine. Sync it if the time of day matters, or before racing with a second Timy.', href: at, action: 'Open uploader', serious: false });
+        out.push({ title: `${esc(u.name)}'s clock is ${esc(clockText(u) ?? '')}`, detail: 'Run times are fine. Sync it if the time of day matters, or before racing with a second device.', href: at, action: 'Open uploader', serious: false });
       }
     }
     for (const e of unfinished) {

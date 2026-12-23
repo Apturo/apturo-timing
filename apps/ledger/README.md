@@ -205,7 +205,7 @@ An impulse as posted:
 
 `identifier` is optional (up to 64 characters): who or what crossed, when the device knows, such as a bib read by a camera or a chip number.
 
-Common flags: `manual` (manual impulse on the device), `keyed` (time keyed in by a person), `cleared`, `invalid`, `test` (a test impulse from an uploader's Test button, on channel `TEST`: stored and shown in beam activity, never put on a race sheet). The schemas live in [`packages/ledger-client`](../../packages/ledger-client), which also has a typed client.
+Common flags: `manual` (manual impulse on the device), `keyed` (time keyed in by a person), `cleared`, `invalid`, `test` (a test impulse from an uploader's Test button, on channel `TEST`: stored and shown in the Activity view, never put on a race sheet). The schemas live in [`packages/ledger-client`](../../packages/ledger-client), which also has a typed client.
 
 ## Database
 

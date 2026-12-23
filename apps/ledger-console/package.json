@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "description": "The ledger's web page: race sheets for pairing impulses with bibs, and a beam activity view.",
+  "description": "The ledger's web page: race sheets for pairing impulses with bibs, and an Activity view.",
   "type": "module",
   "scripts": {
     "dev": "vite",
