@@ -1,0 +1,134 @@
+import { randomUUID } from 'node:crypto';
+import { LedgerClient } from '@apturo-timing/ledger-client';
+import { startTestLedger, type TestLedger } from '@apturo-timing/ledger/testing';
+import { ConsoleClient } from '@apturo-timing/race-sheet';
+import { SlalomClient, SlalomError } from '@apturo-timing/slalom-client';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { startTestSlalom, type TestSlalom } from '../src/testing.js';
+import { Placer } from '../src/times/placer.js';
+
+/** Setting up a race's timing from what the ledger knows: a site's setup, and fire to identify. */
+let ledger: TestLedger;
+let s: TestSlalom;
+let ann: SlalomClient;
+let shed: { id: string; timy: LedgerClient };
+let site: { id: string };
+let wired: { id: string; version: number };
+
+beforeAll(async () => {
+  ledger = await startTestLedger();
+  s = await startTestSlalom({ LEDGER_URL: ledger.url });
+  ann = new SlalomClient({ baseUrl: s.url, actor: 'Ann' });
+  const up = await ledger.admin().createUploader({ name: 'Shed Timy' });
+  shed = { id: up.uploader.id, timy: new LedgerClient({ baseUrl: ledger.url, token: up.key.key }) };
+  const consoleApi = new ConsoleClient({ baseUrl: ledger.url, actor: 'Ann' });
+  site = await consoleApi.createSite({ name: 'Mangahao', timeZone: 'Pacific/Auckland' });
+  const ch = (channel: string) => ({ uploaderId: shed.id, channel });
+  wired = await consoleApi.createConfig(site.id, {
+    name: 'Wired shed', uploaderIds: [shed.id],
+    columns: [
+      { id: 'start', name: 'Start', role: 'start', channels: [ch('C0'), ch('C1'), ch('C2')], hidden: false },
+      { id: 'spare', name: 'Spare', role: 'ignored', channels: [ch('C4')], hidden: false },
+      { id: 'split', name: 'Gate 9', role: 'split', channels: [ch('C3')], hidden: false },
+      { id: 'finish', name: 'Finish', role: 'finish', channels: [ch('C5'), ch('C6'), ch('C7')], hidden: false },
+    ],
+  });
+});
+afterAll(async () => { await s?.close(); await ledger?.close(); });
+
+const refused = async (p: Promise<unknown>): Promise<SlalomError> => {
+  const e = await p.then(() => null, (x: unknown) => x);
+  expect(e).toBeInstanceOf(SlalomError);
+  return e as SlalomError;
+};
+const get = async (path: string): Promise<any> => (await fetch(`${s.url}${path}`, { headers: { 'x-actor': 'Ann' } })).json();
+
+describe("a race from a site's setup", () => {
+  it('lists the sites and their setups the app can read', async () => {
+    const sites = await get('/v1/info/sites');
+    expect(sites).toEqual([expect.objectContaining({ id: site.id, name: 'Mangahao', timeZone: 'Pacific/Auckland', configs: [expect.objectContaining({ id: wired.id, name: 'Wired shed' })] })]);
+  });
+
+  it('takes its timing points (with channels in order), site and time zone from the setup', async () => {
+    const d = await ann.createEvent({ name: 'Club race', date: '2026-12-27', fromConfig: { siteId: site.id, configId: wired.id } });
+    expect(d.points.map((p) => [p.name, p.role, p.channels.map((c) => c.channel).join(' › ')])).toEqual([
+      ['Start', 'start', 'C0 › C1 › C2'], ['Gate 9', 'split', 'C3'], ['Finish', 'finish', 'C5 › C6 › C7'],
+    ]);
+    expect(d.points.every((p) => p.channels.every((c) => c.uploaderId === shed.id))).toBe(true);
+    expect(d.event).toMatchObject({ siteId: site.id, siteName: 'Mangahao', configId: wired.id, configName: 'Wired shed', configVersion: wired.version, timeZone: 'Pacific/Auckland' });
+
+    // A copy of that race is at the same place, with the same setup.
+    const copy = await ann.createEvent({ name: 'Club race 2', copyFrom: d.event.id });
+    expect(copy.event).toMatchObject({ siteName: 'Mangahao', configName: 'Wired shed' });
+    expect(copy.points).toHaveLength(3);
+  });
+
+  it('can be used later by a race with no timing points, but never on top of some', async () => {
+    const bare = await ann.createEvent({ name: 'Set up later' });
+    const d = await ann.useConfig(bare.event.id, { siteId: site.id, configId: wired.id });
+    expect(d.points.map((p) => p.name)).toEqual(['Start', 'Gate 9', 'Finish']);
+    expect(d.event.siteName).toBe('Mangahao');
+    expect((await refused(ann.useConfig(bare.event.id, { siteId: site.id, configId: wired.id }))).status).toBe(409);
+  });
+
+  it("refuses a setup that isn't in the ledger, and copying and a setup at once", async () => {
+    expect((await refused(ann.createEvent({ name: 'Nope', fromConfig: { siteId: site.id, configId: randomUUID() } }))).status).toBe(404);
+    const other = await ann.createEvent({ name: 'Other' });
+    expect((await refused(ann.createEvent({ name: 'Both', copyFrom: other.event.id, fromConfig: { siteId: site.id, configId: wired.id } }))).status).toBe(400);
+  });
+
+  it('lists uploaders with the sites they are used at', async () => {
+    expect((await get('/v1/info/uploaders')).find((u: any) => u.id === shed.id)).toMatchObject({ name: 'Shed Timy', siteIds: [site.id] });
+  });
+});
+
+describe('adding a timing point by hand', () => {
+  it('puts it in course order: a split goes before the finish', async () => {
+    const d = await ann.createEvent({ name: 'Order test', fromConfig: { siteId: site.id, configId: wired.id } });
+    await ann.addPoint(d.event.id, { name: 'Gate 12', role: 'split', channels: [{ uploaderId: shed.id, channel: 'C4' }] });
+    await ann.addPoint(d.event.id, { name: 'Backup finish', role: 'finish', channels: [] });
+    await ann.addPoint(d.event.id, { name: 'Second start', role: 'start', channels: [] });
+    expect((await ann.event(d.event.id)).points.map((p) => p.name)).toEqual(['Start', 'Second start', 'Gate 9', 'Gate 12', 'Finish', 'Backup finish']);
+    const bare = await ann.createEvent({ name: 'Finish first' });
+    await ann.addPoint(bare.event.id, { name: 'Finish', role: 'finish', channels: [] });
+    await ann.addPoint(bare.event.id, { name: 'Start', role: 'start', channels: [] });
+    expect((await ann.event(bare.event.id)).points.map((p) => p.name)).toEqual(['Start', 'Finish']);
+  });
+});
+
+describe('removing a timing point', () => {
+  it("is refused while a boat has a time there (its times would go with it)", async () => {
+    const d = await ann.createEvent({ name: 'Remove test', fromConfig: { siteId: site.id, configId: wired.id } });
+    const { set } = await ann.addSet(d.event.id, { name: 'Run 1' });
+    await ann.addRuns(set.id, { text: 'Bib\tName\n11\tAroha Ngata' });
+    await ann.setLive(d.event.id, set.id, d.event.liveVersion);
+    const r = await shed.timy.postImpulses({ impulses: [{ id: randomUUID(), channel: 'C0', deviceTime: '10:00:00.0000', flags: [] }] });
+    const placer = s.app.get(Placer);
+    for (let i = 0; i < 200 && placer.lastSeq < BigInt(r.results[0]!.seq!); i++) await new Promise((ok) => setTimeout(ok, 25));
+    const start = d.points.find((p) => p.name === 'Start')!, gate = d.points.find((p) => p.name === 'Gate 9')!;
+    const e = await refused(ann.removePoint(start.id, start.version));
+    expect(e.status).toBe(409);
+    expect(e.message).toMatch(/Start has times on 1 boat/);
+    await ann.removePoint(gate.id, gate.version);
+    expect((await ann.event(d.event.id)).points.map((p) => p.name)).toEqual(['Start', 'Finish']);
+  });
+});
+
+describe('fire to identify', () => {
+  it('says which uploader and channel fired since you started waiting, never the time, and ignores test impulses', async () => {
+    const start = await get('/v1/info/fired');
+    expect(start.fired).toEqual([]);
+    const r = await shed.timy.postImpulses({ impulses: [
+      { id: randomUUID(), channel: 'C6', deviceTime: '10:00:01.1234', flags: [] },
+      { id: randomUUID(), channel: 'TEST', deviceTime: '10:00:02.0000', flags: ['test'] },
+    ] });
+    const last = BigInt(r.results.at(-1)!.seq!);
+    const placer = s.app.get(Placer);
+    for (let i = 0; i < 200 && placer.lastSeq < last; i++) await new Promise((ok) => setTimeout(ok, 25));
+    const after = await get(`/v1/info/fired?after=${start.lastSeq}`);
+    expect(after.fired).toEqual([{ seq: expect.any(String), uploaderId: shed.id, channel: 'C6', receivedAt: expect.any(String) }]);
+    expect(JSON.stringify(after)).not.toContain('10:00:01');
+    expect((await get(`/v1/info/fired?after=${after.lastSeq}`)).fired).toEqual([]);
+    expect((await fetch(`${s.url}/v1/info/fired?after=x`)).status).toBe(400);
+  });
+});

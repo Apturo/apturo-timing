@@ -6,7 +6,7 @@
  * fetches it again whenever the app says something changed.
  */
 import './style.css';
-import type { ReadableUploader } from '@apturo-timing/ledger-client';
+import type { FiredResponse, ReadableSite, ReadableUploader } from '@apturo-timing/ledger-client';
 import {
   type EventDetail, type EventPeople, type EventSummary, type GateResult, type Me, type Marker, type PenaltyMark, type PenaltyValue, type RecoverList, type Run,
   type RunResult, type RunSet, type RunTime, SlalomClient, SlalomError, type TimingPoint,
@@ -220,21 +220,32 @@ document.addEventListener('click', (e) => {
 async function eventsPage() {
   let list: EventSummary[] = [];
   try { list = await api().events(); } catch (e) { if (signedOut(e)) return; note(errText(e), true); }
+  if (sites === null) await loadSites(false);
+  const setups = (sites ?? []).filter((s) => s.configs.length);
   app.innerHTML = page(`<h1 class="font-display text-3xl font-semibold">Races</h1>
     <div class="mt-6 flex flex-col gap-2">${list.length ? list.map((e) => `<a href="#/events/${e.id}" class="panel flex items-baseline gap-3 no-underline text-ink hover:border-line-strong"><span class="font-display text-lg font-semibold">${esc(e.name)}</span><span class="q">${esc(e.date ?? '')}</span>${e.myRole ? `<span class="q">${e.myRole}</span>` : ''}${e.liveSetId ? '<span class="ml-auto flex items-center gap-2 text-sm text-success"><span class="dot bg-success"></span>Racing</span>' : ''}</a>`).join('') : `<p class="q">${mode === 'network' ? 'You\'re not on any races yet. Make one below, or open the officials\' link a race\'s lead sends you.' : 'No races yet.'}</p>`}</div>
     <form id="newF" class="panel mt-8 flex flex-col gap-3">
       <h2 class="font-display text-xl font-semibold">New race</h2>
       <div class="flex flex-wrap gap-3"><label class="f grow">Name<input id="nName" required maxlength="80" placeholder="Mangahao club race"></label><label class="f">Date<input id="nDate" type="date"></label></div>
-      ${list.length ? `<label class="f">Set up like<select id="nCopy"><option value="">A new race (set up timing points and runs yourself)</option>${list.map((e) => `<option value="${e.id}">${esc(e.name)}${e.date ? ` · ${esc(e.date)}` : ''}</option>`).join('')}</select></label><p class="q">Copies the timing points, classes and runs with their courses, never the start lists or times.</p>` : ''}
+      <label class="f">Timing<select id="nFrom">
+        ${setups.map((s) => `<optgroup label="${esc(s.name)}">${s.configs.map((c) => `<option value="cfg|${s.id}|${c.id}">${esc(s.name)} · ${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}
+        ${list.length ? `<optgroup label="Like an earlier race">${list.map((e) => `<option value="ev|${e.id}">${esc(e.name)}${e.date ? ` · ${esc(e.date)}` : ''}</option>`).join('')}</optgroup>` : ''}
+        <option value="">Set up the timing by hand</option>
+      </select></label>
+      <p class="q">${setups.length ? 'A site\'s setup brings the start, splits and finish with their Timys and channels, as saved for the site in the ledger. ' : ''}${list.length ? 'An earlier race brings its timing points, classes and runs with their courses, never start lists or times. ' : ''}${setups.length ? '' : 'Sites with a saved setup in the ledger appear here, so you don\'t have to set the Timys up each time.'}</p>
       <div><button class="on">Create</button></div>
     </form>`);
   $('newF').onsubmit = async (e) => {
     e.preventDefault();
     const name = ($('nName') as HTMLInputElement).value.trim();
     const date = ($('nDate') as HTMLInputElement).value || undefined;
-    const copyFrom = ($('nCopy') as HTMLSelectElement | null)?.value || undefined;
+    const [kind, a, b] = (($('nFrom') as HTMLSelectElement | null)?.value ?? '').split('|');
     try {
-      const d = await api().createEvent({ name, date, copyFrom });
+      const d = await api().createEvent({
+        name, date,
+        ...(kind === 'ev' ? { copyFrom: a } : {}),
+        ...(kind === 'cfg' ? { fromConfig: { siteId: a!, configId: b! } } : {}),
+      });
       location.hash = `#/events/${d.event.id}`;
     } catch (x) { note(errText(x), true); }
   };
@@ -567,19 +578,12 @@ function legend(): string {
 
 function setup(v: View | null): string {
   if (!ev) return '';
-  const upName = (id: string) => uploaders?.find((u) => u.id === id)?.name ?? `${id.slice(0, 8)}…`;
   if (uploaders === null) void loadUploaders();
-  const points = ev.points.length
-    ? `<ul class="flex flex-col gap-1">${ev.points.map((p) => `<li class="text-sm"><b>${esc(p.name)}</b> <span class="q">${p.role}</span> · ${p.channels.map((c) => `${esc(upName(c.uploaderId))} ${esc(c.channel)}`).join(' › ') || '<span class="q">no channels</span>'}</li>`).join('')}</ul>`
-    : '<p class="q">No timing points yet. Add a start and a finish, each with its channels in priority order (beam, backup beam, push button).</p>';
-  const ups = (uploaders ?? []).map((u) => `<option value="${u.id}">${esc(u.name)}${u.device ? ` (${esc(u.device)})` : ''}</option>`).join('');
+  if (sites === null) void loadSites();
   const course = v ? `<form id="courseF" class="flex flex-col gap-2"><h3 class="font-semibold">${esc(v.set.name)}'s course</h3><div class="flex flex-wrap gap-3"><label class="f">Gates<input id="cGates" type="number" min="0" max="40" value="${v.set.gates.length}" style="width:90px"></label><label class="f grow">Sections<input id="cSecs" placeholder="1-4, 5-8, 9-12 (optional)" value="${esc(v.set.sections.map((s) => `${s.first}-${s.last}`).join(', '))}"></label></div><p class="q">Sections are the gates each judge can see. Leave blank for one.</p><div><button>Save course</button></div></form>` : '';
   const paste = v ? `<form id="pasteF" class="flex flex-col gap-2"><h3 class="font-semibold">Add to ${esc(v.set.name)}'s start list</h3><p class="q">Paste from Excel with a header row: <b>Bib, Name, Club, Class, Start</b> (and Run for a label such as Rerun). Bibs are optional: boats without one are numbered after the highest bib. Lines already in the list are skipped. A paddler racing two classes is two lines.</p><textarea id="pasteT" placeholder="Bib	Name	Club	Class	Start&#10;11	Aroha Ngata	Hutt	K1W	10:12"></textarea><div><button class="on">Add</button></div></form>` : '';
   return `<section class="panel flex flex-col gap-5" aria-label="Setup">
-    <div class="flex flex-col gap-2"><h3 class="font-semibold">Timing points</h3>${points}
-      <form id="pointF" class="flex flex-wrap items-end gap-3"><label class="f">Name<input id="pName" required maxlength="40" placeholder="Finish" style="width:130px"></label><label class="f">Role<select id="pRole"><option value="start">Start</option><option value="split">Split</option><option value="finish">Finish</option></select></label><label class="f">Timy<select id="pUp">${ups || '<option value="">(none readable)</option>'}</select></label><label class="f">Channels<input id="pCh" placeholder="C0, C1, C2" style="width:140px"></label><button>Add</button></form>
-      ${uploaders !== null && !uploaders.length ? '<p class="q">This app can\'t read any Timys yet. Check the ledger link: in network mode it needs a read-only key from the ledger\'s Connected apps.</p>' : ''}
-    </div>
+    ${timingSetup()}
     ${course}${paste}
     ${ev.classes.length ? `<div class="text-sm"><span class="q">Classes:</span> ${ev.classes.map((c) => `<span class="cl">${esc(c.name)}</span>`).join(' ')}</div>` : ''}
     ${mode === 'network' ? peopleHtml() : ''}
@@ -657,6 +661,121 @@ async function loadUploaders() {
   uploaders = [];
   try { uploaders = await (await fetch('/v1/info/uploaders')).json() as ReadableUploader[]; if (!Array.isArray(uploaders)) uploaders = []; } catch { uploaders = []; }
   render();
+}
+
+// ---------- timing points: a site's setup, fire to identify, your Timys first ----------
+
+/** Sites in the ledger with their saved setups (null until fetched). */
+let sites: ReadableSite[] | null = null;
+async function loadSites(andRender = true) {
+  sites = [];
+  try { const r = await fetch('/v1/info/sites'); if (r.ok) sites = await r.json() as ReadableSite[]; } catch { /* none offered */ }
+  if (!Array.isArray(sites)) sites = [];
+  if (andRender) render();
+}
+
+type PointRole = 'start' | 'split' | 'finish';
+/** What each channel of a timing point is, in priority order. */
+const SLOTS: Record<PointRole, string[]> = { start: ['Beam', 'Backup beam', 'Button'], split: ['Beam'], finish: ['Beam', 'Backup beam', 'Button'] };
+const ROLE_NAME: Record<PointRole, string> = { start: 'Start', split: 'Split', finish: 'Finish' };
+interface Draft { name: string; role: PointRole; slots: { uploaderId: string; channel: string }[] }
+const freshDraft = (role: PointRole = 'start'): Draft => ({ name: '', role, slots: SLOTS[role].map(() => ({ uploaderId: '', channel: '' })) });
+/** The timing point being added by hand: kept here, as the page is redrawn whenever the race changes. */
+let draft = freshDraft();
+/** Text to find a Timy that isn't yours or used at this site. */
+let findTimy = '';
+/** Waiting for a beam or button to fire, to fill in this slot. */
+let listening: { slot: number; after: string; until: number } | null = null;
+
+const upName = (id: string) => uploaders?.find((u) => u.id === id)?.name ?? `${id.slice(0, 8)}…`;
+
+/** A Timy list with yours first, then those used at this race's site, then the rest (newest first, found by name). */
+function upOptions(selected: string): string {
+  const all = uploaders ?? [];
+  const siteId = ev?.event.siteId;
+  const yours = all.filter((u) => u.yours);
+  const here = all.filter((u) => !u.yours && siteId && u.siteIds.includes(siteId));
+  const f = findTimy.trim().toLowerCase();
+  const others = all.filter((u) => !yours.includes(u) && !here.includes(u))
+    .filter((u) => u.id === selected || !f || `${u.name} ${u.device ?? ''} ${u.description ?? ''}`.toLowerCase().includes(f))
+    .sort((a, b) => (b.lastImpulseAt ?? '').localeCompare(a.lastImpulseAt ?? ''))
+    .slice(0, 40);
+  const opt = (u: ReadableUploader) => `<option value="${u.id}"${u.id === selected ? ' selected' : ''}>${esc(u.name)}${u.device ? ` (${esc(u.device)})` : ''}</option>`;
+  const group = (label: string, list: ReadableUploader[]) => (list.length ? `<optgroup label="${esc(label)}">${list.map(opt).join('')}</optgroup>` : '');
+  return `<option value=""${selected ? '' : ' selected'}>Choose a Timy</option>${group('Yours', yours)}${group(`Used at ${ev?.event.siteName ?? 'this site'}`, here)}${group(yours.length || here.length ? 'Other Timys' : 'Timys', others)}`;
+}
+
+function timingSetup(): string {
+  if (!ev) return '';
+  const e = ev.event;
+  const where = e.siteName
+    ? `<p class="q">At <b class="text-ink">${esc(e.siteName)}</b>${e.configName ? `, timing from its setup <b class="text-ink">${esc(e.configName)}</b> (version ${e.configVersion})` : ''}.</p>`
+    : '';
+  const points = ev.points.length
+    ? `<ul class="flex flex-col gap-1">${ev.points.map((p) => `<li class="flex flex-wrap items-center gap-3 text-sm"><b>${esc(p.name)}</b><span class="q">${p.role}</span><span>${p.channels.map((c, i) => `<span title="${esc(SLOTS[p.role]?.[i] ?? 'Channel')}">${esc(upName(c.uploaderId))} ${esc(c.channel)}</span>`).join(' › ') || '<span class="q">no channels</span>'}</span><button class="tab" data-pt-rm="${p.id}" title="Not while a boat has a time here">Remove</button></li>`).join('')}</ul>`
+    : '<p class="q">No timing points yet: a start and a finish (and any splits), each with its channels in priority order.</p>';
+  const setups = (sites ?? []).filter((s) => s.configs.length);
+  const fromSite = ev.points.length ? '' : sites === null ? '<p class="q">Looking for sites in the ledger…</p>' : setups.length
+    ? `<form id="siteF" class="flex flex-wrap items-end gap-3"><label class="f grow">Use a site's setup<select id="siteSel">${setups.map((s) => `<optgroup label="${esc(s.name)}">${s.configs.map((c) => `<option value="${s.id}|${c.id}"${e.siteId === s.id && e.configId === c.id ? ' selected' : ''}>${esc(s.name)} · ${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select></label><button class="on">Use it</button></form>
+      <p class="q">Brings the start, splits and finish with their Timys and channels, as saved for the site in the ledger. Or add them by hand below.</p>`
+    : '<p class="q">No site in the ledger has a saved setup yet (Sites, in the ledger\'s console). Add the timing points by hand below.</p>';
+  const slots = SLOTS[draft.role];
+  const hand = `<form id="pointF" class="flex flex-col gap-3 border-t border-line pt-3">
+    <h4 class="font-semibold">Add a timing point</h4>
+    <div class="flex flex-wrap items-end gap-3"><label class="f">What<select id="pRole">${(['start', 'split', 'finish'] as PointRole[]).map((r) => `<option value="${r}"${draft.role === r ? ' selected' : ''}>${ROLE_NAME[r]}</option>`).join('')}</select></label><label class="f">Name<input id="pName" maxlength="40" placeholder="${ROLE_NAME[draft.role]}" value="${esc(draft.name)}" style="width:150px"></label><label class="f grow">Find another Timy<input id="pFind" placeholder="Its name, if it isn't listed" value="${esc(findTimy)}"></label></div>
+    ${slots.map((label, i) => {
+      const sl = draft.slots[i]!;
+      const fire = listening?.slot === i
+        ? `<span class="flex items-center gap-2 text-sm"><span class="spin"></span>Now break the ${i === 2 ? 'beam or press the button' : 'beam'}…</span><button type="button" data-fire-stop>Cancel</button>`
+        : `<button type="button" data-fire="${i}" title="Then break this beam or press this button: the app finds which Timy and channel it is">Fire to set</button>`;
+      return `<div class="flex flex-wrap items-end gap-3"><span class="w-28 pb-2 text-sm">${label}${i ? ' <span class="q">(if any)</span>' : ''}</span><label class="f">Timy<select data-slot-up="${i}">${upOptions(sl.uploaderId)}</select></label><label class="f">Channel<input data-slot-ch="${i}" maxlength="8" placeholder="C${i}" value="${esc(sl.channel)}" style="width:80px"></label>${fire}</div>`;
+    }).join('')}
+    <p class="q"><b>Fire to set:</b> press it, then break that beam or press that button. The app sees which Timy and channel fired. When a beam and its backup fire together, both are filled in; swap them if they're the wrong way round.</p>
+    ${uploaders !== null && !uploaders.length ? '<p class="q">This app can\'t read any Timys yet. Check the ledger link: in network mode it needs a read-only key from the ledger\'s Connected apps.</p>' : ''}
+    <div><button class="on">Add ${esc(draft.name.trim() || ROLE_NAME[draft.role])}</button></div>
+  </form>`;
+  return `<div class="flex flex-col gap-3"><h3 class="font-semibold">Timing points</h3>${where}${points}${fromSite}${hand}</div>`;
+}
+
+function stopListening() { listening = null; }
+
+/** Fire to set: wait (up to two minutes) for a beam or button, and fill in the slot from what fired. */
+async function listenFor(slot: number) {
+  let after: string;
+  try { after = ((await (await fetch('/v1/info/fired')).json()) as FiredResponse).lastSeq; } catch { note('Can\'t listen for the Timys right now. Try again in a moment.', true); return; }
+  const me = { slot, after, until: Date.now() + 120_000 };
+  listening = me;
+  render();
+  let firstAt = 0;
+  for (;;) {
+    await new Promise((ok) => setTimeout(ok, 700));
+    if (listening !== me) return;
+    if (Date.now() > me.until) { listening = null; note('Nothing fired in two minutes. Check the Timy is on and its uploader is running.', true); render(); return; }
+    let r: FiredResponse;
+    try { r = await (await fetch(`/v1/info/fired?after=${me.after}`)).json() as FiredResponse; } catch { continue; }
+    if (!r.fired.length) continue;
+    // A beam and its backup in the same housing fire together: wait a moment to catch both.
+    if (!firstAt) { firstAt = Date.now(); continue; }
+    if (Date.now() - firstAt < 1200) continue;
+    listening = null;
+    const taken = (u: string, c: string) => draft.slots.some((s, i) => i !== slot && s.uploaderId === u && s.channel === c);
+    const seen = new Set<string>();
+    const got = r.fired.filter((f) => !taken(f.uploaderId, f.channel) && !seen.has(`${f.uploaderId}|${f.channel}`) && seen.add(`${f.uploaderId}|${f.channel}`));
+    if (!got.length) { note('That channel is already in this timing point. Fire the next one.', true); render(); return; }
+    if (got.some((f) => !uploaders?.some((u) => u.id === f.uploaderId))) await loadUploaders();
+    const filled: string[] = [];
+    let i = slot;
+    for (const f of got) {
+      while (i < draft.slots.length && i !== slot && draft.slots[i]!.channel) i++;
+      if (i >= draft.slots.length) break;
+      draft.slots[i] = { uploaderId: f.uploaderId, channel: f.channel };
+      filled.push(`${SLOTS[draft.role][i]}: ${upName(f.uploaderId)} ${f.channel}`);
+      i++;
+    }
+    note(`Got it. ${filled.join('; ')}.`);
+    render();
+    return;
+  }
 }
 
 // ---------- menus, the gate popover and dialogs ----------
@@ -825,9 +944,37 @@ const runOf = (el: HTMLElement) => {
   return v && r ? { v, r } : null;
 };
 
+// The timing point being added by hand: keep what's typed, as the page is redrawn on every change.
+app.addEventListener('input', (e) => {
+  const t = e.target as HTMLInputElement;
+  if (t.id === 'pName') draft.name = t.value;
+  else if (t.dataset.slotCh) draft.slots[Number(t.dataset.slotCh)]!.channel = t.value.trim().toUpperCase();
+  else if (t.id === 'pFind') {
+    findTimy = t.value;
+    // Just the lists, so typing carries on in the box.
+    document.querySelectorAll<HTMLSelectElement>('[data-slot-up]').forEach((sel) => { sel.innerHTML = upOptions(draft.slots[Number(sel.dataset.slotUp)]!.uploaderId); });
+  }
+});
+app.addEventListener('change', (e) => {
+  const t = e.target as HTMLSelectElement;
+  if (t.id === 'pRole') {
+    const role = t.value as PointRole;
+    draft = { ...draft, role, slots: SLOTS[role].map((_, i) => draft.slots[i] ?? { uploaderId: '', channel: '' }) };
+    listening = null;
+    render();
+  } else if (t.dataset.slotUp) draft.slots[Number(t.dataset.slotUp)]!.uploaderId = t.value;
+});
+
 app.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   const btn = t.closest<HTMLElement>('button');
+  if (btn?.dataset.fire) { void listenFor(Number(btn.dataset.fire)); return; }
+  if (btn?.hasAttribute('data-fire-stop')) { stopListening(); render(); return; }
+  if (btn?.dataset.ptRm) {
+    const p = ev?.points.find((x) => x.id === btn.dataset.ptRm);
+    if (p) void act([], (c) => c.removePoint(p.id, p.version), `${p.name} removed.`);
+    return;
+  }
   if (btn?.id === 'undoB') { void undo(); return; }
   if (btn?.id === 'setupB') { showSetup = !showSetup; if (!showSetup) freshLink = null; else crewFor = ''; render(); return; }
   if (btn?.dataset.crew) { void crewAction(btn); return; }
@@ -904,10 +1051,15 @@ app.addEventListener('submit', (e) => {
     const isTod = /^\d{1,2}:\d{2}:\d{2}(\.\d+)?$/.test(typed);
     void act([`t:${s.runId}:${s.pointId}`], (c) => c.keyIn({ ...cellRef(v, s.runId, s.pointId), ...(isTod ? { time: typed } : { runTime: typed }) }), 'Keyed in.').then((ok) => { if (ok) { sel = null; render(); } });
   } else if (f.id === 'pointF') {
-    const up = ($('pUp') as HTMLSelectElement).value;
-    const chans = ($('pCh') as HTMLInputElement).value.split(/[,\s›>]+/).map((c) => c.trim().toUpperCase()).filter(Boolean);
-    if (!up && chans.length) { note('Choose the Timy first.', true); return; }
-    void act([], (c) => c.addPoint(evId, { name: ($('pName') as HTMLInputElement).value.trim(), role: ($('pRole') as HTMLSelectElement).value as 'start' | 'split' | 'finish', channels: chans.map((channel) => ({ uploaderId: up, channel })) }));
+    const half = draft.slots.findIndex((s) => !!s.uploaderId !== !!s.channel);
+    if (half >= 0) { note(`${SLOTS[draft.role][half]}: choose its Timy and its channel (or Fire to set).`, true); return; }
+    const channels = draft.slots.filter((s) => s.uploaderId && s.channel);
+    const name = draft.name.trim() || ROLE_NAME[draft.role];
+    listening = null;
+    void act([], (c) => c.addPoint(evId, { name, role: draft.role, channels }), `${name} added.`).then((ok) => { if (ok) { draft = freshDraft(draft.role === 'start' ? 'finish' : draft.role); render(); } });
+  } else if (f.id === 'siteF') {
+    const [siteId, configId] = ($('siteSel') as HTMLSelectElement).value.split('|');
+    if (siteId && configId) void act([], (c) => c.useConfig(evId, { siteId, configId }), 'Timing points added from the site\'s setup.');
   } else if (f.id === 'courseF' && v) {
     const sections = parseSections(($('cSecs') as HTMLInputElement).value);
     if (!sections) { note('Sections look like 1-4, 5-8, 9-12', true); return; }

@@ -35,6 +35,12 @@ export const events = slalom.table('events', {
    */
   clockRefTod: bigint('clock_ref_tod', { mode: 'bigint' }),
   clockRefMs: bigint('clock_ref_ms', { mode: 'number' }),
+  /** Where it's raced (a ledger site) and the site's setup its timing points came from, if any. */
+  siteId: text('site_id'),
+  siteName: text('site_name'),
+  configId: text('config_id'),
+  configName: text('config_name'),
+  configVersion: integer('config_version'),
 });
 
 /**

@@ -9,6 +9,9 @@ import { LedgerLink } from '../ledger-link.js';
 import { ChangeBus } from './bus.js';
 import { TimesService } from './times.service.js';
 
+/** How long a fired impulse is offered for "fire to identify". */
+const FIRED_MS = 120_000;
+
 const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((ok) => {
   const t = setTimeout(ok, ms);
   signal.addEventListener('abort', () => { clearTimeout(t); ok(); }, { once: true });
@@ -27,6 +30,12 @@ export class Placer implements OnApplicationBootstrap, OnApplicationShutdown {
   private running: Promise<void> | null = null;
   /** Seq of the last impulse handled; for tests and /v1/info. */
   lastSeq = 0n;
+  /**
+   * Impulses that arrived in the last two minutes, on any uploader this app reads, without their
+   * times: for "fire to identify" (break a beam or press a button, and the app says which
+   * uploader and channel it was). Kept in memory only.
+   */
+  private readonly recent: { seq: string; uploaderId: string; channel: string; receivedAt: string }[] = [];
 
   constructor(
     @Inject(SLALOM_CONFIG) private readonly config: SlalomConfig,
@@ -82,9 +91,27 @@ export class Placer implements OnApplicationBootstrap, OnApplicationShutdown {
     }
   }
 
+  private remember(imp: Impulse): void {
+    const cutoff = Date.now() - FIRED_MS;
+    if (Date.parse(imp.receivedAt) < cutoff) return;
+    this.recent.push({ seq: imp.seq, uploaderId: imp.uploaderId, channel: imp.channel, receivedAt: imp.receivedAt });
+    while (this.recent.length > 500 || (this.recent[0] && Date.parse(this.recent[0].receivedAt) < cutoff)) this.recent.shift();
+  }
+
+  /** What fired after `afterSeq` in the last two minutes (just the newest seq without it: where to start). */
+  fired(afterSeq?: string): { fired: { seq: string; uploaderId: string; channel: string; receivedAt: string }[]; lastSeq: string } {
+    const cutoff = Date.now() - FIRED_MS;
+    const live = this.recent.filter((f) => Date.parse(f.receivedAt) >= cutoff);
+    const lastSeq = String(this.lastSeq);
+    if (afterSeq === undefined) return { fired: [], lastSeq };
+    const after = BigInt(afterSeq);
+    return { fired: live.filter((f) => BigInt(f.seq) > after), lastSeq };
+  }
+
   /** Keep one impulse (if an event uses its uploader) and place it in each event using its channel. */
   async handle(imp: Impulse): Promise<void> {
     const seq = BigInt(imp.seq);
+    if (!isTestImpulse(imp)) this.remember(imp);
     const changed: string[] = [];
     await this.db.transaction(async (tx) => {
       if (!isTestImpulse(imp)) {

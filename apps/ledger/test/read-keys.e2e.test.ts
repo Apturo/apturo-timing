@@ -105,6 +105,47 @@ describe('read-only keys (Connect a slalom app)', () => {
     expect(k.lastUsedAt).not.toBeNull();
   });
 
+  it("read sites and their setups, but only setups using uploaders they may read", async () => {
+    const site = (await bea.call('POST', '/v1/console/sites', { name: 'Mangahao', timeZone: 'Pacific/Auckland' })).json;
+    const col = (id: string, name: string, role: string, channels: { uploaderId: string; channel: string }[]) => ({ id, name, role, channels, hidden: false });
+    const wired = await bea.call('POST', `/v1/console/sites/${site.id}/configs`, {
+      name: 'Wired shed', uploaderIds: [shed.id],
+      columns: [col('s', 'Start', 'start', [{ uploaderId: shed.id, channel: 'C0' }, { uploaderId: shed.id, channel: 'C1' }]), col('x', 'Spare', 'ignored', []), col('f', 'Finish', 'finish', [{ uploaderId: shed.id, channel: 'C5' }])],
+    });
+    expect(wired.status).toBe(201);
+    await bea.call('POST', `/v1/console/sites/${site.id}/configs`, {
+      name: 'Two boxes', uploaderIds: [shed.id, finish.id],
+      columns: [col('s', 'Start', 'start', [{ uploaderId: shed.id, channel: 'C0' }]), col('f', 'Finish', 'finish', [{ uploaderId: finish.id, channel: 'C5' }])],
+    });
+    const all = await reader(readToken).readableSites();
+    expect(all).toEqual([{
+      id: site.id, name: 'Mangahao', location: null, timeZone: 'Pacific/Auckland',
+      configs: [
+        { id: wired.json.id, name: 'Wired shed', version: 1, uploaderIds: [shed.id], columns: [
+          { name: 'Start', role: 'start', channels: [{ uploaderId: shed.id, channel: 'C0' }, { uploaderId: shed.id, channel: 'C1' }] },
+          { name: 'Spare', role: 'ignored', channels: [] },
+          { name: 'Finish', role: 'finish', channels: [{ uploaderId: shed.id, channel: 'C5' }] },
+        ] },
+        expect.objectContaining({ name: 'Two boxes', uploaderIds: [shed.id, finish.id] }),
+      ],
+    }]);
+    // A key for the shed only can't use a setup that needs the finish Timy too.
+    const shedOnly = await newKey({ name: 'Shed sites', uploaderIds: [shed.id] });
+    expect((await reader(shedOnly).readableSites())[0]!.configs.map((c) => c.name)).toEqual(['Wired shed']);
+    // Uploaders say where they're used.
+    expect((await reader(readToken).readableUploaders()).map((u) => [u.name, u.siteIds])).toEqual([['Finish Timy', [site.id]], ['Shed Timy', [site.id]]]);
+  });
+
+  it("mark the uploaders a person keeps, when asked about that person", async () => {
+    const mine = await bea.call('POST', '/v1/uploaders', { name: "Bea's Timy" });
+    expect(mine.status).toBe(201);
+    const me = (await bea.call('GET', '/v1/auth/me')).json.user;
+    const list = await reader(readToken).readableUploaders({ person: me.id });
+    expect(list.map((u) => [u.name, u.yours])).toEqual([["Bea's Timy", true], ['Finish Timy', false], ['Shed Timy', false]]);
+    expect((await reader(readToken).readableUploaders())[0]!.yours).toBeUndefined();
+    expect((await fetch(`${t.url}/v1/read/uploaders?person=nope`, { headers: { authorization: `Bearer ${readToken}` } })).status).toBe(400);
+  });
+
   it('stop working when revoked', async () => {
     const key = await newKey({ name: 'Old laptop', allUploaders: true });
     await reader(key).listImpulses();
@@ -118,7 +159,7 @@ describe('read-only keys (Connect a slalom app)', () => {
 
   it('LEDGER_READ_TOKEN reads every uploader, and nothing else', async () => {
     const r = reader(readToken);
-    expect((await r.readableUploaders()).length).toBe(2);
+    expect((await r.readableUploaders()).length).toBeGreaterThanOrEqual(2);
     expect((await r.listImpulses({ uploaderId: finish.id })).impulses.length).toBeGreaterThan(0);
     expect((await fetch(`${t.url}/v1/console/events`, { headers: { authorization: `Bearer ${readToken}` } })).status).toBe(401);
   });

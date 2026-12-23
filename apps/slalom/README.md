@@ -4,7 +4,7 @@ Canoe slalom race control: events, classes, start lists, times, penalties from j
 
 It's its own app with its own database, and a plain client of the ledger's API: it reads impulses with a read-only key and stores everything else itself. The ledger can be Apturo's online one while this app runs on a laptop at the course, or both can run in the same place. See [the plan](../../docs/slalom-plan.md) and [the screen brief](../../docs/slalom-ui-brief.md).
 
-**Being built.** Phase 1 of the [build order](../../docs/slalom-plan.md#phase-1-build-order): step 3 (the app's skeleton and its link to the ledger), step 4 (events, timing points, classes, sets with gates and sections, and start lists) and step 5 (the placer and fixing times) step 6 (penalties, results and the timing shed's run sheet, in [`apps/slalom-web`](../slalom-web/README.md)) step 7 (Sign in with Apturo, and who is on each race) and step 8 (hosting) are done. Apturo hosts it at `slalom.apturo.app` (see [the hosting plan](../../docs/hosting-plan.md#the-slalom-app-beside-it)).
+**Being built.** Phase 1 of the [build order](../../docs/slalom-plan.md#phase-1-build-order): step 3 (the app's skeleton and its link to the ledger), step 4 (events, timing points, classes, sets with gates and sections, and start lists) and step 5 (the placer and fixing times) step 6 (penalties, results and the timing shed's run sheet, in [`apps/slalom-web`](../slalom-web/README.md)) step 7 (Sign in with Apturo, and who is on each race), step 8 (hosting) and step 9 (setting up the timing from the ledger) are done. Apturo hosts it at `slalom.apturo.app` (see [the hosting plan](../../docs/hosting-plan.md#the-slalom-app-beside-it)).
 
 ### Times: the placer
 
@@ -90,11 +90,12 @@ The image has the run sheet page in it (`SLALOM_WEB_DIR=/app/web`). Apturo's hos
 | `GET /v1/info` | `{ app, mode, release, serverTime, ledger: { url, reachable, canRead, mode, release, problem }, activity }`. `problem` says in plain words what's wrong with the ledger link (can't reach it, needs a key, key revoked); a ledger that doesn't answer is asked to wake (Apturo's sleeps when idle). `activity` is the same as the ledger's (`upSeconds`, `sinceImpulseSeconds` for impulses this app's events use, `sincePersonSeconds`, `liveSets`), for hosting that stops the app when it's idle. Requests with `x-apturo-background: 1`, live streams and `/v1/info` don't count as a person |
 | `POST /v1/wake` | `{ awake: true }`. Hosting that stops the app when it's idle answers this address itself, and starts it |
 | `GET /v1/events` | Events, newest first |
-| `POST /v1/events` | `{ name, date?, timeZone?, copyFrom? }`. `copyFrom` copies another event's timing points, classes and sets (with courses), never runs |
+| `POST /v1/events` | `{ name, date?, timeZone?, copyFrom?, fromConfig?: { siteId, configId } }`. `copyFrom` copies another event's timing points, classes and sets (with courses), never runs. `fromConfig` takes the timing points from a site's setup in the ledger (each column but ignored ones, channels in the same order), and the site's time zone; the event remembers the site and the setup's version. Not both |
+| `POST /v1/events/:id/points/from-config` | `{ siteId, configId }`: the same, for a race that has no timing points yet (409 otherwise) |
 | `GET /v1/events/:id` | Everything for the run sheet: `{ event, points, classes, sets (with gates and sections), runs (each set in start order), historySeq }` |
 | `PATCH /v1/events/:id` | `{ field: name \| date \| timeZone, value, version }` |
 | `POST /v1/events/:id/live` | `{ setId \| null, version }`: make a set live, or stop |
-| `POST /v1/events/:id/points`, `PATCH /v1/points/:id`, `DELETE /v1/points/:id?version=` | Timing points: `{ name, role: start \| split \| finish, channels: [{ uploaderId, channel }] }`, channels in priority order |
+| `POST /v1/events/:id/points`, `PATCH /v1/points/:id`, `DELETE /v1/points/:id?version=` | Timing points: `{ name, role: start \| split \| finish, channels: [{ uploaderId, channel }] }`, channels in priority order. A new one goes in course order (a split before the finish). Removing one is refused while a boat has a time there |
 | `POST /v1/events/:id/classes`, `PATCH /v1/classes/:id`, `DELETE /v1/classes/:id?version=` | Classes (K1W, C1M…). A class with runs in it can't be removed |
 | `POST /v1/events/:id/sets` | `{ name, course?: { gates: n \| [{ number, kind }], sections: [{ first, last }] }, copyFrom?: { setId, order: start \| reverse, bibs: keep \| fresh, firstBib } }`. Sections split the course in order and cover every gate |
 | `PATCH /v1/sets/:id`, `PUT /v1/sets/:id/course`, `DELETE /v1/sets/:id?version=` | A set's name and place; its course (`{ gates, sections, version }`); remove it (not while it's live) |
@@ -114,7 +115,9 @@ The image has the run sheet page in it (`SLALOM_WEB_DIR=/app/web`). Apturo's hos
 | `POST /v1/times/key-in` | `{ runId, pointId, version, time: "10:14:05.31" }` or `{ …, runTime: "1:35.31" }` |
 | `POST /v1/events/:id/undo` | Take back your own last change in the event |
 | `POST /v1/marks` | `{ runId, gate, value: 0 \| 2 \| 50 \| null, version, device?: shed \| phone }`: your mark (null takes it back). Your own mark's version: 0 if you haven't marked it |
-| `GET /v1/info/uploaders` | The ledger's uploaders this app can read, for choosing a timing point's channels |
+| `GET /v1/info/uploaders` | The ledger's uploaders this app can read, for choosing a timing point's channels, with the sites each is used at; signed in, each also says whether it's `yours` (you keep it in the ledger) |
+| `GET /v1/info/sites` | The ledger's sites and their saved setups, for making a race from one |
+| `GET /v1/info/fired?after=` | Fire to identify: which uploaders and channels fired after seq `after` in the last two minutes (`{ fired: [{ seq, uploaderId, channel, receivedAt }], lastSeq }`), never their times, test impulses left out. Without `after`, just `lastSeq` to start from. Kept in memory |
 | `GET /v1/me` | `{ mode, person: { id, name, email, operator } \| null }` |
 | `GET /auth/sign-in?next=`, `GET /auth/callback`, `POST /auth/sign-out` | Network mode: Sign in with Apturo (`next` is a path in this app) |
 | `GET /v1/events/:id/people` | Network mode: `{ people: [{ personId, name, role, addedAt, addedBy }], link: { madeBy, madeAt } \| null, myRole, operator }` |

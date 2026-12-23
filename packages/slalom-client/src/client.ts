@@ -1,5 +1,5 @@
 import {
-  type AddRunsRequest, AddRunsResponse, type CellChange, ChangesResponse, type Course, type CreateClassRequest, type CreateEventRequest,
+  type AddRunsRequest, AddRunsResponse, type CellChange, ChangesResponse, type ConfigRef, type Course, type CreateClassRequest, type CreateEventRequest,
   type CreatePointRequest, type CreateSetRequest, EventDetail, EventPeople, type EventRole, EventSummary, JoinResponse, Me, NewOfficialsLink, type Gate, type KeyInRequest, Marker, type MarkRequest, PenaltyMark, type MarkerRequest, RecoverList,
   Run, RunSet, SlalomClass, type TimeCell, TimesResponse, TimingPoint, UndoResponse,
 } from './schemas.js';
@@ -50,6 +50,8 @@ export class SlalomClient {
     return EventSummary.parse(await this.request('POST', `/v1/events/${id}/live`, { setId, version }));
   }
 
+  /** Timing points from a site's setup in the ledger, for a race with none yet. */
+  async useConfig(eventId: string, req: ConfigRef): Promise<EventDetail> { return EventDetail.parse(await this.request('POST', `/v1/events/${eventId}/points/from-config`, req)); }
   async addPoint(eventId: string, req: CreatePointRequest): Promise<TimingPoint> { return TimingPoint.parse(await this.request('POST', `/v1/events/${eventId}/points`, req)); }
   async changePoint(id: string, c: CellChange): Promise<TimingPoint> { return TimingPoint.parse(await this.request('PATCH', `/v1/points/${id}`, c)); }
   async removePoint(id: string, version: number): Promise<void> { await this.request('DELETE', `/v1/points/${id}?version=${version}`); }

@@ -1,6 +1,6 @@
 import {
   CheckInRequest, CheckInResponse, type ClaimPairingRequest, CreateUploaderRequest, CreateUploaderResponse, FiredResponse, Impulse,
-  LedgerInfo, ListImpulsesQuery, ListImpulsesResponse, NewUploaderKey, PairingStatus, PostImpulsesRequest, PostImpulsesResponse, ReadableUploader,
+  LedgerInfo, ListImpulsesQuery, ListImpulsesResponse, NewUploaderKey, PairingStatus, PostImpulsesRequest, PostImpulsesResponse, ReadableSite, ReadableUploader,
   type StartPairingRequest, StartPairingResponse, type UpdateUploaderRequest, UploaderWithKeys, STREAM_EVENTS,
 } from './schemas.js';
 
@@ -72,9 +72,18 @@ export class LedgerClient {
     return PostImpulsesResponse.parse(await this.request('POST', '/v1/impulses', req));
   }
 
-  /** The uploaders a read-only key (or the read token) may read. */
-  async readableUploaders(): Promise<ReadableUploader[]> {
-    return ReadableUploader.array().parse(await this.request('GET', '/v1/read/uploaders'));
+  /**
+   * The uploaders a read-only key (or the read token) may read. With `person` (a ledger account's
+   * id, the `sub` of Sign in with Apturo), each says whether that person keeps it.
+   */
+  async readableUploaders(opts: { person?: string } = {}): Promise<ReadableUploader[]> {
+    const q = opts.person ? `?person=${encodeURIComponent(opts.person)}` : '';
+    return ReadableUploader.array().parse(await this.request('GET', `/v1/read/uploaders${q}`));
+  }
+
+  /** Sites and their saved setups, as a read-only key (or the read token) may read them. */
+  async readableSites(): Promise<ReadableSite[]> {
+    return ReadableSite.array().parse(await this.request('GET', '/v1/read/sites'));
   }
 
   async listImpulses(q: ListImpulsesQuery = {}): Promise<ListImpulsesResponse> {

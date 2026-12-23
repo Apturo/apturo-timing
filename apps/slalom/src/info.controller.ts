@@ -1,13 +1,20 @@
-import { BadGatewayException, Controller, Get, Inject } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Controller, Get, Inject, Query, Req } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
 import { Public } from './auth/access.js';
 import { Activity } from './common/activity.js';
+import type { SlalomRequest } from './common/actor.js';
+import { DB, type Db } from './db/db.module.js';
+import { people } from './db/schema.js';
+import { Placer } from './times/placer.js';
 import { SLALOM_CONFIG, type SlalomConfig } from './config.js';
 import { LedgerLink } from './ledger-link.js';
 
-/** What a browser needs to know first: the app's mode and release, and how its ledger link is. Open in both modes. */
+/** What a browser needs to know first (the app's mode and release, and how its ledger link is: open in both modes), and what the ledger offers for setting up a race. */
 @Controller('v1/info')
 export class InfoController {
-  constructor(@Inject(SLALOM_CONFIG) private readonly config: SlalomConfig, private readonly ledger: LedgerLink, private readonly activity: Activity) {}
+  constructor(@Inject(SLALOM_CONFIG) private readonly config: SlalomConfig, private readonly ledger: LedgerLink, private readonly activity: Activity,
+    @Inject(DB) private readonly db: Db, private readonly placer: Placer,
+  ) {}
 
   @Get()
   @Public()
@@ -23,14 +30,39 @@ export class InfoController {
     };
   }
 
-  /** The ledger's uploaders this app can read (for choosing a timing point's channels). */
+  /**
+   * The ledger's uploaders this app can read (for choosing a timing point's channels). Signed in,
+   * each says whether it's yours (you keep it in the ledger), and every one says which sites it's used at.
+   */
   @Get('uploaders')
-  async uploaders() {
+  async uploaders(@Req() req: SlalomRequest) {
     try {
-      return await this.ledger.client.readableUploaders();
+      const [p] = req.person ? await this.db.select({ sub: people.ledgerSub }).from(people).where(eq(people.id, req.person.id)) : [];
+      return await this.ledger.client.readableUploaders(p ? { person: p.sub } : {});
     } catch {
       this.ledger.wake();
       throw new BadGatewayException('Can\'t list the ledger\'s uploaders right now. Check the ledger link under the event\'s Setup.');
     }
+  }
+
+  /** Sites in the ledger and their saved setups, for making a race from one. */
+  @Get('sites')
+  async sites() {
+    try {
+      return await this.ledger.client.readableSites();
+    } catch {
+      this.ledger.wake();
+      throw new BadGatewayException('Can\'t read the ledger\'s sites right now. If it was asleep it\'s starting: try again in a minute.');
+    }
+  }
+
+  /**
+   * Fire to identify: which uploaders and channels fired after `after` (in the last two minutes),
+   * never their times. Without `after`, just the newest seq to start from.
+   */
+  @Get('fired')
+  fired(@Query('after') after?: string) {
+    if (after !== undefined && !/^\d{1,19}$/.test(after)) throw new BadRequestException('after must be a seq');
+    return this.placer.fired(after);
   }
 }
