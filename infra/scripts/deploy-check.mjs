@@ -10,6 +10,9 @@
  *     Wakes the ledger and checks the new release is the one answering, the console loads,
  *     and /metrics isn't reachable from outside.
  *
+ * Both work the same for the slalom app (https://slalom-staging.apturo.app), whose /v1/info
+ * has the same activity; its smoke test also checks it can read its ledger.
+ *
  * Plain JavaScript with no dependencies, so it runs before anything is installed.
  */
 import { pathToFileURL } from 'node:url';
@@ -67,18 +70,21 @@ export async function smoke(base, release, { f = fetch, log = console.log, pollM
   if (!wake.ok) problems.push(`POST /v1/wake answered ${wake.status}`);
   const until = Date.now() + maxMs;
   let i = null;
+  // The slalom app wakes its ledger when it finds it asleep, so give that time too.
+  const ready = (x) => x?.release === release && (x.app !== 'slalom' || x.ledger?.canRead === true);
   while (Date.now() < until) {
     i = await info(base, f);
-    if (i?.release === release) break;
+    if (ready(i)) break;
     await sleep(pollMs);
   }
   if (i?.release !== release) problems.push(`release ${release} isn't answering (last seen: ${i ? i.release ?? 'none' : 'no answer'})`);
-  else log(`Release ${release} is running (${i.siteName}, ${i.mode} mode).`);
+  else log(`Release ${release} is running (${i.siteName ?? i.app}, ${i.mode} mode).`);
+  if (i?.app === 'slalom' && i.ledger?.canRead !== true) problems.push(`the slalom app can't read its ledger: ${i.ledger?.problem ?? 'no answer'}`);
   const health = await f(`${base}/health`).then((r) => r.json()).catch(() => null);
   if (health?.ok !== true) problems.push('/health isn\'t ok');
   const page = await f(`${base}/`).catch(() => null);
   const html = page?.ok ? await page.text() : '';
-  if (!/<html/i.test(html)) problems.push(`the console page didn't load (${page?.status ?? 'no answer'})`);
+  if (!/<html/i.test(html)) problems.push(`the page didn't load (${page?.status ?? 'no answer'})`);
   const metrics = await f(`${base}/metrics`).catch(() => null);
   if (metrics?.ok) problems.push('/metrics is reachable from outside');
   for (const p of problems) log(`Problem: ${p}`);

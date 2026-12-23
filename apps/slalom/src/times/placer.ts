@@ -4,6 +4,7 @@ import { eq, sql } from 'drizzle-orm';
 import { SLALOM_CONFIG, type SlalomConfig } from '../config.js';
 import { DB, type Db } from '../db/db.module.js';
 import { impulses, ledgerCursors } from '../db/schema.js';
+import { Activity } from '../common/activity.js';
 import { LedgerLink } from '../ledger-link.js';
 import { ChangeBus } from './bus.js';
 import { TimesService } from './times.service.js';
@@ -33,6 +34,7 @@ export class Placer implements OnApplicationBootstrap, OnApplicationShutdown {
     private readonly link: LedgerLink,
     private readonly times: TimesService,
     private readonly bus: ChangeBus,
+    private readonly activity: Activity,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -91,6 +93,8 @@ export class Placer implements OnApplicationBootstrap, OnApplicationShutdown {
           FROM slalom.timing_points WHERE channels @> ${JSON.stringify([{ uploaderId: imp.uploaderId }])}::jsonb
           ORDER BY event_id, position`);
         if (pts.rows.length) {
+          // A race is going on here: keeps a hosted app awake (impulses for nobody's events don't).
+          this.activity.impulse();
           const recvMs = Date.parse(imp.deviceReceivedAt ?? imp.receivedAt);
           await tx.insert(impulses).values({
             seq, uploaderId: imp.uploaderId, channel: imp.channel, deviceTime: imp.deviceTime, flags: imp.flags, receivedAt: new Date(recvMs),

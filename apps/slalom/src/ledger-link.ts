@@ -35,6 +35,18 @@ export class LedgerLink {
     });
   }
 
+  private lastWake = 0;
+  /**
+   * A hosted ledger sleeps when nobody has used it for a while (Apturo's does). Ask it to start,
+   * at most once a minute; harmless for a ledger that doesn't sleep. The placer reconnects by
+   * itself once it's up.
+   */
+  wake(): void {
+    if (Date.now() - this.lastWake < 60_000) return;
+    this.lastWake = Date.now();
+    void this.client.wake().catch(() => undefined);
+  }
+
   async status(): Promise<LedgerStatus> {
     const s: LedgerStatus = { url: this.config.LEDGER_URL, reachable: false, canRead: false, mode: null, release: null, problem: null };
     try {
@@ -43,7 +55,8 @@ export class LedgerLink {
       s.mode = info.mode;
       s.release = info.release ?? null;
     } catch {
-      s.problem = `Can't reach the ledger at ${s.url}. Check the address, and that the ledger is running.`;
+      this.wake();
+      s.problem = `Can't reach the ledger at ${s.url}. If it's asleep it's being started, which takes about a minute; otherwise check the address, and that the ledger is running.`;
       return s;
     }
     try {

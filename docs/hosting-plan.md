@@ -1,6 +1,6 @@
 # Plan: hosting the Apturo ledger on AWS, and CI/CD
 
-Status: agreed (2026-12-21). **Phase 1 (the app changes) built 2026-12-21.** **Phase 2: the infrastructure (`infra/`) built, and staging deployed by hand 2026-12-21** at https://ledger-staging.apturo.app. It wakes from sleep in about 35 seconds. **The deploy workflow (merge → staging, `.github/workflows/deploy.yml`) built 2026-12-21**, with the GitHub environments `staging` (main only) and `production` (main and `ledger-v*` tags, a maintainer's approval). **Phase 3 (production) built 2026-12-21:** the release workflow (`ledger-v*` tag → production, `.github/workflows/release.yml`), nightly backups, alarms, the budget and the kill switch (see [infra/README.md](../infra/README.md)). Phase 4 isn't built yet. The RDS backup change below is done.
+Status: agreed (2026-12-21). **Phase 1 (the app changes) built 2026-12-21.** **Phase 2: the infrastructure (`infra/`) built, and staging deployed by hand 2026-12-21** at https://ledger-staging.apturo.app. It wakes from sleep in about 35 seconds. **The deploy workflow (merge → staging, `.github/workflows/deploy.yml`) built 2026-12-21**, with the GitHub environments `staging` (main only) and `production` (main and `ledger-v*` tags, a maintainer's approval). **Phase 3 (production) built 2026-12-21:** the release workflow (`ledger-v*` tag → production, `.github/workflows/release.yml`), nightly backups, alarms, the budget and the kill switch (see [infra/README.md](../infra/README.md)). Phase 4 isn't built yet. The RDS backup change below is done. **The slalom app is hosted beside the ledger** (2026-12-23, [below](#the-slalom-app-beside-it)).
 
 ## The idea
 
@@ -123,6 +123,17 @@ Apturo's account details (account, VPC, security group, zone and certificates) a
 Staging uses its own database (`apturo_ledger_staging`) on the same server, and shares the load balancer with production through host-name rules.
 
 **Later:** a release workflow that builds Apturo Uploader on macOS and Windows runners and attaches the installers to the GitHub release, with signing once that's set up.
+
+## The slalom app, beside it
+
+Added 2026-12-23 (step 8 of [the slalom plan](slalom-plan.md)). Apturo's hosted slalom app runs **exactly like the ledger, beside it**, at `slalom.apturo.app` (staging `slalom-staging.apturo.app`):
+
+- **Its pages** (the run sheet, `apps/slalom-web`) are on S3 behind its own CloudFront, so they load while the app sleeps and say "Starting Apturo Slalom". `/v1/*`, `/auth/*` and `/health` go to the app, and `POST /v1/wake` to its own waker.
+- **The app** is one Fargate container (0 or 1) in the same cluster, behind the same load balancer (its own host rule), with its own security group, image repository (`apturo-slalom`) and database (`apturo_slalom` on the same RDS server, its own login, at most 3 connections). It sleeps by the **same rules**: its `/v1/info` has the same `activity` (impulses its events use, people doing something, live sets), so the same sleeper and deploy checks read it. An open run sheet doesn't count as someone using it; when the app has gone to sleep under it, the sheet says so with **Wake it**, and anything a person does wakes it.
+- **Its link to the ledger:** it reads every uploader with the ledger's `LEDGER_READ_TOKEN`, and the ledger's `READ_TOKEN_APP_URL` is the slalom app's address, so people **sign in with Apturo**. The token is made once per environment (`infra/scripts/create-database.sh <env> slalom`, into SSM); nobody configures anything. When the app finds the ledger asleep it wakes it.
+- **Timing never waits on it.** Impulses go from uploaders to the ledger. If the slalom app is asleep, it catches up from its last impulse when it wakes, and every time goes on its boat in order.
+- **Its own backup and alarms**, as the ledger's. **Releases are separate:** a `slalom-v*` tag deploys it to production; every merge deploys both apps to staging.
+- **Known limit:** the ledger's longer stay-awake time while a set is live (2 hours) counts only the ledger console's own live sets. During a slalom race times keep the ledger awake, but after more than 30 minutes without a time (a long lunch) it sleeps, and the next time reaches the slalom app about a minute late while the uploader wakes it. Nothing is lost.
 
 ## Alternatives considered
 

@@ -1,15 +1,17 @@
 name: Release to production
 
-# A ledger-v* tag on a commit from main deploys it to Apturo's production ledger
-# (ledger.apturo.app) with deploy-ledger.yml, after a maintainer approves it in GitHub:
+# A ledger-v* tag on a commit from main deploys the ledger to Apturo's production
+# (ledger.apturo.app), and a slalom-v* tag the slalom app (slalom.apturo.app), with
+# deploy-app.yml, after a maintainer approves it in GitHub:
 #
 #   git tag ledger-v0.1.0 <commit on main> && git push origin ledger-v0.1.0
+#   git tag slalom-v0.1.0 <commit on main> && git push origin slalom-v0.1.0
 #
 # It's the same image staging ran (tags are commits). See docs/hosting-plan.md.
 
 on:
   push:
-    tags: ['ledger-v*']
+    tags: ['ledger-v*', 'slalom-v*']
 
 permissions:
   contents: read
@@ -17,7 +19,8 @@ permissions:
 
 jobs:
   production:
-    uses: ./.github/workflows/deploy-ledger.yml
+    uses: ./.github/workflows/deploy-app.yml
     with:
       environment: production
+      app: ${{ startsWith(github.ref_name, 'slalom-v') && 'slalom' || 'ledger' }}
     secrets: inherit

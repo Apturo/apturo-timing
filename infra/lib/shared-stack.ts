@@ -14,14 +14,17 @@ import type { Construct } from 'constructs';
 import type { Settings } from './config.js';
 
 /**
- * What staging and production share: the image repository, the ECS cluster, the
- * load balancer (reached only through CloudFront), the ledger's security group
- * and its way into the database, the roles GitHub deploys with, and the alerts
+ * What staging and production share: the image repositories, the ECS cluster, the
+ * load balancer (reached only through CloudFront), the ledger's and the slalom app's
+ * security groups and their ways into the database, the roles GitHub deploys with, and the alerts
  * (an email topic, the database server's memory alarm and a monthly budget).
  */
 export class SharedStack extends Stack {
   readonly vpc: ec2.IVpc;
   readonly repo: ecr.Repository;
+  /** Apturo's hosted slalom app: its images and its containers' security group. */
+  readonly slalomRepo: ecr.Repository;
+  readonly slalomSg: ec2.SecurityGroup;
   readonly cluster: ecs.Cluster;
   readonly listener: elbv2.ApplicationListener;
   readonly tasksSg: ec2.SecurityGroup;
@@ -57,6 +60,14 @@ export class SharedStack extends Stack {
       groupId: s.dbSecurityGroup, ipProtocol: 'tcp', fromPort: 5432, toPort: 5432,
       sourceSecurityGroupId: this.tasksSg.securityGroupId, description: 'Apturo ledger',
     });
+    // The slalom app, beside it: its own security group, through the same load balancer to its own database.
+    this.slalomSg = new ec2.SecurityGroup(this, 'SlalomSg', { vpc: this.vpc, description: 'Apturo slalom app containers' });
+    this.slalomSg.addIngressRule(albSg, ec2.Port.tcp(3200), 'From the load balancer');
+    albSg.addEgressRule(this.slalomSg, ec2.Port.tcp(3200), 'To the slalom app');
+    new ec2.CfnSecurityGroupIngress(this, 'DatabaseFromSlalom', {
+      groupId: s.dbSecurityGroup, ipProtocol: 'tcp', fromPort: 5432, toPort: 5432,
+      sourceSecurityGroupId: this.slalomSg.securityGroupId, description: 'Apturo slalom app',
+    });
 
     const alb = new elbv2.ApplicationLoadBalancer(this, 'LoadBalancer', {
       vpc: this.vpc, internetFacing: false, vpcSubnets: { subnets: privateSubnets }, securityGroup: albSg,
@@ -82,6 +93,13 @@ export class SharedStack extends Stack {
     this.cluster = new ecs.Cluster(this, 'Cluster', { vpc: this.vpc, clusterName: 'apturo-ledger' });
     this.repo = new ecr.Repository(this, 'Images', {
       repositoryName: 'apturo-ledger',
+      imageTagMutability: ecr.TagMutability.IMMUTABLE,
+      imageScanOnPush: true,
+      lifecycleRules: [{ maxImageCount: 50, description: 'Keep the last 50 builds' }],
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    this.slalomRepo = new ecr.Repository(this, 'SlalomImages', {
+      repositoryName: 'apturo-slalom',
       imageTagMutability: ecr.TagMutability.IMMUTABLE,
       imageScanOnPush: true,
       lifecycleRules: [{ maxImageCount: 50, description: 'Keep the last 50 builds' }],
@@ -148,6 +166,7 @@ export class SharedStack extends Stack {
         resources: [`arn:aws:iam::${this.account}:role/cdk-hnb659fds-*-${this.account}-${this.region}`],
       }));
       this.repo.grantPullPush(role);
+      this.slalomRepo.grantPullPush(role);
     }
   }
 }

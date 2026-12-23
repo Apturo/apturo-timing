@@ -93,6 +93,28 @@ jobs:
           curl -sf -X POST localhost:3100/v1/wake
           curl -sf localhost:3100/ | grep -q '<html'
 
+  slalom-docker:
+    name: Slalom Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -f apps/slalom/Dockerfile -t apturo-slalom:ci .
+      - name: Starts, reads a ledger and serves its page
+        run: |
+          docker build -f apps/ledger/Dockerfile -t apturo-ledger:ci .
+          docker network create t
+          docker run -d --network t --name pg -e POSTGRES_USER=ledger -e POSTGRES_PASSWORD=ledger -e POSTGRES_DB=ledger postgres:17
+          until docker exec pg pg_isready -U ledger; do sleep 1; done
+          docker exec pg createdb -U ledger slalom
+          docker run -d --network t --name ledger -e DATABASE_URL=postgres://ledger:ledger@pg:5432/ledger apturo-ledger:ci
+          docker run -d --network t --name slalom -p 3200:3200 -e DATABASE_URL=postgres://ledger:ledger@pg:5432/slalom -e LEDGER_URL=http://ledger:3100 apturo-slalom:ci
+          for i in $(seq 1 30); do curl -sf localhost:3200/health && break; sleep 1; done
+          for i in $(seq 1 30); do curl -sf localhost:3200/v1/info | grep -q '"canRead":true' && break; sleep 1; done
+          curl -sf localhost:3200/v1/info | grep '"canRead":true'
+          curl -sf -X POST localhost:3200/v1/wake
+          curl -sf localhost:3200/ | grep -q '<html'
+
   uploader-ios:
     # Apturo Uploader for iPhone (apps/uploader-ios) is Swift: its logic is tested on macOS,
     # and the app is built for iPhone without signing.
