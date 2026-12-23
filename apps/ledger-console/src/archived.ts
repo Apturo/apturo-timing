@@ -6,7 +6,7 @@
 import { archivedCopyAll, type ArchivedRun, type ArchivedSet, type ArchivedTime, type EventDetail } from '@apturo-timing/race-sheet';
 import { esc } from './ui.js';
 
-const KIND_TITLE = { primary: 'Primary beam', backup: 'Backup beam', button: 'Push button', hand: 'Keyed in by hand' } as const;
+const KIND_TITLE = { primary: 'Main', backup: 'Backup', button: 'Manual (a button or a tap)', hand: 'Keyed in by hand' } as const;
 
 const cell = (t: ArchivedTime | null, empty = '') =>
   t ? `<td class="c k-${t.kind}" title="${KIND_TITLE[t.kind]}"><span class="tm">${esc(t.time)}${t.day > 0 ? `<span class="dtag" title="Day ${t.day + 1} of this set">+${t.day}d</span>` : ''}</span></td>`
@@ -50,7 +50,7 @@ export function showArchived(app: HTMLElement, d: EventDetail, crumbs: string, c
       h += `<div class="sets">${a.sets.map((s) => `<button class="tab${s.id === view!.id ? ' view' : ''}" data-aset="${esc(s.id)}">${esc(s.name)} <span class="q">${s.rows.length}</span></button>`).join('')}</div>
         <div class="panel"><div class="grp"><button id="acopyall">Copy all</button></div></div>
         <div class="sheet scroll"><table id="t">${table(view)}</table></div>
-        <p class="legend"><span class="sw"></span>Primary beam <span class="sw backup"></span>Backup beam <span class="sw button"></span>Push button <span class="sw handc"></span>Keyed in by hand</p>`;
+        <p class="legend"><span class="sw"></span>Main <span class="sw backup"></span>Backup <span class="sw button"></span>Manual (a button or a tap) <span class="sw handc"></span>Keyed in by hand</p>`;
     }
     app.innerHTML = `<div id="archived">${h}</div>`;
     app.querySelector<HTMLElement>('#archived')!.addEventListener('click', (e) => {

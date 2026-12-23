@@ -23,7 +23,7 @@ export const Flag = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/, 'flag: lowercase 
  * A test impulse, from an uploader's Test button: it travels the same way as
  * a real time (the uploader's queue, the ledger, an event's live stream) to
  * show the route works, without a device. It's stored like any impulse, and
- * shown in beam activity and when identifying uploaders, but never goes on a
+ * shown in the Activity view and when identifying uploaders, but never goes on a
  * race sheet.
  */
 export const TEST_FLAG = 'test';

@@ -22,7 +22,7 @@ struct SettingsView: View {
             testSent = true
           }
           if testSent {
-            Text("Sent on channel TEST. The console shows it in Beam activity and the ready check, never on a race sheet.")
+            Text("Sent on channel TEST. The console shows it in the Activity view and the ready check, never on a race sheet.")
               .font(.footnote).foregroundStyle(.secondary)
           }
           Button("Use another ledger or pair again…", role: .destructive) { confirmForget = true }

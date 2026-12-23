@@ -42,7 +42,7 @@ const RESULTS_NOTE = 'Elapsed times are raw, without penalties. Times are exactl
 
 /** get_results for an archived event: the same shape, with Start and Finish only. */
 function archivedResults(set: ArchivedSet) {
-  const kindNote = { backup: 'backup beam', button: 'push button', hand: 'keyed in by hand' } as const;
+  const kindNote = { backup: 'backup channel', button: 'manual (button or tap)', hand: 'keyed in by hand' } as const;
   return {
     set: { id: set.id, name: set.name },
     columns: ['Start', 'Finish'],
@@ -234,7 +234,7 @@ export function buildMcpServer(caller: McpCaller, s: McpServices): McpServer {
     const R = replay(state, st.id, await impulsesOf(eventId));
     const cols = R.columns.filter((c) => !c.hidden && c.role !== 'ignored');
     const runs = runLabels(st.rows);
-    const kindNote = { backup: 'backup beam', button: 'push button', hand: 'keyed in by hand' } as const;
+    const kindNote = { backup: 'backup channel', button: 'manual (button or tap)', hand: 'keyed in by hand' } as const;
     return {
       set: { id: st.id, name: st.name },
       columns: cols.map((c) => c.name),

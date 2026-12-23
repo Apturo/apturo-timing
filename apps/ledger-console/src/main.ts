@@ -1,6 +1,6 @@
 /**
  * The ledger console: an event list, and for each event a race sheet (sets of
- * runs, rows of bibs, placed times) and a beam activity view.
+ * runs, rows of bibs, placed times) and an Activity view.
  *
  * Everything an official changes is sent to the ledger as an action and
  * comes back on the event's live stream, so every open screen shows the same
@@ -43,6 +43,8 @@ const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;'
 const p2 = (n: number) => String(n).padStart(2, '0');
 const uuid = () => crypto.randomUUID();
 const KINDS = ['primary', 'backup', 'button'] as const;
+/** What people read for a channel's kind, whatever the device: main (a beam, a phone's line…), backup, manual (a push button, a tap…). */
+const KIND_WORD: Record<string, string> = { primary: 'main', backup: 'backup', button: 'manual' };
 const LOCKED_MSG = 'This row is locked because its time was copied. Click the padlock to unlock it.';
 const FINISHED_MSG = 'This event is finished and read-only. Press Reopen to make corrections.';
 
@@ -711,7 +713,7 @@ const AUDIT_TEXT: Record<string, string> = {
   signin: 'Signed in', 'signin.failed': 'Sign-in failed', 'session.ended': 'Signed out', 'user.renamed': 'Name changed', 'user.role': 'Role changed',
   'user.removed': 'Removed from the site', 'user.restored': 'Restored', 'invite.sent': 'Invite sent', 'invite.revoked': 'Invite cancelled',
   'invite.note': 'Told about an earlier invite', 'recovery.requested': 'Recovery asked for', 'recovery.sent': 'Recovery link sent', 'recovery.used': 'Recovered with a new passkey',
-  'source.created': 'Timy added', 'uploader.created': 'Uploader registered', 'uploader.updated': 'Uploader changed', 'uploader.cloned': 'Uploader cloned',
+  'source.created': 'Uploader added', 'uploader.created': 'Uploader registered', 'uploader.updated': 'Uploader changed', 'uploader.cloned': 'Uploader cloned',
   'uploader.admin.added': 'Uploader admin added', 'uploader.admin.removed': 'Uploader admin removed', 'key.created': 'Uploader key made', 'key.revoked': 'Uploader key revoked',
   'site.created': 'Site added', 'site.updated': 'Site changed', 'site.config.created': 'Configuration made', 'site.config.changed': 'Configuration changed',
   'site.config.restored': 'Configuration restored', 'site.config.deleted': 'Configuration deleted', 'event.person.added': 'Added to an event',
@@ -989,7 +991,7 @@ interface Ev {
   liveOn: LiveUploader[];
   /** Channel (uploader/channel) -> its newest device impulse and when it was received, for the ready check. */
   lastFired: Map<string, { seq: string; ms: number }>;
-  /** Test impulses from uploaders' Test buttons: shown in beam activity and the ready check, never on a sheet. */
+  /** Test impulses from uploaders' Test buttons: shown in the Activity view and the ready check, never on a sheet. */
   tests: Impulse[];
   /** Boats on the course when the live set went live (worked out once per change). */
   onCourse?: { key: string; starts: Crossing[] };
@@ -1364,10 +1366,10 @@ function render() {
   const V = viewSet();
   const actV = mode === 'act';
   dueBoats = st.finished || !live ? [] : waitingWithTimes(e, live.id, live.id === e.view && R ? R : null);
-  document.title = `${e.detail.event.name} · ${actV ? 'Beam activity' : V?.name ?? 'Race sheet'}`;
+  document.title = `${e.detail.event.name} · ${actV ? 'Activity' : V?.name ?? 'Race sheet'}`;
 
   let h = wideHeader(`<p class="crumbs"><a href="#/">Dashboard</a> › <a href="#/events">Events</a> › ${esc(e.detail.event.name)}${e.detail.event.date ? ' · ' + esc(e.detail.event.date) : ''}${zoneNote(e.detail.event.timeZone)}${canLead() && !st.finished ? ' <button id="evDetails" class="linkish" title="Rename, or change the date or time zone">Edit</button>' : ''}${e.detail.event.siteId ? ` · <a href="#/sites/${esc(e.detail.event.siteId)}">${esc(e.detail.event.siteName ?? 'site')}</a>` : ''} <span class="conn${e.connected ? '' : ' bad'}">${e.connected ? '● connected' : e.asleep ? '● the ledger is asleep <button id="wakeLedger" class="linkish" title="Nobody was using it, so it stopped. It takes about a minute to start.">Wake it</button>' : '● reconnecting…'}</span></p>
-    <div class="top"><h1>${actV ? 'Beam activity' : 'Race sheet'}</h1><div class="views" role="group" aria-label="View"><button id="vSheet" class="${actV ? '' : 'on'}" aria-pressed="${!actV}">Race sheet</button><button id="vAct" class="${actV ? 'on' : ''}" aria-pressed="${actV}">Beam activity</button></div></div>`);
+    <div class="top"><h1>${actV ? 'Activity' : 'Race sheet'}</h1><div class="views" role="group" aria-label="View"><button id="vSheet" class="${actV ? '' : 'on'}" aria-pressed="${!actV}">Race sheet</button><button id="vAct" class="${actV ? 'on' : ''}" aria-pressed="${actV}">Activity</button></div></div>`);
 
   const due = e.detail.event.archivesAt ? Date.parse(e.detail.event.archivesAt) : NaN;
   if (due - Date.now() < 14 * 86_400_000) {
@@ -1419,7 +1421,7 @@ function render() {
   </div>`;
   h += selBar(R);
   h += `<div class="sheet scroll"><table id="t">${sheetTable(R)}</table></div>
-    <p class="legend"><span class="sw"></span>Primary beam <span class="sw backup"></span>Backup beam <span class="sw button"></span>Push button <span class="sw handc"></span>Keyed in by hand <span class="sw wb"></span>Out of order <span class="sw wm"></span>Probably missed · right-click a cell to see every channel's time and pick another</p>`;
+    <p class="legend"><span class="sw"></span>Main <span class="sw backup"></span>Backup <span class="sw button"></span>Manual (a button or a tap) <span class="sw handc"></span>Keyed in by hand <span class="sw wb"></span>Out of order <span class="sw wm"></span>Probably missed · right-click a cell to see every channel's time and pick another</p>`;
   $('#app').innerHTML = h;
 
   if (key) {
@@ -1468,7 +1470,7 @@ function sheetTable(R: Replay): string {
         // Held in place by the ledger (a keep) isn't shown as pinned: nobody placed it by hand.
         const pinned = !!pl && 'row' in pl && pl.pinned && !pl.kept;
         const age = Math.min(...g.imps.map((m) => (recent.has(m.seq) ? (tnow - recent.get(m.seq)!) / 1000 : 9)));
-        const how = g.hand ? `Keyed in by hand${g.used.note ? ': ' + esc(g.used.note) : ''}` : `From ${esc(chLabel(g.used))} (${g.kind})`;
+        const how = g.hand ? `Keyed in by hand${g.used.note ? ': ' + esc(g.used.note) : ''}` : `From ${esc(chLabel(g.used))} (${KIND_WORD[g.kind] ?? g.kind})`;
         h += `<td class="c k-${g.kind}${wc}" ${attrs}${w ? ` data-warn="${wt}"` : ''}>${w ? `<span class="wico" title="${wt}" aria-label="${wt}">!</span>` : ''}<div class="cw"><span class="tm${pinned && !r.locked ? ' pin' : ''}${sel === g.key ? ' sel' : ''}${age < 3 ? ' new' : ''}" style="${age < 3 ? `animation-delay:-${age.toFixed(2)}s` : ''}" draggable="${r.locked || e.state.finished ? 'false' : 'true'}" data-g="${esc(g.key)}" title="${w ? wt + '. ' : ''}${how}${pinned ? ', pinned' : ''}">${g.time.text}${dayTag(R, g)}</span>${r.locked || e.state.finished ? '' : `<button class="vx" data-void="${esc(g.key)}" aria-label="Void ${g.time.text}">×</button>`}</div></td>`;
       } else if (nx || picked) {
         const paused = nx && R.held.has(c.id), clr = !nx && R.cleared(r.id, c.id);
@@ -1558,9 +1560,9 @@ function renderAct(): string {
     const devFlags = raw?.flags.filter((f) => f !== 'keyed') ?? [];
     return `<tr class="${v ? 'v' : ''}"><td class="q">${m.seq}</td><td><b>${m.keyed ? 'Hand' : esc(chLabel(m))}</b></td><td class="lt">${m.time.text}</td><td>${gap(prevCh.get(m.seq), m)}</td><td>${gap(prevAny.get(m.seq), m)}</td><td>${chanInfo(m)}</td><td>${setName(setOf(m, e.state))}${v ? ' · voided' : ''}${devFlags.length ? ` · <span class="q">${esc(devFlags.join(', '))}</span>` : ''}</td></tr>`;
   }
-  return `<div id="act"><div class="actbar"><span class="lab">Every impulse from this event's uploaders, whether or not a set is live. Use it to walk and test the beams.</span><span class="gap"></span><button id="beep" class="${beep ? 'on' : ''}" aria-pressed="${beep}">Beep on impulse: ${beep ? 'on' : 'off'}</button><button id="actclear">Clear view</button></div>
+  return `<div id="act"><div class="actbar"><span class="lab">Every impulse from this event's uploaders, whether or not a set is live. Use it to walk the course and test every sensor.</span><span class="gap"></span><button id="beep" class="${beep ? 'on' : ''}" aria-pressed="${beep}">Beep on impulse: ${beep ? 'on' : 'off'}</button><button id="actclear">Clear view</button></div>
   <div class="tiles">${tiles + testTiles || '<p class="q">No channels have fired yet.</p>'}</div>
-  <div class="logwrap"><table class="log"><thead><tr><th>#</th><th>Channel</th><th>Device time</th><th>Since last on channel</th><th>Since last impulse</th><th>Column</th><th>Went to</th></tr></thead><tbody>${rowsH || '<tr><td colspan="7" class="q">Waiting for impulses. Break a beam or press a button.</td></tr>'}</tbody></table></div></div>`;
+  <div class="logwrap"><table class="log"><thead><tr><th>#</th><th>Channel</th><th>Device time</th><th>Since last on channel</th><th>Since last impulse</th><th>Column</th><th>Went to</th></tr></thead><tbody>${rowsH || '<tr><td colspan="7" class="q">Waiting for impulses. Make a channel fire: break a beam, press a button, cross a phone\'s line…</td></tr>'}</tbody></table></div></div>`;
 }
 
 // ---------- ready check ----------
@@ -1593,7 +1595,7 @@ function readyHtml(e: Ev): string {
     const s = u.status, n = `<b>${esc(u.name)}</b>`;
     if (!s) items.push({ ok: false, html: `${n}: hasn't checked in. Start its uploader${u.lastImpulseAt ? ` (or update it: older uploaders don't check in; last impulse ${esc(ago(u.lastImpulseAt))})` : ''}.` });
     else if (!s.online) items.push({ ok: false, html: `${n}: offline since ${esc(ago(s.checkedInAt))}. Check its power and network, or carry on without it.` });
-    else if (s.deviceConnected === false) items.push({ ok: false, html: `${n}: online, but can't reach its Timy. Check the cable and that the Timy is on.` });
+    else if (s.deviceConnected === false) items.push({ ok: false, html: `${n}: online, but can't reach its device. Check the device is on and connected.` });
     else items.push({ ok: true, html: `${n}: online, heard from ${esc(ago(s.checkedInAt))}${s.queued ? `, ${plural(s.queued, 'impulse')} still to send` : ''}.` });
     const test = e.tests.filter((t) => t.uploaderId === u.id && Date.parse(t.receivedAt) > Date.now() - BEAM_TEST_MS).at(-1);
     if (test) items.push({ ok: true, html: `${n}: test impulse arrived ${esc(ago(test.receivedAt))}, so its route to this event works.` });
@@ -1613,7 +1615,7 @@ function readyHtml(e: Ev): string {
     items.push({ ok: null, html: `<b>${esc(ref!.name)}</b>'s clock is ${esc(clockText(ref!) ?? '')}. Run times are fine; sync it if the time of day matters.` });
   }
   for (const u of ups.filter((x) => x.status?.online && x.status.deviceConnected !== false && x.status.clockOffsetMs === null)) {
-    items.push({ ok: null, html: `<b>${esc(u.name)}</b>: no clock check, because its Timy isn't sending the time each second.` });
+    items.push({ ok: null, html: `<b>${esc(u.name)}</b>: no clock check, because its device isn't sending its clock.` });
   }
   for (const u of ups) {
     const missed = missedText(u, esc, true);
@@ -1628,10 +1630,10 @@ function readyHtml(e: Ev): string {
   for (const c of cols) {
     const chips = c.channels.map((h, i) => {
       const seq = fired.get(chanKey(h)), hot = seq && recent.has(seq) && tnow - recent.get(seq)! < 1500;
-      return `<span class="beam${seq ? ' lit' : ''}${hot ? ' hit' : ''}" title="${seq ? 'Fired' : 'Not fired yet'}">${esc(chLabel(h))} <small>${KINDS[Math.min(i, 2)]}</small></span>`;
+      return `<span class="beam${seq ? ' lit' : ''}${hot ? ' hit' : ''}" title="${seq ? 'Fired' : 'Not fired yet'}">${esc(chLabel(h))} <small>${KIND_WORD[KINDS[Math.min(i, 2)]!]}</small></span>`;
     }).join(' ');
     const all = c.channels.every((h) => fired.has(chanKey(h)));
-    items.push({ ok: all, html: `<b>${esc(c.name)}</b> ${chips}${all ? '' : ' <span class="q">Break each beam and press each button; each lights up as it fires.</span>'}` });
+    items.push({ ok: all, html: `<b>${esc(c.name)}</b> ${chips}${all ? '' : ' <span class="q">Make each channel fire (break the beam, press the button, cross the phone\'s line…); each lights up as it fires.</span>'}` });
   }
   // Which set goes live.
   const live = st.sets.find((x) => x.id === liveSetId(st));
@@ -1782,7 +1784,7 @@ function setChans(colId: string, txt: string) {
   for (const o of cols) if (o !== c) o.channels = o.channels.filter((x) => !keys.has(chanKey(x)));
   c.channels = list;
   void send({ type: 'columns', columns: cols.filter((o) => o === c || o.channels.length) })
-    .then((ok) => ok && toast(`${c.name} now listens to ${list.map((x, i) => `${x.channel} ${KINDS[Math.min(i, 2)]}`).join(', ')}`));
+    .then((ok) => ok && toast(`${c.name} now listens to ${list.map((x, i) => `${x.channel} ${KIND_WORD[KINDS[Math.min(i, 2)]!]}`).join(', ')}`));
 }
 
 function moveCol(id: string, beforeId: string) {
@@ -1992,7 +1994,7 @@ function openRecover(rowId: string, colId: string, all = false) {
     return `${sign} ${s >= 60 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}` : `${s.toFixed(1)} s`}`;
   };
   const prob = p ? `<div class="recprob">Probable time ≈ <b>${p.text}</b> <span class="q">(${p.from === 'scheduled start' ? `its scheduled start ${esc(r.sched)}` : `its ${esc(p.from)} time`} ${gapText(p.gap)}, the usual gap on ${p.boats === 1 ? '1 other boat' : `${p.boats} other boats`})</span></div>` : '';
-  $('#recCur').innerHTML = (cur ? `In this cell now: <b>${cur.time.text}</b> <span class="q">${cur.hand ? 'keyed in by hand' : `${esc(chLabel(cur.used))} ${cur.kind}`}</span>` : '<span class="q">This cell is empty.</span>') + prob;
+  $('#recCur').innerHTML = (cur ? `In this cell now: <b>${cur.time.text}</b> <span class="q">${cur.hand ? 'keyed in by hand' : `${esc(chLabel(cur.used))} ${KIND_WORD[cur.kind] ?? cur.kind}`}</span>` : '<span class="q">This cell is empty.</span>') + prob;
   $('#recP').textContent = `Every time recorded on ${c.channels.map(chLabel).join(' › ')} in this set, oldest first. Each crossing reads in priority order, primary first; the one in use is filled or outlined. Highlighted times fall between the neighbouring boats. Choosing one puts it in this cell: the time already there is voided, or swaps if the chosen time came from another row.`;
   const bibOf = new Map(list.map((x) => [x.id, x.bib]));
   const onRow = (g: Crossing) => { const pl = R.placement.get(g.key)!; return 'row' in pl ? pl.row : null; };
@@ -2015,15 +2017,15 @@ function openRecover(rowId: string, colId: string, all = false) {
     const on = 'row' in pl ? pl.row : null;
     const likely = isLikely(g);
     const isCur = on === rowId;
-    const status = isCur ? '<span class="curtag">IN THIS CELL NOW</span>' : on ? `on bib ${esc(bibOf.get(on) ?? '?')}` : 'tray' in pl ? (pl.tray === 'voided' ? 'voided' : pl.tray === 'cleared on device' ? 'cleared on the Timy' : pl.tray === 'paused' ? 'arrived while paused' : 'not on any row') : '';
-    const tag = g.kind === 'primary' ? '' : `<span class="ktag ${g.kind}">${g.kind}</span>`;
+    const status = isCur ? '<span class="curtag">IN THIS CELL NOW</span>' : on ? `on bib ${esc(bibOf.get(on) ?? '?')}` : 'tray' in pl ? (pl.tray === 'voided' ? 'voided' : pl.tray === 'cleared on device' ? 'cleared on the device' : pl.tray === 'paused' ? 'arrived while paused' : 'not on any row') : '';
+    const tag = g.kind === 'primary' ? '' : `<span class="ktag ${g.kind}">${KIND_WORD[g.kind] ?? g.kind}</span>`;
     const chans = g.hand ? `<button data-rec="${esc(g.key)}|hand|${esc(rowId)}|${esc(colId)}">Use keyed-in time <b>${g.time.text}</b></button>`
       : c.channels.map((x, ci) => {
         const m = g.imps.find((y) => y.uploaderId === x.uploaderId && y.channel === x.channel);
         const kind = KINDS[Math.min(ci, 2)]!;
         const lv = ` lv${Math.min(ci, 2)} k-${kind}`, arr = ci ? '<span class="harr" aria-hidden="true">›</span>' : '';
         const k = chanKey(x);
-        return arr + (m ? `<button class="${g.used === m ? 'use' : ''}${lv}" data-rec="${esc(g.key)}|${esc(k)}|${esc(rowId)}|${esc(colId)}" title="${isCur && g.used === m ? 'In use now' : 'Use the ' + kind + ' time'}">${esc(chLabel(x))} ${kind} <b>${m.time.text}</b></button>` : `<span class="miss${lv}">${esc(chLabel(x))} did not fire</span>`);
+        return arr + (m ? `<button class="${g.used === m ? 'use' : ''}${lv}" data-rec="${esc(g.key)}|${esc(k)}|${esc(rowId)}|${esc(colId)}" title="${isCur && g.used === m ? 'In use now' : 'Use the ' + KIND_WORD[kind] + ' time'}">${esc(chLabel(x))} ${kind} <b>${m.time.text}</b></button>` : `<span class="miss${lv}">${esc(chLabel(x))} did not fire</span>`);
       }).join('');
     const off = g === near && p ? g.time.micros - p.micros : null;
     const probTag = off !== null ? `<span class="probtag">closest to probable (${gapText(off)})</span>` : '';
@@ -2199,8 +2201,8 @@ async function chooseTimys(again = false) {
   };
   ask('Uploaders for this event', `<p class="q">Choose the uploaders that feed this event.${appMode === 'network' ? ' With none chosen, it gets no times.' : ' With none chosen, every uploader does.'} Choosing someone else's only reads its times; it never affects their race.</p>
     <div class="grp" style="margin-bottom:8px"><input id="pickSearch" class="search" type="search" placeholder="Search all uploaders, by name, device or organisation" value="${esc(pickFilter)}" aria-label="Search uploaders" style="flex:1">
-    <button type="button" id="pickIdentify" title="Break a beam or press a button: the uploader it belongs to is highlighted">Identify</button></div>
-    <p class="q" id="pickIdHelp" hidden><b>Identifying:</b> break a beam or press a button on the device in front of you. The uploader it belongs to is highlighted and ticked.</p>
+    <button type="button" id="pickIdentify" title="Make a channel fire: the uploader it belongs to is highlighted">Identify</button></div>
+    <p class="q" id="pickIdHelp" hidden><b>Identifying:</b> make the device in front of you fire (break a beam, press a button, cross a phone\'s line…), or press <b>Send a test impulse</b> in Apturo Uploader. The uploader it belongs to is highlighted and ticked.</p>
     <div class="srcs">${shown.map(line).join('') || '<span class="q">No uploaders match. Search by name or device.</span>'}</div>`,
     'Save', () => {
       const ids = [...document.querySelectorAll<HTMLInputElement>('#askB input[type=checkbox]:checked')].map((x) => x.value);
@@ -2240,7 +2242,7 @@ function detailsDlg() {
     <p><label>Date<br><input id="edDate" type="date" value="${esc(d.date ?? '')}"></label></p>
     <p><label>Time zone<br><input id="edZone" list="edZones" value="${esc(tz)}" maxlength="60" style="width:100%"></label>
     <datalist id="edZones">${zones.map((z) => `<option value="${esc(z)}">`).join('')}</datalist></p>
-    <p class="q">The time zone decides when the event is "today" in the event list. Times on the race sheet are always shown exactly as the Timy reports them.</p>`, 'Save', () => {
+    <p class="q">The time zone decides when the event is "today" in the event list. Times on the race sheet are always shown exactly as the device reports them.</p>`, 'Save', () => {
     const name = $<HTMLInputElement>('#edName').value.trim(), date = $<HTMLInputElement>('#edDate').value || null, timeZone = $<HTMLInputElement>('#edZone').value.trim() || null;
     void api.update(e.id, { ...(name ? { name } : {}), date, timeZone }).then((s) => {
       if (ev !== e) return;
@@ -2444,7 +2446,7 @@ document.addEventListener('click', (e) => {
     if (d.unclear) { const [rw, pt] = d.unclear.split('|'); void send({ type: 'cell.clear', setId: ev.view!, row: rw!, pt: pt!, on: false }); return; }
     if (d.hide) { const id = d.hide; editColumns((cols) => { const c = cols.find((x) => x.id === id); if (c) c.hidden = true; }); return; }
     if (d.show) { const id = d.show; editColumns((cols) => { const c = cols.find((x) => x.id === id); if (c) c.hidden = false; }); return; }
-    if (d.chans) { const c = colOf(d.chans); if (c) textDialog(`Channels for ${c.name}`, c.channels.map((x) => x.channel).join(', '), 'Highest priority first: primary beam, then backup beam, then push button. A split usually has just one channel. Channels listed here are taken out of any other column.', (txt) => setChans(c.id, txt)); return; }
+    if (d.chans) { const c = colOf(d.chans); if (c) textDialog(`Channels for ${c.name}`, c.channels.map((x) => x.channel).join(', '), 'Highest priority first: main (a beam, a phone\'s line…), then backup, then manual (a push button, a tap…). A split usually has just one channel. Channels listed here are taken out of any other column.', (txt) => setChans(c.id, txt)); return; }
     if (d.mv) {
       const id = d.mv, dir = Number(d.d);
       editColumns((cols) => {

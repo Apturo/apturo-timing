@@ -200,11 +200,11 @@ A race day is a series of named sets, such as Heats, Semi-finals and Finals, eac
 
 **Past midnight and over several days.** The sheet isn't only for canoe slalom: an overnight mountain bike race, for example, runs through midnight and can last days. Timys report only the time of day, so the sheet works out each impulse's day from when it was received: it takes the day that keeps the time closest to its receive time. This needs no time zone, isn't upset by the Timy and computer clocks being a little apart, and copes with impulses that sat in the uploader's queue for hours (it goes wrong only if one arrives more than 12 hours late). Ordering, placement, warnings, running clocks and elapsed times all use this, so a finish at 06:30 after a start at 18:00 the day before gives 45000 seconds. Times after the set's first day show a small +1d, +2d tag. A backup time keyed in late, even a day later, still lands on the right day, because the console records which moment it belongs to.
 
-### Stopping, and the beam activity view
+### Stopping, and the Activity view
 
 **Live bar and Stop.** A bar above the set tabs always shows which set is live, with a red **Stop** button. Stop is for when something goes wrong, such as a faulty beam firing over and over and flooding the sheet, and for testing. When stopped, no set is live: impulses are still stored in the ledger, but none are placed on any sheet. The bar turns amber and reads Stopped. Make live on a set resumes racing.
 
-**Beam activity view.** Outside racing, for example when setting up and walking the beams, the console switches from Race sheet to Beam activity using a switch at the top of the page (it is not one of the set tabs). It shows every impulse on every channel as it arrives, whether or not a set is live.
+**Activity view.** Outside racing, for example when setting up and walking the course to test each sensor, the console switches from Race sheet to Activity using a switch at the top of the page (it is not one of the set tabs). It shows every impulse on every channel as it arrives, whether or not a set is live.
 
 - **A tile per channel** (C0, C1, …) shows the column and role it maps to (Start primary, Finish button, Split 1, or not in any column), the last time, how many impulses have arrived, and the gap since the previous one. A tile flashes when its channel fires, so a quiet beam stands out.
 - **A live log**, newest first: sequence number, channel, device time, time since the last impulse on that channel, time since the last impulse on any channel (shows whether primary, backup and button fire together), the column, and which set the impulse went to, or “not on a sheet” if stopped.

@@ -56,7 +56,7 @@ The snapshot code is a pure function in `packages/race-sheet` (`archive(state, i
 ### What's kept and what goes
 
 - **Kept:** the event, its people, and its **action log**. The log is small, it's the change history ("who did what"), and it still gives the columns and setup when someone copies the event into a new one.
-- **Lost:** splits, voided times, the alternative channels that Recover time offers, Beam activity, and the impulses themselves.
+- **Lost:** splits, voided times, the alternative channels that Recover time offers, Activity view, and the impulses themselves.
 
 ### Archived events in the console
 

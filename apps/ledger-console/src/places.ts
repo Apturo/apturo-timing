@@ -34,7 +34,7 @@ export interface PlacesContext {
 
 const ROLES: Role[] = ['start', 'split', 'finish', 'ignored'];
 const ROLE_TEXT: Record<Role, string> = { start: 'Start', split: 'Split', finish: 'Finish', ignored: 'Ignored' };
-const KIND_TEXT = ['primary', 'backup', 'button'];
+const KIND_TEXT = ['main', 'backup', 'manual'];
 
 /** "4 s ago", "2 min ago", "3 h ago", or a date. */
 export function ago(iso: string | null): string {
@@ -192,12 +192,12 @@ export function initPlaces(ctx: PlacesContext) {
     const list = upList();
     const keyRegister = `<form class="form" id="plUpNew">
       <span class="lab">Register with a key</span>
-      <input name="name" placeholder="Name, e.g. Mangahao beams" required maxlength="100" aria-label="Uploader name">
-      <input name="device" placeholder="Device, e.g. ALGE Timy3" maxlength="200" aria-label="Device">
+      <input name="name" placeholder="Name, e.g. Mangahao finish" required maxlength="100" aria-label="Uploader name">
+      <input name="device" placeholder="Device, e.g. ALGE Timy3 or iPhone 15" maxlength="200" aria-label="Device">
       <button>Register</button>
     </form>`;
     $('#app').innerHTML = head + `
-    <p class="lead">An uploader sends one device's times (a Timy, say) to the ledger. Anyone can see and clone an uploader; only its admins can change it.</p>
+    <p class="lead">An uploader sends one device's times to the ledger: a Timy through Apturo Uploader on a computer, an iPhone's camera, or others to come. Anyone can see and clone an uploader; only its admins can change it.</p>
     ${keyPanel()}
     ${net ? `<div class="panel"><form class="form" id="plPair">
       <span class="lab">Add an uploader</span>
@@ -208,7 +208,7 @@ export function initPlaces(ctx: PlacesContext) {
     ${keyForm ? keyRegister : '<button data-pl="keyForm" class="linkish">Register with a key instead</button>'}</div>`
     : `<div class="panel"><span class="q">Uploaders on this network register themselves when they start, and appear here.</span><span class="gap" style="flex:1"></span>${keyRegister}</div>`}
     <div class="panel"><input id="plUpSearch" class="search" type="search" placeholder="Search uploaders, devices, people or organisations" value="${esc(upFilter)}" aria-label="Search uploaders">
-      <span class="gap" style="flex:1"></span>${identifying ? '<span class="q"><b>Identifying:</b> break a beam or press a button on your device, or press <b>Send a test impulse</b> in Apturo Uploader; the uploader it belongs to comes to the top.</span> <button data-pl="identifyStop">Stop</button>' : '<button data-pl="identify" title="Break a beam or press a button, and see which uploader it is">Identify</button>'}</div>
+      <span class="gap" style="flex:1"></span>${identifying ? '<span class="q"><b>Identifying:</b> make your device fire (break a beam, press a button, cross a phone\'s line…), or press <b>Send a test impulse</b> in Apturo Uploader; the uploader it belongs to comes to the top.</span> <button data-pl="identifyStop">Stop</button>' : '<button data-pl="identify" title="Break a beam or press a button, and see which uploader it is">Identify</button>'}</div>
     <div id="plUpList">${upListHtml(list)}</div>`;
   }
 
@@ -318,7 +318,7 @@ export function initPlaces(ctx: PlacesContext) {
           <td class="text-muted" title="${esc(new Date(i.receivedAt).toLocaleString())}">${esc(new Date(i.receivedAt).toLocaleTimeString())}</td>
           <td class="text-muted">${esc(i.flags.join(', '))}</td></tr>`).join('')}
         </tbody></table></div>`
-        : `<p class="m-0 px-5 pb-5 text-sm text-muted">${shown.length ? 'None on this channel yet.' : 'No impulses yet. Fire a beam, or press <b>Send a test impulse</b> in Apturo Uploader.'}</p>`;
+        : `<p class="m-0 px-5 pb-5 text-sm text-muted">${shown.length ? 'None on this channel yet.' : 'No impulses yet. Make it fire, or press <b>Send a test impulse</b> in Apturo Uploader.'}</p>`;
       const foot = full && shown.length ? `<div class="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3">
         <span class="text-sm text-muted">${plural(rows.length, 'impulse')}${channel ? ` on ${esc(channel)}` : ''}</span>
         ${olderDone ? '<span class="text-sm text-muted">That\'s all of them.</span>' : '<button type="button" id="plImpOlder" class="btn btn-secondary h-9">Load older</button>'}</div>` : '';
