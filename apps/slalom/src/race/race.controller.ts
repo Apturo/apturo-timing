@@ -69,6 +69,13 @@ export class RaceController {
     return this.race.addPoint(id, this.who(req), b);
   }
 
+  /** When each timing point channel last fired (last three hours), for the setup's check. */
+  @Get('events/:id/points/fired')
+  @EventOf('event', 'params.id')
+  pointsFired(@Param('id', ParseUUIDPipe) id: string) {
+    return this.race.pointsFired(id);
+  }
+
   /** Timing points from a site's setup in the ledger, for a race with none yet. */
   @Post('events/:id/points/from-config')
   @EventOf('event', 'params.id')

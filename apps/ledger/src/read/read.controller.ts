@@ -1,12 +1,12 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { type ReadableSite, type ReadableUploader } from '@apturo-timing/ledger-client';
+import { ONLINE_WITHIN_MS, type ReadableSite, type ReadableUploader, type UploaderChannels } from '@apturo-timing/ledger-client';
 import { CreateReadKeyRequest, type NewReadKey, type ReadKey } from '@apturo-timing/race-sheet';
 import { and, asc, eq, inArray, isNull, max, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { type AuthedRequest, SiteAdminGuard } from '../auth/guards.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { DB, type Db } from '../db/db.module.js';
-import { impulses, siteConfigs, siteConfigVersions, sites, siteUploaders, uploaderAdmins, uploaders } from '../db/schema.js';
+import { impulses, siteConfigs, siteConfigVersions, sites, siteUploaders, uploaderAdmins, uploaders, uploaderStatus } from '../db/schema.js';
 import { ReadKeysService } from './read-keys.service.js';
 import { ReadGuard, type ReadRequest, readLimit } from './read.guard.js';
 
@@ -35,6 +35,25 @@ export class ReadController {
    * ?person= (a ledger account's id, as Sign in with Apturo's `sub`) marks the uploaders that person
    * keeps, so an app can list them first.
    */
+  /**
+   * The channels an uploader has sent on lately (its newest 5,000 impulses, test impulses left
+   * out), newest first. The ledger doesn't know what channels a device has, whatever it is, so an
+   * app offers these when setting up timing.
+   */
+  @Get('uploaders/:id/channels')
+  async channels(@Req() req: ReadRequest, @Param('id') id: string): Promise<UploaderChannels> {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new BadRequestException('Not an uploader id');
+    const limit = readLimit(req);
+    if (limit && !limit.includes(id)) throw new NotFoundException('No such uploader');
+    const [u] = await this.db.select({ id: uploaders.id }).from(uploaders).where(eq(uploaders.id, id));
+    if (!u) throw new NotFoundException('No such uploader');
+    const rows = await this.db.execute<{ channel: string; at: Date | string }>(sql`
+      select channel, max(received_at) as at from (
+        select channel, received_at from ledger.impulses where uploader_id = ${id} order by seq desc limit 5000
+      ) recent where channel <> 'TEST' group by channel order by max(received_at) desc limit 64`);
+    return { channels: rows.rows.map((r) => ({ channel: r.channel, lastAt: new Date(r.at).toISOString() })) };
+  }
+
   @Get('uploaders')
   async uploaders(@Req() req: ReadRequest, @Query('person') person?: string): Promise<ReadableUploader[]> {
     if (person !== undefined && !/^[0-9a-f-]{36}$/i.test(person)) throw new BadRequestException('person must be an account id');
@@ -44,7 +63,7 @@ export class ReadController {
       .where(limit ? inArray(uploaders.id, limit) : undefined).orderBy(asc(uploaders.name));
     if (!rows.length) return [];
     const ids = rows.map((r) => r.id);
-    const [last, linked, configs, kept] = await Promise.all([
+    const [last, linked, configs, kept, status] = await Promise.all([
       this.db.select({ uploaderId: impulses.uploaderId, at: max(impulses.receivedAt) })
         .from(impulses).where(inArray(impulses.uploaderId, ids)).groupBy(impulses.uploaderId),
       this.db.select().from(siteUploaders).where(inArray(siteUploaders.uploaderId, ids)),
@@ -52,7 +71,9 @@ export class ReadController {
       person
         ? this.db.select({ uploaderId: uploaderAdmins.uploaderId }).from(uploaderAdmins).where(eq(uploaderAdmins.userId, person))
         : Promise.resolve([] as { uploaderId: string }[]),
+      this.db.select({ uploaderId: uploaderStatus.uploaderId, at: uploaderStatus.checkedInAt }).from(uploaderStatus).where(inArray(uploaderStatus.uploaderId, ids)),
     ]);
+    const now = Date.now();
     const sitesOf = (id: string) => [...new Set([
       ...linked.filter((l) => l.uploaderId === id).map((l) => l.siteId),
       ...configs.filter((c) => c.uploaderIds.includes(id)).map((c) => c.siteId),
@@ -61,6 +82,7 @@ export class ReadController {
       id: u.id, name: u.name, kind: u.kind, description: u.description, device: u.device,
       lastImpulseAt: last.find((l) => l.uploaderId === u.id)?.at?.toISOString() ?? null,
       siteIds: sitesOf(u.id),
+      online: status.some((s) => s.uploaderId === u.id && now - s.at.getTime() < ONLINE_WITHIN_MS),
       ...(person ? { yours: kept.some((k) => k.uploaderId === u.id) } : {}),
     }));
   }

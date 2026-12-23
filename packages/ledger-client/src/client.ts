@@ -1,6 +1,6 @@
 import {
   CheckInRequest, CheckInResponse, type ClaimPairingRequest, CreateUploaderRequest, CreateUploaderResponse, FiredResponse, Impulse,
-  LedgerInfo, ListImpulsesQuery, ListImpulsesResponse, NewUploaderKey, PairingStatus, PostImpulsesRequest, PostImpulsesResponse, ReadableSite, ReadableUploader,
+  LedgerInfo, ListImpulsesQuery, ListImpulsesResponse, NewUploaderKey, PairingStatus, PostImpulsesRequest, PostImpulsesResponse, ReadableSite, ReadableUploader, UploaderChannels,
   type StartPairingRequest, StartPairingResponse, type UpdateUploaderRequest, UploaderWithKeys, STREAM_EVENTS,
 } from './schemas.js';
 
@@ -82,6 +82,11 @@ export class LedgerClient {
   }
 
   /** Sites and their saved setups, as a read-only key (or the read token) may read them. */
+  /** The channels an uploader has sent on lately (read key). */
+  async uploaderChannels(uploaderId: string): Promise<UploaderChannels> {
+    return UploaderChannels.parse(await this.request('GET', `/v1/read/uploaders/${encodeURIComponent(uploaderId)}/channels`));
+  }
+
   async readableSites(): Promise<ReadableSite[]> {
     return ReadableSite.array().parse(await this.request('GET', '/v1/read/sites'));
   }

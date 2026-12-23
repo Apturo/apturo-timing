@@ -327,10 +327,16 @@ export const ReadableUploader = z.object({
   lastImpulseAt: z.string().nullable(),
   /** The sites it's used at (linked by its keepers, or in a site's setup). */
   siteIds: z.array(z.string()).default([]),
+  /** Checked in with the ledger in the last little while (its uploader is running). */
+  online: z.boolean().default(false),
   /** With ?person=: whether that person keeps it (registered it, or was made one of its admins). */
   yours: z.boolean().optional(),
 });
 export type ReadableUploader = z.infer<typeof ReadableUploader>;
+
+/** The channels an uploader has sent on lately, newest first. */
+export const UploaderChannels = z.object({ channels: z.array(z.object({ channel: z.string(), lastAt: z.string() })) });
+export type UploaderChannels = z.infer<typeof UploaderChannels>;
 
 /** A time column of a site's setup: a name, a role and its channels in priority order (beam, backup beam, button). */
 export const ReadableColumn = z.object({
