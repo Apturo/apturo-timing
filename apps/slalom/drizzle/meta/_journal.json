@@ -57,6 +57,13 @@
       "when": 1798067784981,
       "tag": "0007_paddlers",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798068173009,
+      "tag": "0008_entries",
+      "breakpoints": true
     }
   ]
 }

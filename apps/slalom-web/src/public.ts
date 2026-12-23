@@ -5,6 +5,7 @@
  */
 import type { PublicEvent, PublicEventSummary } from '@apturo-timing/slalom-client';
 import qrcode from 'qrcode-generator';
+import { fillEnter } from './enter.js';
 import { app, days, esc, pageUrl, prose, shell, when } from './shell.js';
 
 /** What the page shows about entries, in a few words. */
@@ -39,7 +40,7 @@ export async function eventsList(): Promise<void> {
 export async function eventPage(slug: string): Promise<void> {
   app().innerHTML = shell.page('<p class="q">Loading…</p>');
   try {
-    render(await shell.api().publicEvent(slug));
+    render(await shell.api().publicEvent(slug), () => void eventPage(slug));
   } catch (e) {
     app().innerHTML = shell.page(`<div class="panel flex flex-col gap-3"><h1 class="font-display text-2xl font-semibold">Event not found</h1><p>${esc(shell.errText(e))}</p><div><a href="#/events">All events</a></div></div>`);
   }
@@ -58,7 +59,7 @@ export async function previewPage(id: string): Promise<void> {
 
 const section = (title: string, text: string) => (text.trim() ? `<section class="flex flex-col gap-2"><h2 class="font-display text-xl font-semibold">${esc(title)}</h2><div class="prose">${prose(text)}</div></section>` : '');
 
-function render(e: PublicEvent): void {
+function render(e: PublicEvent, rerender: () => void = () => undefined): void {
   const tz = e.timeZone;
   const entries = e.entries.state === 'open'
     ? `<div class="panel flex flex-col gap-2" style="border-color:var(--ap-success)"><h2 class="font-display text-xl font-semibold">Entries are open</h2><p>Entries close <b>${esc(when(e.entries.closesAt, tz))}</b>.</p><div id="enterSlot"></div></div>`
@@ -68,8 +69,13 @@ function render(e: PublicEvent): void {
   const classes = e.classes.length
     ? `<section class="flex flex-col gap-2"><h2 class="font-display text-xl font-semibold">Classes</h2><table class="plain"><thead><tr><th>Class</th><th>Who can enter</th>${e.entries.state !== 'none' ? '<th class="num">Entered</th>' : ''}</tr></thead><tbody>${e.classes.map((c) => `<tr><td><b>${esc(c.name)}</b>${c.title !== c.name ? ` <span class="q">${esc(c.title)}</span>` : ''}</td><td>${esc(c.who)}${c.limit ? ` <span class="q">(up to ${c.limit})</span>` : ''}</td>${e.entries.state !== 'none' ? `<td class="num">${c.entered}</td>` : ''}</tr>`).join('')}</tbody></table></section>`
     : '';
+  const anyEntered = e.classes.some((c) => c.entered);
+  const enteredList = e.entries.state === 'none' || !anyEntered ? '' : e.hideNames
+    ? `<section class="flex flex-col gap-2"><h2 class="font-display text-xl font-semibold">Entered</h2><p class="q">The organisers show only how many have entered each class (see Classes).</p></section>`
+    : `<section class="flex flex-col gap-3"><h2 class="font-display text-xl font-semibold">Entered</h2>${e.classes.filter((c) => c.list?.length).map((c) => `<div><h3 class="font-semibold">${esc(c.name)} <span class="q">${c.entered}</span></h3>
+        <ol class="entered">${c.list!.map((x) => `<li>${esc(x.name)}${x.partner ? ` &amp; ${esc(x.partner)}` : ''}${x.club ? ` <span class="q">${esc(x.club)}</span>` : ''}</li>`).join('')}</ol></div>`).join('')}</section>`;
   const yours = e.you
-    ? `<div class="panel flex flex-wrap items-center gap-3"><span class="text-sm">You're ${e.you.role ? `on this race as ${e.you.role === 'lead' ? 'a lead' : 'an official'}` : 'helping run races here'}.</span><a href="#/events/${e.id}">Open the run sheet</a>${e.you.role === 'lead' || shell.mode() === 'local' ? `<a href="#/events/${e.id}/page">Change this page</a>` : ''}</div>`
+    ? `<div class="panel flex flex-wrap items-center gap-3"><span class="text-sm">You're ${e.you.role ? `on this race as ${e.you.role === 'lead' ? 'a lead' : 'an official'}` : 'helping run races here'}.</span><a href="#/events/${e.id}">Open the run sheet</a><a href="#/events/${e.id}/entries">Entries</a>${e.you.role === 'lead' || shell.mode() === 'local' ? `<a href="#/events/${e.id}/page">Change this page</a>` : ''}</div>`
     : '';
   app().innerHTML = shell.page(`<article class="flex flex-col gap-6">
     ${e.published ? '' : `<div class="panel text-sm" style="border-color:var(--ap-amber)"><b>A draft.</b> Only this race's people can see it. Publish it from <a href="#/events/${e.id}/page">the event page's settings</a> to put it on the events list.</div>`}
@@ -84,11 +90,13 @@ function render(e: PublicEvent): void {
     ${section('About', e.description)}
     ${section('Programme', e.programme)}
     ${classes}
+    ${enteredList}
     ${section('Fees', e.fees)}
     ${section('What to bring', e.bring)}
     ${section('Contact', e.contact)}
     ${e.slug && e.published ? `<footer class="flex flex-wrap items-center gap-3 border-t border-line pt-4 text-sm"><span class="q">This page:</span><span class="mono">${esc(pageUrl(e.slug))}</span><button id="pageQr">QR code</button><button id="pageCopy">Copy link</button></footer>` : ''}
   </article>`);
+  if (e.entries.state === 'open' && e.published) void fillEnter(e, rerender);
   document.getElementById('pageQr')?.addEventListener('click', () => showQr(e));
   document.getElementById('pageCopy')?.addEventListener('click', () => void navigator.clipboard.writeText(pageUrl(e.slug!)).then(() => shell.note('Link copied.')));
 }

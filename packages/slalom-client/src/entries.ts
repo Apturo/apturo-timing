@@ -76,8 +76,14 @@ export const PublicClass = z.object({
   limit: z.int().nullable(),
   /** How many have entered it (not withdrawn). */
   entered: z.int().default(0),
+  /** Who has entered, in the order they entered; null when the event hides names. */
+  list: z.array(z.lazy(() => PublicEntry)).nullable().default(null),
 });
 export type PublicClass = z.infer<typeof PublicClass>;
+
+/** Someone on the public entered list: the name as they chose it to be shown, club, and their C2 partner. */
+export const PublicEntry = z.object({ name: z.string(), club: z.string(), partner: z.string().nullable() });
+export type PublicEntry = z.infer<typeof PublicEntry>;
 
 export const PublicEventSummary = z.object({
   slug: z.string(),
@@ -165,3 +171,74 @@ export type UpdatePaddlerRequest = z.input<typeof UpdatePaddlerRequest>;
 export const TransferCode = z.object({ code: z.string(), expiresAt: z.string() });
 export type TransferCode = z.infer<typeof TransferCode>;
 export const ClaimRequest = z.object({ code: z.string().trim().min(6).max(40) });
+
+// ---------- entering ----------
+
+const Id = z.uuid();
+
+/** One of your entries at an event. */
+export const YourEntry = z.object({
+  id: z.string(), classId: z.string(), className: z.string(), partner: z.string().nullable(), late: z.boolean(), enteredAt: z.string(), version: z.int(),
+});
+export type YourEntry = z.infer<typeof YourEntry>;
+
+/** One of your paddlers at an event: the classes they can enter (narrowest first), the ones suggested, and their entries. */
+export const YourPaddlerAtEvent = z.object({
+  id: z.string(), name: z.string(), self: z.boolean(),
+  /** Their name as the public entered list shows it. */
+  shown: z.string(),
+  eligible: z.array(z.string()),
+  suggested: z.array(z.string()),
+  entries: z.array(YourEntry),
+});
+export type YourPaddlerAtEvent = z.infer<typeof YourPaddlerAtEvent>;
+export const YourEntries = z.object({ paddlers: z.array(YourPaddlerAtEvent) });
+export type YourEntries = z.infer<typeof YourEntries>;
+
+/** Enter one of your paddlers in classes. A crew boat (C2) needs a partner: another of your paddlers, or a name. */
+export const EnterRequest = z.object({
+  paddlerId: Id,
+  classIds: z.array(Id).min(1).max(10),
+  partnerId: Id.optional(),
+  partnerName: Text(60).optional(),
+});
+export type EnterRequest = z.input<typeof EnterRequest>;
+
+/** An entry as the event's organisers see it (never a date of birth). */
+export const OrganiserEntry = z.object({
+  id: z.string(),
+  classId: z.string(),
+  paddlerId: z.string(),
+  name: z.string(),
+  club: z.string(),
+  partner: z.string().nullable(),
+  /** Entered with an Apturo account (by the paddler or a parent), not typed in by an organiser. */
+  account: z.boolean(),
+  byOrganiser: z.boolean(),
+  late: z.boolean(),
+  enteredAt: z.string(),
+  enteredBy: z.string(),
+  withdrawnAt: z.string().nullable(),
+  withdrawnBy: z.string().nullable(),
+  version: z.int(),
+});
+export type OrganiserEntry = z.infer<typeof OrganiserEntry>;
+export const OrganiserEntries = z.object({ entries: Entries, list: z.array(OrganiserEntry) });
+export type OrganiserEntries = z.infer<typeof OrganiserEntries>;
+
+/** An organiser enters someone: a name and class are enough (no account needed). */
+export const AddEntryRequest = z.object({
+  name: z.string().trim().min(1).max(60),
+  club: Text(60).default(''),
+  classId: Id,
+  partnerName: Text(60).optional(),
+});
+export type AddEntryRequest = z.input<typeof AddEntryRequest>;
+
+/** An organiser moves an entry to another class, or withdraws it (or brings it back). */
+export const ChangeEntryRequest = z.object({
+  classId: Id.optional(),
+  withdrawn: z.boolean().optional(),
+  version: z.int().min(1),
+});
+export type ChangeEntryRequest = z.input<typeof ChangeEntryRequest>;

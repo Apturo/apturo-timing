@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import type { CellConflict, EntriesState, EventPage, EventPageRequest, PublicClass, PublicEvent, PublicEvents, PublicEventSummary } from '@apturo-timing/slalom-client';
+import type { CellConflict, EventPage, EventPageRequest, PublicClass, PublicEvent, PublicEvents, PublicEventSummary } from '@apturo-timing/slalom-client';
 import { type ClassRule, describeRule, templateFor } from '@apturo-timing/slalom-rules';
 import { and, asc, desc, eq, isNotNull, sql } from 'drizzle-orm';
 import type { z } from 'zod';
@@ -9,6 +9,7 @@ import { DB, type Db } from '../db/db.module.js';
 import { classes, eventPeople, events } from '../db/schema.js';
 import { cellKey, lastChange, record, type Tx } from '../race/cells.js';
 import { endOfDayIn } from './dates.js';
+import { EntriesService, entriesState } from '../entries/entries.service.js';
 
 type EventRow = typeof events.$inferSelect;
 type ClassRow = typeof classes.$inferSelect;
@@ -29,11 +30,7 @@ export const toPage = (e: EventRow): EventPage => ({
   entriesCloseAt: e.entriesCloseAt?.toISOString() ?? null, suggestedClose: suggestedClose(e), hideNames: e.hideNames, version: e.version,
 });
 
-/** Whether people can enter online now. Entries are open from publishing until the closing time. */
-export function entriesState(e: Pick<EventRow, 'entriesCloseAt' | 'publishedAt'>, now = new Date()): EntriesState {
-  if (!e.entriesCloseAt) return 'none';
-  return now < e.entriesCloseAt ? 'open' : 'closed';
-}
+export { entriesState } from '../entries/entries.service.js';
 
 const PAGE_FIELDS = ['name', 'date', 'endDate', 'timeZone', 'venue', 'mapUrl', 'description', 'programme', 'fees', 'bring', 'contact', 'slug', 'entriesCloseAt', 'hideNames'] as const;
 type PageField = (typeof PAGE_FIELDS)[number];
@@ -60,7 +57,7 @@ const ANYONE: ClassRule = { boat: null, category: null, minAge: null, maxAge: nu
  */
 @Injectable()
 export class EventPages {
-  constructor(@Inject(DB) private readonly db: Db, @Inject(SLALOM_CONFIG) private readonly config: SlalomConfig) {}
+  constructor(@Inject(DB) private readonly db: Db, @Inject(SLALOM_CONFIG) private readonly config: SlalomConfig, private readonly entriesService: EntriesService) {}
 
   private async row(db: Db | Tx, id: string, lock = false): Promise<EventRow> {
     const q = db.select().from(events).where(eq(events.id, id));
@@ -158,7 +155,7 @@ export class EventPages {
 
   private async asPublic(e: EventRow, viewer: Person | null): Promise<PublicEvent> {
     const cls = await this.db.select().from(classes).where(eq(classes.eventId, e.id)).orderBy(asc(classes.position));
-    const entered = await this.enteredCounts(e.id);
+    const entered = await this.entriesService.enteredLists(e.id);
     let you: PublicEvent['you'] = null;
     if (this.config.SLALOM_MODE === 'local') you = { role: null };
     else if (viewer) {
@@ -170,14 +167,11 @@ export class EventPages {
       description: e.description, programme: e.programme, fees: e.fees, bring: e.bring, contact: e.contact, published: !!e.publishedAt,
       entries: { state: entriesState(e), closesAt: e.entriesCloseAt?.toISOString() ?? null }, hideNames: e.hideNames,
       classes: cls.map((c): PublicClass => ({
-        id: c.id, name: c.name, title: classTitle(c), who: describeRule(c.rule ?? ANYONE, e.date), boat: c.rule?.boat ?? null, limit: c.entryLimit, entered: entered.get(c.id) ?? 0,
+        id: c.id, name: c.name, title: classTitle(c), who: describeRule(c.rule ?? ANYONE, e.date), boat: c.rule?.boat ?? null, limit: c.entryLimit,
+        entered: entered.get(c.id)?.length ?? 0, list: e.hideNames ? null : entered.get(c.id) ?? [],
       })),
       you,
     };
   }
 
-  /** How many have entered each class (entries come with step 4 of the build). */
-  protected async enteredCounts(_eventId: string): Promise<Map<string, number>> {
-    return new Map();
-  }
 }

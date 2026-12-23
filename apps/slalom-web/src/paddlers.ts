@@ -57,7 +57,10 @@ export async function paddlersPage(): Promise<void> {
   let list: MyPaddler[];
   try { list = await shell.api().myPaddlers(); } catch (e) { if (!shell.signedOut(e)) shell.note(shell.errText(e), true); return; }
   const hasSelf = list.some((p) => p.self);
+  let back: { hash: string; name: string } | null = null;
+  try { back = JSON.parse(sessionStorage.getItem('backTo') ?? 'null'); } catch { /* ignore */ }
   app().innerHTML = shell.page(`<div class="flex flex-col gap-4">
+    ${back && list.length ? `<div class="panel flex flex-wrap items-center gap-3" style="border-color:var(--ap-success)"><span>Ready to enter?</span><a class="btn on" href="${esc(back.hash)}" id="backTo">Back to ${esc(back.name)}</a></div>` : ''}
     <div><h1 class="font-display text-2xl font-semibold">Your paddlers</h1>
       <p class="q">You, and any children you enter. Their details are kept for every event, so entering takes a tap or two.</p></div>
     <div class="panel flex flex-col gap-2">
@@ -71,6 +74,7 @@ export async function paddlersPage(): Promise<void> {
       <div class="flex flex-wrap gap-2 pt-2"><button id="addP" class="on">${hasSelf || list.length ? 'Add a paddler' : 'Add yourself'}</button><button id="claimP">I have a code…</button></div>
     </div></div>`);
 
+  document.getElementById('backTo')?.addEventListener('click', () => sessionStorage.removeItem('backTo'));
   const add = () => {
     shell.dialog(list.length ? 'Add a paddler' : 'Add yourself', form({}, !hasSelf), 'Add', async (f) => {
       try { await shell.api().addPaddler(read(f)); shell.note('Added.'); void paddlersPage(); }

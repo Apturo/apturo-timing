@@ -354,6 +354,34 @@ export const eventLinks = slalom.table('event_links', {
   madeAt: ts('made_at').notNull().defaultNow(),
 });
 
+/**
+ * Someone entered in a class of an event. Each entry is a paddler: a registered one (entered by
+ * them or their parent) or one made on the event (an organiser's entry with no account, or a C2
+ * partner typed by name). Withdrawing keeps the row (`withdrawn_at`); entering again makes a new
+ * one. Late: entered after entries closed (only organisers can).
+ */
+export const entries = slalom.table('entries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  eventId: uuid('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
+  classId: uuid('class_id').notNull().references(() => classes.id, { onDelete: 'cascade' }),
+  paddlerId: uuid('paddler_id').notNull().references(() => paddlers.id),
+  /** The second paddler of a crew (C2). */
+  partnerId: uuid('partner_id').references(() => paddlers.id),
+  late: boolean('late').notNull().default(false),
+  enteredAt: ts('entered_at').notNull().defaultNow(),
+  /** Who entered them: a person's name (and id in network mode). */
+  enteredBy: text('entered_by').notNull(),
+  enteredById: uuid('entered_by_id'),
+  /** Entered by one of the event's organisers rather than the paddler or a parent. */
+  byOrganiser: boolean('by_organiser').notNull().default(false),
+  withdrawnAt: ts('withdrawn_at'),
+  withdrawnBy: text('withdrawn_by'),
+  version: v('version'),
+}, (t) => [
+  index('entries_event_idx').on(t.eventId, t.classId), index('entries_paddler_idx').on(t.paddlerId),
+  uniqueIndex('entries_once_idx').on(t.classId, t.paddlerId).where(sql`${t.withdrawnAt} is null`),
+]);
+
 /** Jobs the app does now and then, and how far each got (e.g. accounts the ledger deleted, up to when). */
 export const housekeeping = slalom.table('housekeeping', {
   name: text('name').primaryKey(),
