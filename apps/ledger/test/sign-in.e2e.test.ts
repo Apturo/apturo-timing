@@ -98,7 +98,7 @@ describe('Sign in with Apturo', () => {
   it('signs a person in: the console approves, the app swaps the code for a signed ID token', async () => {
     const s = await signIn(bea);
     expect((await fetch(`${t.url}/v1/oauth/requests/${s.id}`)).status).toBe(410); // used
-    const bad = await form({ grant_type: 'authorization_code', code: s.code, redirect_uri: `${SLALOM}/auth/callback`, code_verifier: s.verifier }, { id: clientId, secret: key.slice(0, -1) + 'x' });
+    const bad = await form({ grant_type: 'authorization_code', code: s.code, redirect_uri: `${SLALOM}/auth/callback`, code_verifier: s.verifier }, { id: clientId, secret: key.slice(0, -1) + (key.endsWith('x') ? 'y' : 'x') });
     expect(bad.status).toBe(401);
     expect((await bad.json() as any).error).toBe('invalid_client');
     const r = await form({ grant_type: 'authorization_code', code: s.code, redirect_uri: `${SLALOM}/auth/callback`, code_verifier: s.verifier }, { id: clientId, secret: key });
