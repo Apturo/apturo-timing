@@ -126,7 +126,7 @@ The image has the run sheet page in it (`SLALOM_WEB_DIR=/app/web`). Apturo's hos
 | `POST /v1/events/:id/link`, `DELETE /v1/events/:id/link` | A new officials' link `{ url }` (replacing the old one), or stop it. Leads |
 | `PATCH /v1/events/:id/people/:personId`, `DELETE …` | `{ role: lead \| official }`, or take someone off (leads; anyone can take themselves off). A race keeps at least one lead |
 | `POST /v1/join` | `{ token }` from an officials' link: join its race as an official. Returns `{ eventId, eventName }` |
-| `GET /v1/events/:id/changes` | Server-sent events: `changed` with the newest `historySeq` whenever the event changes, so screens fetch it again |
+| `GET /v1/events/:id/changes` | Server-sent events: `changed` with the newest `historySeq` whenever the event changes (every change made through the API, announced once saved, and every time the placer puts in), so screens fetch it again |
 
 `GET /v1/events/:id` also returns `marks`, `gates` (each marked gate's penalty and votes), `results` (Pen, Total, rank, outstanding gates), `times` (every time cell, with its version, colour (`kind`) and how it got there), `markers` (where the next time at each point will land in each set) and `elapsed`. A time cell that has never had a time has version 0.
 

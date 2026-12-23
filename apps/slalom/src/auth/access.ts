@@ -62,7 +62,7 @@ export class AccessGuard implements CanActivate {
         setRequestActor(req.actor);
       }
       // Still find the event, so a wrong id is a 404 like in network mode.
-      if (scope) await this.eventOf(req, scope);
+      if (scope) req.eventId = (await this.eventOf(req, scope)) ?? undefined;
       return true;
     }
 
@@ -77,6 +77,7 @@ export class AccessGuard implements CanActivate {
     setRequestActor(req.actor);
     if (!scope) return true;
     const eventId = await this.eventOf(req, scope);
+    req.eventId = eventId ?? undefined;
     if (!eventId || s.person.operator) return true;
     const [m] = await this.db.select({ role: eventPeople.role }).from(eventPeople)
       .where(and(eq(eventPeople.eventId, eventId), eq(eventPeople.personId, s.person.id)));

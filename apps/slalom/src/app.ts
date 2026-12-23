@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { type DynamicModule, Module } from '@nestjs/common';
-import { APP_GUARD, NestFactory } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AccessGuard } from './auth/access.js';
 import { AuthController } from './auth/auth.controller.js';
@@ -10,6 +10,7 @@ import { PeopleController } from './auth/people.controller.js';
 import { PeopleService } from './auth/people.service.js';
 import { SessionsService } from './auth/sessions.service.js';
 import { Activity } from './common/activity.js';
+import { AnnounceChanges } from './common/announce.js';
 import { runWithRequest } from './common/actor.js';
 import { securityHeaders } from './common/security-headers.js';
 import { SLALOM_CONFIG, type SlalomConfig } from './config.js';
@@ -37,7 +38,7 @@ export class SlalomModule {
       controllers: [HealthController, InfoController, WakeController, AuthController, PeopleController, RaceController, TimesController, PenaltiesController],
       providers: [
         { provide: SLALOM_CONFIG, useValue: config }, LedgerLink, ChangeBus, TimesService, PenaltiesService, RaceService, Placer,
-        SessionsService, PeopleService, Activity, { provide: APP_GUARD, useClass: AccessGuard },
+        SessionsService, PeopleService, Activity, { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_INTERCEPTOR, useClass: AnnounceChanges },
       ],
       exports: [SLALOM_CONFIG],
     };

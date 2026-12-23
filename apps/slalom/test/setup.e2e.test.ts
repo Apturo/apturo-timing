@@ -168,3 +168,31 @@ describe('fire to identify', () => {
     expect((await fetch(`${s.url}/v1/info/fired?after=x`)).status).toBe(400);
   });
 });
+
+describe('live updates', () => {
+  it("tell open screens about every change to a race, such as a pasted start list or a new class", async () => {
+    const d = await ann.createEvent({ name: 'Live test' });
+    const { set } = await ann.addSet(d.event.id, { name: 'Run 1' });
+    const ctrl = new AbortController();
+    const res = await fetch(`${s.url}/v1/events/${d.event.id}/changes`, { headers: { 'x-actor': 'Ann' }, signal: ctrl.signal });
+    const reader = res.body!.getReader();
+    const dec = new TextDecoder();
+    /** Wait for the next `changed` message. */
+    const changed = async () => {
+      let buf = '';
+      const until = Date.now() + 3000;
+      while (Date.now() < until) {
+        const r = await Promise.race([reader.read(), new Promise<null>((ok) => setTimeout(() => ok(null), 3000))]);
+        if (!r || r.done) break;
+        buf += dec.decode(r.value);
+        if (buf.includes('event: changed')) return true;
+      }
+      return false;
+    };
+    await ann.addRuns(set.id, { text: 'Bib,Name\n11,Aroha Ngata' });
+    expect(await changed()).toBe(true);
+    await ann.addClass(d.event.id, { name: 'K1W' });
+    expect(await changed()).toBe(true);
+    ctrl.abort();
+  });
+});

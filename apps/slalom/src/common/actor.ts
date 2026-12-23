@@ -17,6 +17,8 @@ export interface SlalomRequest extends Request {
   actor?: Actor;
   person?: Person;
   sessionId?: string;
+  /** The race the request is about, as the access check found it (for announcing changes). */
+  eventId?: string;
 }
 
 /** The request being handled, for writes deep in the services (cell_history's actor_id). */

@@ -425,6 +425,29 @@ const chip = (g: GateResult | undefined, outstanding: boolean, mineV: PenaltyVal
 };
 const votesText = (g: GateResult | undefined) => (g ? `Marks: ${([50, 2, 0] as const).filter((p) => g.votes[p]).map((p) => `${p} × ${g.votes[p]}`).join(', ')}${g.tie ? ' (a tie: the lower counts)' : ''}` : 'Not marked yet');
 
+/**
+ * What's been typed into boxes but not saved yet (a start list half pasted, a course being
+ * changed), by the box's id. The page is redrawn whenever anything in the race changes (another
+ * official, a time arriving), so this is put back afterwards.
+ */
+function typedIn(root: ParentNode): Map<string, string> {
+  const m = new Map<string, string>();
+  root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[id], textarea[id]').forEach((el) => {
+    if (el.type !== 'checkbox' && el.type !== 'radio' && el.value !== el.defaultValue) m.set(el.id, el.value);
+  });
+  root.querySelectorAll<HTMLSelectElement>('select[id]').forEach((el) => {
+    const def = [...el.options].find((o) => o.defaultSelected)?.value ?? el.options[0]?.value;
+    if (el.value !== def) m.set(el.id, el.value);
+  });
+  return m;
+}
+function putBack(typed: Map<string, string>) {
+  for (const [id, value] of typed) {
+    const el = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null;
+    if (el && 'value' in el) el.value = value;
+  }
+}
+
 function render() {
   if (dragging) { renderWanted = true; return; }
   if (!ev) return;
@@ -438,13 +461,15 @@ function render() {
   const focus = document.activeElement as HTMLInputElement | null;
   const focusId = focus?.id && app.contains(focus) && /^(INPUT|TEXTAREA)$/.test(focus.tagName) ? focus.id : null;
   const caret = focusId ? [focus!.selectionStart, focus!.selectionEnd] as const : null;
+  const typed = typedIn(app);
   const ledger = led ? `<span class="flex items-center gap-2 text-sm text-muted" title="${esc(led.problem ?? led.url)}"><span class="dot" style="background:${led.canRead ? 'var(--ap-success)' : 'var(--ap-danger)'}"></span>${led.canRead ? 'Ledger connected' : 'Ledger not connected'}</span>` : '';
   app.innerHTML = `${bar(`<span class="text-sm text-muted">${esc(e.name)}${e.date ? ` · ${esc(e.date)}` : ''}</span>${ledger}<button id="setupB" class="tab${showSetup ? ' cur' : ''}">Setup</button><button id="undoB" title="Take back your own last change (Ctrl+Z)">Undo</button>`)}
-  <div class="mx-auto flex max-w-[1680px] flex-col gap-4 px-6 py-5">
+  <div class="flex flex-col gap-4 px-6 py-5">
     ${tabs()}
     ${v ? liveBar(v) + strip(v) + selBar(v) + table(v) + legend() : ''}
-    ${showSetup ? setup(v) : ''}
+    ${showSetup ? `<div class="flex w-full max-w-[1680px] flex-col gap-4">${setup(v)}</div>` : ''}
   </div>`;
+  putBack(typed);
   window.scrollTo(0, y);
   if (focusId) {
     const b = document.getElementById(focusId) as HTMLInputElement | null;
@@ -819,7 +844,9 @@ function renderTiming() {
   const a = document.activeElement as HTMLInputElement | null;
   const id = a?.id && el.contains(a) ? a.id : null;
   const caret = id ? [a!.selectionStart, a!.selectionEnd] as const : null;
+  const typed = typedIn(el);
   el.outerHTML = timingSetup();
+  putBack(typed);
   if (id) {
     const b = document.getElementById(id) as HTMLInputElement | null;
     b?.focus();
@@ -1302,6 +1329,10 @@ app.addEventListener('submit', (e) => {
     void act([], async (c) => {
       const r = await c.addRuns(v.set.id, { text });
       note(`${r.runs.length} boat${r.runs.length === 1 ? '' : 's'} added${r.skipped ? `, ${r.skipped} line${r.skipped === 1 ? '' : 's'} skipped` : ''}${r.classesAdded.length ? `; new classes ${r.classesAdded.map((x) => x.name).join(', ')}` : ''}.`);
+    }).then((ok) => {
+      // Added: empty the box (a redraw would otherwise put the text back).
+      const box = document.getElementById('pasteT') as HTMLTextAreaElement | null;
+      if (ok && box) box.value = '';
     });
   }
 });
