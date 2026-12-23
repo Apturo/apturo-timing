@@ -1,6 +1,6 @@
 # Slalom race compiler: storage and working together
 
-_Plan, December 2026. Status: **agreed**; nothing built yet. See [Decisions](#decisions). This replaces the "every decision is saved and results are recalculated from them" idea in the race control section of [design.md](design.md)._
+_Plan, December 2026. Status: **agreed**. Phase 1 is built and on Apturo's hosting; phase 2's build order is [below](#phase-2-build-order). See [Decisions](#decisions). This replaces the "every decision is saved and results are recalculated from them" idea in the race control section of [design.md](design.md)._
 
 _The screens are described in [the screen design brief](slalom-ui-brief.md)._
 
@@ -277,16 +277,16 @@ Everything that decided how results came out is kept with the event, in a **deci
 
 - The entered list is **public**: name, club and class, grouped by class with numbers. The Enter screen says so before anyone enters.
 - **Date of birth is never public.** Only the paddler (or parent) sees it; the event's organisers see the year of birth (all that age groups need) and the class; everyone else sees only the class.
-- Many paddlers are **children**, so the lead can limit the entered list to signed-in people, and a paddler or parent can choose to be shown by first name and initial. Search engines are asked not to index entered lists.
+- Many paddlers are **children**, so an event can **hide names** (a junior race, say): the entered list then shows only how many have entered each class. The paddler (or parent) still sees their own entries, and the event's organisers see everyone. Names are shown unless the lead hides them. A paddler or parent can also choose to be shown by first name and initial at every event. Search engines are asked not to index entered lists.
 - Deleting an account deletes its paddlers' dates of birth. Names in published results stay, as the ledger does with officials' names. The privacy page must cover all of this before entries open to the public.
 
 ### Storage
 
 | Table | One row per | Holds |
 | --- | --- | --- |
-| `events` | event | details, dates, time zone, when it was published, when entries open and close, who can see the entered list |
-| `event_classes` | event × class | name, boat, men's, women's or open, age limits and how age is counted, limit on numbers |
-| `paddlers` | person who races | the account that manages them (none if an organiser typed them in), name, date of birth, men's or women's, club, how their name is shown |
+| `events` | event | details, dates, time zone, when it was published, when entries open and close, whether the entered list shows names |
+| `classes` | event × class | phase 1's table, gaining boat, men's, women's or open, age limits and how age is counted, and a limit on numbers |
+| `paddlers` | person who races | phase 1's table, gaining the account that manages them (none if an organiser typed them in), date of birth, men's or women's, and how their name is shown. A registered paddler belongs to no one event |
 | `entries` | event × paddler × class | entered or withdrawn, when, by whom, late or not |
 
 All have versions, like everything else in the slalom app. Whether entries are open is **worked out** from the dates, never a switch someone has to remember.
@@ -302,6 +302,16 @@ Usually once entries close, the organiser (or Claude) **makes the first set's st
 - A paddler in two classes gets two rows (two runs); a warning if their two starts are too close together to change boats.
 
 The start list is then **published** on the event page, and anyone can still change it on the day with the same tools as the race sheet (drag to reorder, Bibs…, Start times…). Pasting from Excel stays as a helper for races that don't use online entries.
+
+### Timing on a laptop: download the event
+
+Entries happen on Apturo's hosted app, but club races are often timed by the slalom app on a laptop at the course. So the laptop **downloads the event** before the race:
+
+- The lead opens **Download to a laptop** on the hosted event page and gets a download link (shown once, like the officials' link, and can be replaced).
+- On the laptop's slalom app, **Download an event** takes the link and makes the race: its details, classes, the entered paddlers (name, club, class, and how their name is shown; **never dates of birth**, emails or accounts) and the start list once it's made.
+- **Get latest entries** downloads again (late entries on the evening before, say). It adds new entries and shows withdrawn ones, offers a late entry a place at the end of its class, and never moves a run that has times or someone's bib or start time.
+- From then on the laptop is the race: changes on the day are made there. The hosted event page says "Timed on a laptop" until results come back.
+- **Results go back** to the event page from the laptop when they're published (phase 4), with the same link.
 
 ## Simple by default, competition features when you want them
 
@@ -378,6 +388,8 @@ Agreed in December 2026:
 17. **Paddlers register once**, with their name and date of birth, and the app suggests their class. It's a suggestion they can change.
 18. **Entries have a closing date**, two weeks before the event by default, always shown to the public. Organisers can still add, change or withdraw people after it.
 19. **One Apturo account per person for everything** (entering, judging, coaching). Age is counted the ICF's way, by the year of birth, and the class list comes ready-made. Only paddlers and parents enter; entries are accepted straight away; clubs collect fees their own way.
+20. **A laptop can download an event** from the hosted app (details, classes, entries and start list, never dates of birth), download the latest entries again before the race, and send results back later.
+21. **The entered list shows names by default.** The lead can hide them for an event (a junior race), leaving only the numbers per class.
 
 ## Phase 1 build order
 
@@ -398,7 +410,19 @@ Each step is its own pull request, tested and merged before the next one depends
 - **Read-only keys**: a key that can only read impulses and uploaders. Apturo's hosted slalom app gets one through deployment secrets (it may read any uploader, as any signed-in person can find and follow one); self-hosters make one in the console's "Connect a slalom app", limited to the uploaders they choose.
 - **"Sign in with Apturo"**: the ledger as sign-in provider (OpenID Connect), so the hosted slalom app uses the same accounts and passkeys. The MCP plan's phase 3 (sign-in for ChatGPT and claude.ai) needs the same thing, so it's built once for both.
 
+## Phase 2 build order
+
+Events and entries, on top of phase 1. Each step is its own pull request. Entries only work on the hosted app (network mode); a laptop gets them by downloading the event (step 7).
+
+1. **Classes and ages.** In `packages/slalom-rules`: the ready-made class list (the ICF's slalom classes and common national ones, with their age limits), age counted by the year of the event or on the day, and `suggestClasses` (age group from date of birth and the event's date, men's or women's, last time's boats moved up an age group, the narrowest group when several fit). No screens; tested on its own.
+2. **Event details and the public pages.** The event gains its details (end date, venue and map link, description, programme, fees and how to pay, what to bring, contact), a short address (`/e/<name>`), when it was published, the closing date (two weeks before by default, end of the day in its time zone) and whether names are hidden; classes gain their boat, men's or women's, age limits and a limit on numbers, ticked from the ready-made list. The lead's **Event details** screen and **Publish**. The **public events list** and **event page**, with no sign-in, and its QR code; officials' links show only to the event's people.
+3. **Your paddlers.** Registering to race (name, date of birth, men's or women's, club, how the name is shown), adding children, editing, and moving a child to their own account with a one-time code. Deleting your paddlers removes their dates of birth; the ledger tells the slalom app about deleted accounts (a small read API: accounts deleted since a time), and its hourly clean-up does the same for them.
+4. **Entering.** **Enter** with the class suggested, several classes, change or withdraw until the closing date (the server refuses after it); the entered list on the event page (names, first name and initial, or only numbers when names are hidden; not indexed); your entries; and the organiser's list: add (with no account if need be), change and withdraw at any time, **late** marked, limits per class.
+5. **Emails.** The slalom app sends mail with the shared `packages/mail` (log, SES or SMTP, as the ledger does; Apturo's stacks get SES permission): entered, changed or withdrawn, and start list published. The address comes from the person's Apturo account.
+6. **Start list from the entries.** The dialog: class order (remembered from the event this one was copied from), order in each class (drawn, entry order, or by hand; rankings wait for the ranking column), bibs from a first number in start order, start times (first start, interval, gap between classes), and a warning when a paddler's two starts are too close. **Publish start list** puts it on the event page and emails the paddlers. A late entry after that is offered the end of its class and moves nobody else.
+7. **Download to a laptop.** The download link on the hosted event page, **Download an event** and **Get latest entries** on a local slalom app, as described above. Sending results back is part of phase 4's published results.
+8. **Privacy and opening entries.** The slalom app's privacy page (children, dates of birth, what's public, hidden names, deletion), the Enter screen's note, rate limits on the public pages and on entering, then entries turned on for Apturo's hosted app.
+
 ## Open questions (entries)
 
-1. **Races timed on a laptop.** Entries need the hosted app, but the usual club setup runs the slalom app on a laptop at the course. Suggested: the laptop downloads the event (classes, paddlers without dates of birth, start list) before the race and sends its results back to the event page. The alternative is that events with online entries are always run on the hosted app.
-2. **The entered list.** Is it right for it to be public by default, given how many paddlers are children, or should it be for signed-in people unless the lead opens it up?
+1. **Hidden names beyond the entered list.** When an event hides names, should its **published start list and results** on the event page hide them too (bib, club and class only)? Suggested: yes, the same setting covers all three on the public page; the timing shed, the judges and anything printed at the course still show names.
