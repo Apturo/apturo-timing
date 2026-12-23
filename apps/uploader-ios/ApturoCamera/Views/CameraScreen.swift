@@ -135,6 +135,7 @@ struct CameraScreen: View {
     case .motion: "Something crossed"
     case .tap: "Tapped"
     case .test: "Test impulse"
+    case .simulated: "Simulated \(r.channel ?? "")"
     }
     return what + (model.isDelivered(r) ? " · ledger has it ✓" : " · waiting to send")
   }

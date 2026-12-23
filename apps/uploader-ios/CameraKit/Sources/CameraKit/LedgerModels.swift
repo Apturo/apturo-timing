@@ -15,6 +15,8 @@ public enum CameraFlag {
   public static let camera = "camera"
   public static let manual = "manual"
   public static let test = "test"
+  /// From the simulator screen: a person pressed a channel's button.
+  public static let simulated = "simulated"
   /// Sent before the phone's clock had been synced with the ledger.
   public static let unsynced = "unsynced"
 }

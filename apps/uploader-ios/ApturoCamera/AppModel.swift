@@ -201,6 +201,19 @@ final class AppModel {
     Task { await record(id: UUID().uuidString.lowercased(), host: host, channel: CameraChannel.test, flags: [CameraFlag.test], raw: "test", kind: .test) }
   }
 
+  /// The simulator: a real time on `channel`, as if the device had fired it. Works without the
+  /// camera or Record, and goes on race sheets like any other time (flag `simulated`).
+  func simulate(_ channel: String) {
+    guard SimButton.isChannel(channel) else { return }
+    let host = hostSeconds()
+    Task { await record(id: UUID().uuidString.lowercased(), host: host, channel: channel, flags: [CameraFlag.simulated], raw: "simulator", kind: .simulated) }
+  }
+
+  /// The newest simulated time on a channel, to show under its button.
+  func lastSimulated(_ channel: String) -> CrossingRecord? {
+    crossings.first { $0.kind == .simulated && $0.channel == channel }
+  }
+
   private func record(id: String, host: Double, channel: String, flags: [String], raw: String, kind: CrossingRecord.Kind, lineX: Double? = nil) async {
     let (seconds, synced) = await uploader?.ledgerSeconds(atHost: host) ?? (phoneWallSeconds(atHost: host), false)
     let time = timeOfDay(seconds)
@@ -218,7 +231,7 @@ final class AppModel {
     } catch {
       status.lastError = "Couldn't save a time: \(error.localizedDescription)"
     }
-    crossings.insert(CrossingRecord(id: id, kind: kind, deviceTime: time, recordedAt: Date(), raw: raw, synced: synced, lineX: lineX, delivered: delivered.contains(id)), at: 0)
+    crossings.insert(CrossingRecord(id: id, kind: kind, deviceTime: time, recordedAt: Date(), raw: raw, synced: synced, channel: kind == .simulated ? channel : nil, lineX: lineX, delivered: delivered.contains(id)), at: 0)
     LocalFiles.saveCrossings(crossings)
     flashing = true
     Task {

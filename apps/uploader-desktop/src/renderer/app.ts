@@ -3,7 +3,7 @@
  * TypeScript with no framework. Everything goes through `window.apturo`,
  * the small bridge the preload script provides.
  */
-import { APTURO_PROMO, type AppView, testDelayReason, type Bridge, type FeedEntry, type LedgerCheck, type LedgerKind, type ProbeEvent, type SerialPortChoice, type UploaderView } from '../shared/types.js';
+import { APTURO_PROMO, type AppView, DEFAULT_SIM_BUTTONS, isSimChannel, type SimButton, testDelayReason, type Bridge, type FeedEntry, type LedgerCheck, type LedgerKind, type ProbeEvent, type SerialPortChoice, type UploaderView } from '../shared/types.js';
 
 declare global {
   interface Window { apturo: Bridge }
@@ -77,6 +77,7 @@ type Route =
   | { page: 'ledger'; id: string }
   | { page: 'settings' }
   | { page: 'live'; id: string | null }
+  | { page: 'simulator'; id: string | null }
   | { page: 'log'; id: string | null };
 
 function parseRoute(hash: string): Route {
@@ -86,6 +87,7 @@ function parseRoute(hash: string): Route {
   if (parts[0] === 'ledger' && parts[1]) return { page: 'ledger', id: parts[1] };
   if (parts[0] === 'log') return { page: 'log', id: parts[1] || null };
   if (parts[0] === 'live') return { page: 'live', id: parts[1] || null };
+  if (parts[0] === 'simulator') return { page: 'simulator', id: parts[1] || null };
   return { page: 'settings' };
 }
 
@@ -101,6 +103,7 @@ async function go(): Promise<void> {
   if (route.page === 'wizard' || route.page === 'timy' || route.page === 'ledger') await startWizard(route);
   else if (route.page === 'log') renderLog(route.id);
   else if (route.page === 'live') await renderLive(route.id);
+  else if (route.page === 'simulator') await renderSim(route.id);
   else renderSettings();
 }
 
@@ -702,6 +705,7 @@ function cardHtml(u: UploaderView): string {
       <button class="btn" data-act="timy" data-id="${esc(s.id)}">Change Timy</button>
       <button class="btn" data-act="ledger" data-id="${esc(s.id)}">Change ledger</button>
       <button class="btn" data-act="live" data-id="${esc(s.id)}">Live view and test</button>
+      <button class="btn" data-act="simulator" data-id="${esc(s.id)}">Simulator</button>
       <button class="btn" data-act="log" data-id="${esc(s.id)}">Log</button>
     </div>
     <details><summary>More</summary>
@@ -784,6 +788,7 @@ async function settingsAction(act: string, id: string | undefined, el: HTMLEleme
       case 'ledger': location.hash = `#/ledger/${id}`; return;
       case 'log': location.hash = `#/log/${id}`; return;
       case 'live': location.hash = `#/live/${id}`; return;
+      case 'simulator': location.hash = `#/simulator/${id}`; return;
       case 'pause': {
         const ok = await ask(`Pause ${u!.settings.name}?`, 'Times from this Timy won\'t be collected until you resume. The Timy keeps them in its memory.', 'Pause');
         if (ok) await api.setPaused(id!, true);
@@ -913,6 +918,7 @@ function updateLiveStrip(): void {
 function showFeed(e: FeedEntry): void {
   const body = document.getElementById('feedrows') as HTMLTableSectionElement | null;
   if (!body) return;
+  const feedSeenBefore = feedSeen.has(e.id);
   feedSeen.set(e.id, e);
   document.getElementById('feedempty')?.remove();
   let tr = body.querySelector<HTMLTableRowElement>(`tr[data-id="${CSS.escape(e.id)}"]`);
@@ -927,6 +933,12 @@ function showFeed(e: FeedEntry): void {
   }
   tr.innerHTML = feedRow(e);
   if (liveTest && e.id === liveTest.id) testProgress(e);
+  // The simulator: show the time sent under the button that sent it.
+  if (route.page === 'simulator' && e.flags.includes('simulated') && !feedSeenBefore) {
+    simLast.set(e.channel, e.deviceTime);
+    const b = document.querySelector<HTMLElement>(`button.sim[data-ch="${CSS.escape(e.channel)}"] [data-sent]`);
+    if (b) b.textContent = e.deviceTime;
+  }
 }
 
 function testMsg(html: string): void {
@@ -969,6 +981,133 @@ async function sendTest(): Promise<void> {
   } catch (e) {
     testMsg(`<span class="red">${esc(errText(e))}</span>`);
   }
+}
+
+// ---- simulator --------------------------------------------------------------
+
+/** The buttons being changed (Edit buttons), or null while firing. */
+let simEdit: SimButton[] | null = null;
+/** The newest simulated time on each channel, shown under its button (kept across redraws). */
+const simLast = new Map<string, string>();
+
+async function renderSim(id: string | null): Promise<void> {
+  const live = state!.uploaders.filter((u) => u.settings.ledgerUrl);
+  if (!live.length) { location.hash = '#/wizard'; return; }
+  const u = live.find((x) => x.settings.id === id) ?? live[0]!;
+  liveId = u.settings.id;
+  simEdit = null;
+  main.innerHTML = `<h1>Simulator</h1>
+    <p class="lead">Each button sends a real time on its channel, as if ${esc(u.settings.name)} had fired it. Use it to try out a race sheet without a Timy.</p>
+    ${live.length > 1 ? `<div class="actions mt0 mb12"><select id="simpick">${live.map((x) => `<option value="${esc(x.settings.id)}" ${x === u ? 'selected' : ''}>${esc(x.settings.name)}</option>`).join('')}</select></div>` : ''}
+    <div class="status warn"><b>These are real times.</b> If one of this uploader's channels is in a race that's live, a press lands on its race sheet like a beam or a push button would. In the console they're marked “simulated”.</div>
+    <div id="simbody"></div>
+    <h2>Sent</h2>
+    <table class="feed"><thead><tr><th>Received</th><th>Channel</th><th>Time</th><th>No.</th><th>Ledger</th></tr></thead><tbody id="feedrows"></tbody></table>
+    <p class="small muted" id="feedempty">Nothing yet. Press a button above.</p>`;
+  drawSim();
+  document.getElementById('simpick')?.addEventListener('change', (ev) => { location.hash = `#/simulator/${(ev.target as HTMLSelectElement).value}`; });
+  const onKey = (ev: KeyboardEvent) => {
+    if (simEdit || ev.metaKey || ev.ctrlKey || ev.altKey || (ev.target as HTMLElement).closest('input, select, textarea')) return;
+    const n = Number(ev.key);
+    if (!Number.isInteger(n) || n < 1) return;
+    const b = document.querySelector<HTMLButtonElement>(`button.sim[data-i="${n - 1}"]`);
+    if (b) { ev.preventDefault(); b.click(); }
+  };
+  document.addEventListener('keydown', onKey);
+  const entries = await api.feed(u.settings.id);
+  for (const e of entries) showFeed(e);
+  leave = () => { liveId = null; simEdit = null; simLast.clear(); feedSeen.clear(); document.removeEventListener('keydown', onKey); };
+}
+
+function simUploader(): UploaderView | undefined {
+  return state?.uploaders.find((x) => x.settings.id === liveId);
+}
+
+function drawSim(): void {
+  const el = document.getElementById('simbody');
+  const u = simUploader();
+  if (!el || !u) return;
+  if (simEdit) {
+    el.innerHTML = `<div class="card">
+      <div class="simedit">${simEdit.map((b, i) => `<div class="simrow" data-i="${i}">
+        <span class="muted small">${i + 1}</span>
+        <input type="text" class="chan" data-f="channel" value="${esc(b.channel)}" placeholder="C0" spellcheck="false" maxlength="16" aria-label="Channel">
+        <input type="text" data-f="label" value="${esc(b.label)}" placeholder="Label (optional), e.g. Start" maxlength="30" aria-label="Label">
+        <button class="btn" data-sim="up" data-i="${i}" ${i === 0 ? 'disabled' : ''} title="Earlier">↑</button>
+        <button class="btn danger" data-sim="del" data-i="${i}">Remove</button></div>`).join('')}</div>
+      <div class="buttons"><button class="btn" data-sim="add" ${simEdit.length >= 16 ? 'disabled' : ''}>+ Add a button</button><button class="btn" data-sim="defaults">C0 to C3</button>
+        <span class="spacer"></span><button class="btn" data-sim="cancel">Cancel</button><button class="btn primary" data-sim="save">Save</button></div>
+      <p class="small muted">A channel is what the Timy calls it: C0, C1… The label is only for this screen.</p></div>`;
+  } else {
+    const off = u.run !== 'running';
+    el.innerHTML = `<div class="simgrid">${u.settings.simButtons.map((b, i) => `<button class="sim" data-i="${i}" data-ch="${esc(b.channel)}" ${off ? 'disabled' : ''}>
+        <b>${esc(b.label || b.channel)}</b><span>${b.label ? `${esc(b.channel)} · ` : ''}key ${i < 9 ? i + 1 : '–'}</span><em class="mono" data-sent>${esc(simLast.get(b.channel) ?? '')}</em></button>`).join('')}</div>
+      ${u.settings.simButtons.length ? '' : '<p class="muted">No buttons. Add some with Edit buttons.</p>'}
+      <div class="actions mt8">${off ? `<span class="amber">${u.settings.paused ? 'Paused: resume it in Settings first.' : 'Starting…'}</span>` : '<span class="muted small">Click a button, or press its number key.</span>'}
+        <span class="spacer"></span><button class="btn" data-sim="edit">Edit buttons</button></div>`;
+  }
+  el.querySelectorAll<HTMLButtonElement>('button[data-sim]').forEach((b) => b.addEventListener('click', () => void simAction(b.dataset.sim!, Number(b.dataset.i))));
+  el.querySelectorAll<HTMLButtonElement>('button.sim').forEach((b) => b.addEventListener('click', () => void simFire(b)));
+}
+
+/** What's typed in the edit rows, so a redraw (add, remove, move) keeps it. */
+function readSimEdit(): void {
+  if (!simEdit) return;
+  document.querySelectorAll<HTMLElement>('.simrow').forEach((row) => {
+    const b = simEdit![Number(row.dataset.i)];
+    if (!b) return;
+    b.channel = row.querySelector<HTMLInputElement>('[data-f=channel]')!.value.trim();
+    b.label = row.querySelector<HTMLInputElement>('[data-f=label]')!.value.trim();
+  });
+}
+
+async function simAction(act: string, i: number): Promise<void> {
+  const u = simUploader();
+  if (!u) return;
+  readSimEdit();
+  if (act === 'edit') simEdit = structuredClone(u.settings.simButtons);
+  else if (act === 'cancel') simEdit = null;
+  else if (act === 'add' && simEdit) {
+    const used = new Set(simEdit.map((b) => b.channel));
+    let n = 0;
+    while (used.has(`C${n}`)) n++;
+    simEdit.push({ channel: `C${n}`, label: '' });
+  } else if (act === 'del' && simEdit) simEdit.splice(i, 1);
+  else if (act === 'up' && simEdit && i > 0) simEdit.splice(i - 1, 0, ...simEdit.splice(i, 1));
+  else if (act === 'defaults') simEdit = structuredClone(DEFAULT_SIM_BUTTONS);
+  else if (act === 'save' && simEdit) {
+    const bad = simEdit.find((b) => !isSimChannel(b.channel));
+    if (bad) { toast(bad.channel ? `“${bad.channel}” can't be a channel: use letters and digits, such as C0.` : 'Each button needs a channel, such as C0.'); return; }
+    try {
+      await api.update(u.settings.id, { simButtons: simEdit });
+      state = await api.state();
+      simEdit = null;
+      toast('Saved');
+    } catch (e) { toast(errText(e)); return; }
+  }
+  drawSim();
+}
+
+async function simFire(btn: HTMLButtonElement): Promise<void> {
+  if (!liveId) return;
+  btn.classList.remove('fired');
+  void btn.offsetWidth; // restart the flash
+  btn.classList.add('fired');
+  try {
+    await api.simulate(liveId, btn.dataset.ch!);
+  } catch (e) {
+    toast(errText(e));
+  }
+}
+
+/** The simulator's buttons follow the uploader (paused, starting) without losing an edit in progress. */
+function updateSim(): void {
+  if (simEdit) return;
+  const u = simUploader();
+  const off = u?.run !== 'running';
+  const btns = document.querySelectorAll<HTMLButtonElement>('button.sim');
+  if (btns.length && [...btns].every((b) => b.disabled === off)) return;
+  drawSim();
 }
 
 // ---- log --------------------------------------------------------------------
@@ -1020,6 +1159,7 @@ api.onState((v) => {
   if (wiz) updateLive();
   else if (route.page === 'settings') updateSettings();
   else if (route.page === 'live') updateLiveStrip();
+  else if (route.page === 'simulator') updateSim();
 });
 api.onFeed((id, e) => { if (id === liveId) showFeed(e); });
 api.onProbe(onProbe);

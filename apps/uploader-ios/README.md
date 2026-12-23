@@ -19,6 +19,8 @@ Status: phase 1 is built, but it **hasn't been tried at a real race yet**. It ne
 5. **Tap** records a time by hand while recording, for a crossing the camera missed.
 6. **The list** (the button under the gear) shows each time, with ✓ once the ledger has it, and the pictures from just before and just after the crossing.
 
+**Simulator** (Settings → Simulator) has big buttons, C0 to C3 to start with, that each send a **real** time on their channel, as if the phone had recorded it: for trying out a race sheet without anyone crossing a line. It works without Record or the camera. **Edit** changes each button's channel and label, adds, removes and reorders them. Simulated times are flagged `simulated`, timed on the ledger's clock, and show in the list of times. Unlike a test impulse they go on race sheets.
+
 In the console, set up the site configuration with one column per phone, for example:
 
 - `Start = Start phone C0 › Start phone C1`
@@ -32,10 +34,10 @@ Keep the app open while timing: iOS only lets the camera run in an app that's on
 
 | Field | Value |
 |---|---|
-| `channel` | `C0` camera line, `C1` Tap, `TEST` test impulse (Settings) |
+| `channel` | `C0` camera line, `C1` Tap, `TEST` test impulse (Settings), or any channel from the simulator |
 | `deviceTime` | time of day on the ledger's clock, `HH:MM:SS.mmm`, in the phone's time zone |
 | `deviceNumber` | the phone's own count of times |
-| `flags` | `camera`, `manual` (Tap) or `test`; plus `unsynced` if the phone hadn't synced its clock with the ledger yet |
+| `flags` | `camera`, `manual` (Tap), `test` or `simulated`; plus `unsynced` if the phone hadn't synced its clock with the ledger yet |
 | `raw` | how it was found, e.g. `head n=6 conf=0.82 v=0.91/s y=0.48` |
 
 **Clock.** The phone syncs with the ledger when it starts and every 30 seconds after. It makes a few round trips to `/v1/info` and keeps the quickest. Each time is a camera frame's timestamp turned into ledger time, so a start phone and a finish phone agree to within a few milliseconds on Wi-Fi, or 10–20 ms over 4G. Check-ins report `computerOffsetMs` (the phone's clock minus the ledger's) and `clockOffsetMs` (the correction applied to times). The console adds them up to show how well the phones agree.

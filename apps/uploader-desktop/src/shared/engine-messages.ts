@@ -6,7 +6,9 @@ export type ToEngine =
   | { type: 'stop' }
   | { type: 'checkin' }
   /** Queue a test impulse with this id. */
-  | { type: 'test'; id: string };
+  | { type: 'test'; id: string }
+  /** The simulator: queue a real impulse on this channel, with this id. */
+  | { type: 'simulate'; id: string; channel: string };
 
 /** Background uploader → main process. */
 export type FromEngine =

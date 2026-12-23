@@ -121,3 +121,18 @@ p.promo a { color: var(--muted); text-decoration: none; display: inline-flex; ga
 p.promo a:hover { color: var(--text); }
 p.promo a:hover span { text-decoration: underline; }
 p.promo .apturo-mark { flex: none; }
+
+/* Simulator */
+.simgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin: 18px 0 6px; }
+button.sim { font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 130px; border-radius: 16px; border: 2px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; user-select: none; }
+button.sim:hover:not(:disabled) { border-color: var(--accent); }
+button.sim:active:not(:disabled) { transform: scale(.97); }
+button.sim b { font-size: 30px; font-weight: 700; }
+button.sim span { font-size: 13px; color: var(--muted); }
+button.sim em { font-style: normal; font-size: 13px; color: var(--muted); min-height: 1.2em; }
+button.sim.fired { animation: fired .6s ease-out; }
+@keyframes fired { from { background: color-mix(in srgb, var(--green) 35%, var(--card)); border-color: var(--green); } }
+.simedit { display: flex; flex-direction: column; gap: 8px; }
+.simrow { display: flex; gap: 8px; align-items: center; }
+.simrow input[type=text] { font-size: 15px; padding: 8px 10px; max-width: 320px; }
+.simrow input.chan { max-width: 90px; font-family: ui-monospace, Menlo, Consolas, monospace; }

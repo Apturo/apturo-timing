@@ -8,7 +8,7 @@ import { startTestLedger, type TestLedger } from '@apturo-timing/ledger/testing'
 import { NO_FAULTS, TimySimulator } from '@apturo-timing/simulators';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.js';
-import { type FeedEvent, Uploader } from '../src/uploader.js';
+import { type FeedEvent, simulatedImpulse, Uploader } from '../src/uploader.js';
 
 /** A TCP proxy in front of the ledger that can be switched off, to play "network down". */
 function switchableProxy(targetPort: number) {
@@ -125,6 +125,19 @@ it('sends a test impulse to the ledger on channel TEST, without the Timy', async
   expect(feed.map((e) => e.type)).toEqual(['queued', 'delivered']);
   // A test doesn't count as the Timy's.
   expect(u.stats.lastImpulse).toBeNull();
+});
+
+it('simulates a channel: a real impulse on that channel, flagged simulated, without the Timy', async () => {
+  const feed: FeedEvent[] = [];
+  const u = await startUploader({ TIMY: 'tcp://127.0.0.1:9' }, () => {}, (e) => feed.push(e));
+  const sent = await u.simulate('C2');
+  await until(async () => (await ledgerImpulses()).some((i) => i.id === sent.id));
+  const got = (await ledgerImpulses()).find((i) => i.id === sent.id)!;
+  expect(got).toMatchObject({ channel: 'C2', flags: ['simulated'], deviceNumber: null, deviceTime: sent.deviceTime });
+  expect(got.deviceTime).toMatch(/^\d\d:\d\d:\d\d\.\d{3}$/);
+  expect(u.stats.lastImpulse).toMatchObject({ channel: 'C2' });
+  await expect(u.simulate('TEST')).rejects.toThrow(/can't be a channel/);
+  await expect(u.simulate('C 1')).rejects.toThrow(/can't be a channel/);
 });
 
 it('says when the ledger refuses its key', async () => {
@@ -300,4 +313,11 @@ it('wakes a sleeping ledger when it has impulses to deliver, and only once a min
   } finally {
     await sleeper.close();
   }
+});
+
+it("puts a simulated time on the Timy's clock when it knows how far apart the clocks are", () => {
+  const now = new Date(2026, 11, 23, 10, 0, 0, 0);
+  expect(simulatedImpulse('C0', now, 'x').deviceTime).toBe('10:00:00.000');
+  expect(simulatedImpulse('C0', now, 'x', 1500).deviceTime).toBe('10:00:01.500');
+  expect(simulatedImpulse('C0', now, 'x', -250).deviceTime).toBe('09:59:59.750');
 });

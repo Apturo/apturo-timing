@@ -30,6 +30,12 @@ export const TEST_FLAG = 'test';
 /** The channel test impulses use. */
 export const TEST_CHANNEL = 'TEST';
 export const isTestImpulse = (i: { flags: readonly string[] }): boolean => i.flags.includes(TEST_FLAG);
+/**
+ * An impulse from an uploader's built-in simulator: a person pressed a button for a channel
+ * instead of a device firing it. Unlike a test impulse it's a real time on a real channel, and
+ * goes on race sheets like any other; the flag only says where it came from.
+ */
+export const SIMULATED_FLAG = 'simulated';
 
 export const DeviceTime = z
   .string()

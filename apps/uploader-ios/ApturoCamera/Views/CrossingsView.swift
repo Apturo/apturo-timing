@@ -61,6 +61,7 @@ struct CrossingRow: View {
     case .motion: "waveform.path"
     case .tap: "hand.tap"
     case .test: "testtube.2"
+    case .simulated: "square.grid.2x2"
     }
   }
 
@@ -70,6 +71,7 @@ struct CrossingRow: View {
     case .motion: "Motion"
     case .tap: "Tap (C1)"
     case .test: "Test impulse"
+    case .simulated: "Simulated (\(record.channel ?? "?"))"
     }
     return what + (record.synced ? "" : " · before the clock was synced")
   }
@@ -84,7 +86,7 @@ struct CrossingDetail: View {
         Text(record.deviceTime).font(.largeTitle.monospacedDigit().bold())
         if let raw = record.raw { Text(raw).font(.footnote.monospaced()).foregroundStyle(.secondary) }
         if record.frames.isEmpty {
-          Text(record.kind == .tap || record.kind == .test ? "No pictures for a tapped time." : "No pictures kept for this time.")
+          Text([.tap, .test, .simulated].contains(record.kind) ? "No pictures: the camera didn't record this time." : "No pictures kept for this time.")
             .foregroundStyle(.secondary)
         }
         HStack(alignment: .top, spacing: 12) {

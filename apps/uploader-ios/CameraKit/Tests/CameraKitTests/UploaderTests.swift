@@ -196,3 +196,25 @@ actor Delivered {
   var ids: [String] = []
   func add(_ r: [String: PostStatus]) { ids += r.keys }
 }
+
+@Suite struct SimulatorTests {
+  @Test func defaultsToC0ToC3() {
+    #expect(SimButton.defaults.map(\.channel) == ["C0", "C1", "C2", "C3"])
+  }
+
+  @Test func takesOnlyChannelsTheLedgerTakes() {
+    for ok in ["C0", "C12", "start-1", "FIN_B"] { #expect(SimButton.isChannel(ok)) }
+    for bad in ["", "C 0", "TEST", "Č1", "C0/1", String(repeating: "C", count: 17)] { #expect(!SimButton.isChannel(bad)) }
+  }
+
+  @Test func addsTheNextFreeChannel() {
+    #expect(SimButton.nextChannel(after: SimButton.defaults) == "C4")
+    #expect(SimButton.nextChannel(after: [SimButton(channel: "C1")]) == "C0")
+  }
+
+  @Test func savedButtonsReadBack() throws {
+    let b = [SimButton(channel: "C7", label: "Finish")]
+    let back = try JSONDecoder().decode([SimButton].self, from: JSONEncoder().encode(b))
+    #expect(back == b)
+  }
+}

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { APTURO_URL, type AppSettings, type UploaderSettings } from '../shared/types.js';
+import { APTURO_URL, type AppSettings, DEFAULT_SIM_BUTTONS, isSimChannel, type SimButton, type UploaderSettings } from '../shared/types.js';
 
 const DEFAULTS: AppSettings = { version: 1, uploaders: [], startAtLogin: true, keepAwake: true, apturoUrl: APTURO_URL };
 
@@ -54,7 +54,17 @@ function normalise(u: Partial<UploaderSettings>): UploaderSettings {
     paused: u.paused ?? false,
     timyInit: u.timyInit ?? '',
     syncClock: u.syncClock ?? false,
+    simButtons: simButtons(u.simButtons),
   };
+}
+
+/** Buttons as saved, or the defaults; anything that isn't a usable button is dropped. */
+export function simButtons(v: unknown): SimButton[] {
+  if (!Array.isArray(v)) return structuredClone(DEFAULT_SIM_BUTTONS);
+  return v
+    .filter((b): b is SimButton => !!b && typeof b === 'object' && typeof (b as SimButton).channel === 'string' && isSimChannel((b as SimButton).channel))
+    .slice(0, 16)
+    .map((b) => ({ channel: b.channel, label: typeof b.label === 'string' ? b.label.trim().slice(0, 30) : '' }));
 }
 
 export function newUploader(name: string): UploaderSettings {
