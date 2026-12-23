@@ -4,7 +4,7 @@ import {
   Run, RunSet, SlalomClass, type TimeCell, TimesResponse, TimingPoint, UndoResponse,
 } from './schemas.js';
 import type { z } from 'zod';
-import { LatePlace, MadeStartList, StartListPreview, type StartListRequest, type AddEntryRequest, type ChangeEntryRequest, type EnterRequest, EventPage, type EventPageRequest, MyPaddler, OrganiserEntries, OrganiserEntry, YourEntries, type PaddlerRequest, PublicEvent, PublicEvents, TransferCode, type UpdatePaddlerRequest } from './entries.js';
+import { DownloadLink, DownloadResult, LatePlace, MadeStartList, StartListPreview, type StartListRequest, type AddEntryRequest, type ChangeEntryRequest, type EnterRequest, EventPage, type EventPageRequest, MyPaddler, OrganiserEntries, OrganiserEntry, YourEntries, type PaddlerRequest, PublicEvent, PublicEvents, TransferCode, type UpdatePaddlerRequest } from './entries.js';
 
 export class SlalomError extends Error {
   constructor(readonly status: number, readonly body: unknown) {
@@ -154,6 +154,15 @@ export class SlalomClient {
   async publishStartList(eventId: string, published: boolean): Promise<void> {
     await this.request('POST', `/v1/events/${eventId}/start-list/publish`, { published });
   }
+
+  // ---------- downloading an event to a laptop ----------
+
+  /** Hosted: a new download link for the event (replacing the last one). Shown once. */
+  async downloadLink(eventId: string): Promise<DownloadLink> { return DownloadLink.parse(await this.request('POST', `/v1/events/${eventId}/download-link`, {})); }
+  /** On a laptop: make a race from a download link. */
+  async downloadEvent(link: string): Promise<DownloadResult> { return DownloadResult.parse(await this.request('POST', '/v1/downloads', { link })); }
+  /** On a laptop: download the event's entries again (and its start list, if it's been made since). */
+  async latestEntries(eventId: string): Promise<DownloadResult> { return DownloadResult.parse(await this.request('POST', `/v1/events/${eventId}/download-again`, {})); }
 
   // ---------- your paddlers (network mode) ----------
 

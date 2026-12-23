@@ -121,6 +121,8 @@ export const PublicEvent = z.object({
   classes: z.array(PublicClass),
   /** The person looking, if they're on the event: the run sheet's link is for them. */
   you: z.object({ role: z.enum(['lead', 'official']).nullable() }).nullable(),
+  /** A laptop downloaded the event to time it at the course (its results come back later). */
+  timedOnLaptop: z.boolean().default(false),
   /** The published start list, in start order; names are null when the event hides them. */
   startList: z.object({
     setName: z.string(),
@@ -234,7 +236,20 @@ export type OrganiserEntry = z.infer<typeof OrganiserEntry>;
 /** The start list made from the entries: its set, and when it went on the event page. */
 export const EntriesStartList = z.object({ setId: z.string(), setName: z.string(), publishedAt: z.string().nullable() });
 export type EntriesStartList = z.infer<typeof EntriesStartList>;
-export const OrganiserEntries = z.object({ entries: Entries, list: z.array(OrganiserEntry), startList: EntriesStartList.nullable().default(null) });
+/** Hosted: the download link's state. On a laptop: where the event was downloaded from. */
+export const DownloadState = z.object({
+  /** Hosted: when the current link was made (null: none yet), and when a laptop last downloaded the event. */
+  linkMadeAt: z.string().nullable(),
+  downloadedAt: z.string().nullable(),
+  /** On a laptop: the hosted app's address it came from, and when it was last downloaded. */
+  from: z.string().nullable(),
+  fromAt: z.string().nullable(),
+});
+export type DownloadState = z.infer<typeof DownloadState>;
+export const OrganiserEntries = z.object({
+  entries: Entries, list: z.array(OrganiserEntry), startList: EntriesStartList.nullable().default(null),
+  download: DownloadState.nullable().default(null),
+});
 export type OrganiserEntries = z.infer<typeof OrganiserEntries>;
 
 /** An organiser enters someone: a name and class are enough (no account needed). */
@@ -296,3 +311,48 @@ export type MadeStartList = z.infer<typeof MadeStartList>;
 /** A late entry's place: after the last start of its class, with the next bib; nobody else moves. */
 export const LatePlace = z.object({ runId: z.string(), bib: z.string(), sched: z.string(), clash: z.boolean() });
 export type LatePlace = z.infer<typeof LatePlace>;
+
+// ---------- downloading an event to a laptop ----------
+
+/** A download link: shown once, made again to replace it. */
+export const DownloadLink = z.object({ link: z.string(), madeAt: z.string() });
+export type DownloadLink = z.infer<typeof DownloadLink>;
+
+const Rule = z.object({
+  boat: z.string().nullable(), category: z.enum(['women', 'men', 'mixed', 'open']).nullable(),
+  minAge: z.int().nullable(), maxAge: z.int().nullable(), ageBy: z.enum(['year', 'day']),
+});
+const DownloadedName = z.object({ name: z.string().max(60), showAs: ShowAs });
+
+/**
+ * An event as a laptop downloads it: what's needed to time it at the course. Never a date of
+ * birth, an email or an account.
+ */
+export const EventDownload = z.object({
+  format: z.literal(1),
+  event: z.object({
+    name: z.string().max(80), date: z.string().nullable(), endDate: z.string().nullable(), timeZone: z.string().nullable(),
+    venue: z.string().max(200), hideNames: z.boolean(),
+  }),
+  classes: z.array(z.object({ id: z.string(), name: z.string().max(24), rule: Rule.nullable(), limit: z.int().nullable() })).max(200),
+  entries: z.array(z.object({
+    id: z.string(), classId: z.string(), paddler: DownloadedName, club: z.string().max(60), partner: DownloadedName.nullable(),
+    late: z.boolean(), byOrganiser: z.boolean(), enteredAt: z.string(), enteredBy: z.string().max(80).default(''), withdrawn: z.boolean(), runId: z.string().nullable(),
+  })).max(5000),
+  startList: z.object({
+    setName: z.string().max(40),
+    runs: z.array(z.object({ id: z.string(), bib: z.string().max(12), sched: z.string().max(16), classId: z.string().nullable(), name: z.string().max(130), club: z.string().max(60) })).max(5000),
+  }).nullable(),
+});
+export type EventDownload = z.infer<typeof EventDownload>;
+
+/** The link a lead copied from the hosted app's Entries page. */
+export const DownloadRequest = z.object({ link: z.string().trim().min(10).max(500) });
+
+/** What a download (or getting the latest entries) did. */
+export const DownloadResult = z.object({
+  eventId: z.string(),
+  /** New entries, entries withdrawn since last time, and whether the start list came with it. */
+  added: z.int(), withdrawn: z.int(), startList: z.boolean(),
+});
+export type DownloadResult = z.infer<typeof DownloadResult>;

@@ -74,6 +74,7 @@ function render(e: PublicEvent, rerender: () => void = () => undefined): void {
     ? `<section class="flex flex-col gap-2"><h2 class="font-display text-xl font-semibold">Entered</h2><p class="q">The organisers show only how many have entered each class (see Classes).</p></section>`
     : `<section class="flex flex-col gap-3"><h2 class="font-display text-xl font-semibold">Entered</h2>${e.classes.filter((c) => c.list?.length).map((c) => `<div><h3 class="font-semibold">${esc(c.name)} <span class="q">${c.entered}</span></h3>
         <ol class="entered">${c.list!.map((x) => `<li>${esc(x.name)}${x.partner ? ` &amp; ${esc(x.partner)}` : ''}${x.club ? ` <span class="q">${esc(x.club)}</span>` : ''}</li>`).join('')}</ol></div>`).join('')}</section>`;
+  const laptop = e.timedOnLaptop ? '<p class="q">Timed on a laptop at the course: results appear here once they\'re sent back.</p>' : '';
   const startList = e.startList
     ? `<section class="flex flex-col gap-2"><h2 class="font-display text-xl font-semibold">Start list <span class="q text-base font-normal">${esc(e.startList.setName)}</span></h2>
       <table class="plain"><thead><tr><th class="num">Bib</th><th>Start</th><th>Class</th>${e.hideNames ? '' : '<th>Name</th>'}<th>Club</th></tr></thead><tbody>
@@ -92,6 +93,7 @@ function render(e: PublicEvent, rerender: () => void = () => undefined): void {
       ${e.venue ? `<p class="text-muted">${esc(e.venue)}${e.mapUrl ? ` · <a href="${esc(e.mapUrl)}" target="_blank" rel="noopener noreferrer nofollow">Map</a>` : ''}</p>` : ''}
     </header>
     ${yours}
+    ${laptop}
     ${startList}
     ${entries}
     ${section('About', e.description)}

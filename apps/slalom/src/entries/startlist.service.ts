@@ -165,6 +165,7 @@ export class StartLists {
     const e = await this.event(this.db, eventId);
     const s = await this.entriesSet(this.db, e);
     if (published && !s) throw new ConflictException({ message: 'Make the start list from the entries first.' });
+    if (published && e.sourceLink) throw new ConflictException({ message: 'This race was downloaded from the hosted app: its start list goes on the event page there, which already has everyone\'s email.' });
     await this.db.update(events).set({ startListPublishedAt: published ? new Date() : null }).where(eq(events.id, eventId));
     if (published && e.publishedAt && !e.startListNoticedAt) {
       const [claimed] = await this.db.update(events).set({ startListNoticedAt: new Date() })

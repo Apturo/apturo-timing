@@ -82,6 +82,16 @@ A **late entry** goes on with **Add to start list**: after the last start of its
 
 API: `POST /v1/events/:id/start-list/preview`, `POST /v1/events/:id/start-list`, `POST /v1/events/:id/start-list/publish` (`{ published }`), `POST /v1/events/:id/entries/:entry/place`.
 
+### Timing on a laptop: downloading a race
+
+Entries happen on the hosted app, but club races are often timed by the slalom app on a laptop at the course. On the hosted race's Entries page, a lead opens **Timing on a laptop** and makes a **download link** (shown once; making a new one stops the old one, and only its hash is kept). On the laptop, **Download a race** (on the races list) takes the link and makes the race: details, classes with their rules, the entries (name, club, class, how each name is shown, and who entered them) and the start list once it's made. **Never dates of birth, email addresses or accounts.**
+
+**Get latest entries** (on the laptop's Entries page) downloads again: new entries are added, entries withdrawn online are marked withdrawn, and the start list comes over if it was made since. Nothing on the run sheet moves; a late entry goes on with Add to start list as usual. From then on the laptop is the race. The hosted event page says it's timed on a laptop, and the start list is published (and emailed) from the hosted app, never from the laptop.
+
+The laptop only fetches addresses shaped like a download link (`https://…/v1/download/sd_…`, or `http://` on this computer), with a 15 s limit and no redirects.
+
+API: `POST /v1/events/:id/download-link` (hosted, leads), `GET /v1/download/:token` (anyone with the link), `POST /v1/downloads` (`{ link }`), `POST /v1/events/:id/download-again`.
+
 ### How changes work
 
 Every value people can change is a **cell with its own version**: a run's bib, class, start time, run label, status, note and place in the start order each have one, and a competitor's name and club are their paddler's (so they change on all their runs). A change names the cell, the new value and the version you saw:

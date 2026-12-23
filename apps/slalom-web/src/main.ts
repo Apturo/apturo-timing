@@ -262,7 +262,29 @@ async function eventsPage() {
       </select></label>
       <p class="q">${setups.length ? 'A site\'s setup brings the start, splits and finish with their uploaders and channels, as saved for the site in the ledger. ' : ''}${list.length ? 'An earlier race brings its timing points, classes and runs with their courses, never start lists or times. ' : ''}${setups.length ? '' : 'Sites with a saved setup in the ledger appear here, so you don\'t have to set the uploaders up each time.'}</p>
       <div><button class="on">Create</button></div>
-    </form>`);
+    </form>
+    ${mode === 'network' ? '<details class="mt-4"><summary class="q cursor-pointer">Download a race from another slalom app…</summary>' : ''}
+    <form id="dlF" class="panel mt-4 flex flex-col gap-3">
+      <h2 class="font-display text-xl font-semibold">Download a race</h2>
+      <p class="q">For a race with online entries, timed here at the course. Its lead copies the download link from the race's Entries page on the hosted app (slalom.apturo.app). This brings its details, classes, entries and start list; never dates of birth or email addresses. Download it again before the race to get late entries.</p>
+      <div class="flex flex-wrap gap-3"><label class="f grow">Download link<input id="dlLink" required placeholder="https://slalom.apturo.app/v1/download/sd_…" autocomplete="off"></label></div>
+      <div><button>Download</button></div>
+    </form>${mode === 'network' ? '</details>' : ''}`);
+  $('dlF').onsubmit = async (e) => {
+    e.preventDefault();
+    const b = $('dlF').querySelector('button')!;
+    b.disabled = true;
+    try {
+      const r = await api().downloadEvent(($('dlLink') as HTMLInputElement).value.trim());
+      note(`Downloaded, with ${r.added} entries${r.startList ? ' and the start list' : ''}.`);
+      location.hash = `#/events/${r.eventId}/entries`;
+    } catch (x) {
+      if (signedOut(x)) return;
+      const id = x instanceof SlalomError && (x.body as { eventId?: string } | undefined)?.eventId;
+      note(errText(x), true);
+      if (id) location.hash = `#/events/${id}/entries`;
+    } finally { b.disabled = false; }
+  };
   $('newF').onsubmit = async (e) => {
     e.preventDefault();
     const name = ($('nName') as HTMLInputElement).value.trim();

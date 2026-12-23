@@ -36,7 +36,10 @@ export async function entriesPage(eventId: string): Promise<void> {
     <div><a href="#/events/${eventId}" class="text-sm">← Run sheet</a>
       <h1 class="font-display text-2xl font-semibold">Entries: ${esc(d.event.name)}</h1>
       <p class="q">${state} ${active.length} ${active.length === 1 ? 'entry' : 'entries'}${d.page?.slug && d.page.publishedAt ? ` · <a href="#/e/${esc(d.page.slug)}">the public page</a>` : ''}${d.page ? ` · <a href="#/events/${eventId}/page">event page settings</a>` : ''}</p></div>
-    ${active.length ? (l.startList
+    ${downloadPanel(l, d.event.timeZone)}
+    ${active.length ? (l.startList && l.download?.from
+      ? `<div class="panel"><b>Start list:</b> <a href="#/events/${eventId}/sets/${l.startList.setId}">${esc(l.startList.setName)}</a> on the run sheet. <span class="q">It goes on the event page from the hosted app.</span></div>`
+      : l.startList
       ? `<div class="panel flex flex-wrap items-center gap-3"><span><b>Start list:</b> <a href="#/events/${eventId}/sets/${l.startList.setId}">${esc(l.startList.setName)}</a> on the run sheet.
           ${l.startList.publishedAt ? 'It\'s on the event page.' : 'Not on the event page yet.'}</span>
           <button id="slPub" class="${l.startList.publishedAt ? '' : 'on'}">${l.startList.publishedAt ? 'Take it off the event page' : 'Put it on the event page'}</button>
@@ -76,6 +79,27 @@ export async function entriesPage(eventId: string): Promise<void> {
     void entriesPage(eventId);
   };
   const find = (id: string | undefined) => l.list.find((x) => x.id === id)!;
+  document.getElementById('dlMake')?.addEventListener('click', async () => {
+    try {
+      const k = await shell.api().downloadLink(eventId);
+      const box = $('dlBox');
+      box.innerHTML = `<label class="f">Download link (shown once: copy it now)<input readonly value="${esc(k.link)}" class="mono"></label>
+        <div class="flex gap-2"><button id="dlCopy" class="on">Copy link</button></div>
+        <p class="q">On the laptop's slalom app, paste it under Download a race. Making a new link stops this one working.</p>`;
+      $('dlCopy').onclick = () => void navigator.clipboard.writeText(k.link).then(() => shell.note('Copied.'));
+      box.querySelector('input')!.select();
+    } catch (e) { if (!shell.signedOut(e)) shell.note(shell.errText(e), true); }
+  });
+  document.getElementById('dlAgain')?.addEventListener('click', async (ev) => {
+    const b = ev.currentTarget as HTMLButtonElement;
+    b.disabled = true;
+    try {
+      const r = await shell.api().latestEntries(eventId);
+      const bits = [`${r.added} new`, `${r.withdrawn} withdrawn`].concat(r.startList ? ['and the start list'] : []);
+      shell.note(r.added || r.withdrawn || r.startList ? `Latest entries: ${bits.join(', ')}.` : 'Nothing new since last time.');
+    } catch (e) { if (shell.signedOut(e)) return; shell.note(shell.errText(e), true); }
+    void entriesPage(eventId);
+  });
   document.getElementById('slPub')?.addEventListener('click', async () => {
     try { await shell.api().publishStartList(eventId, !l.startList!.publishedAt); shell.note(l.startList!.publishedAt ? 'Taken off the event page.' : 'The start list is on the event page.'); }
     catch (e) { if (shell.signedOut(e)) return; shell.note(shell.errText(e), true); }
@@ -98,4 +122,22 @@ export async function entriesPage(eventId: string): Promise<void> {
       await change(x, { classId: (f.elements.namedItem('classId') as HTMLSelectElement).value }, `${x.name} moved.`);
     });
   };
+}
+
+
+/** Downloading to a laptop: the hosted app's link, or (on the laptop) where the race came from. */
+function downloadPanel(l: OrganiserEntries, tz: string | null): string {
+  if (l.download?.from) {
+    return `<div class="panel flex flex-wrap items-center gap-3"><span>Downloaded from <b>${esc(l.download.from)}</b>${l.download.fromAt ? `, last on ${esc(when(l.download.fromAt, tz))}` : ''}. Changes made there since don't come here by themselves.</span>
+      <button id="dlAgain">Get latest entries</button>
+      <span class="q w-full">New entries are added and withdrawals marked; nothing on the run sheet moves. Add a late entry to the start list below.</span></div>`;
+  }
+  if (shell.mode() !== 'network') return '';
+  const d = l.download;
+  return `<details class="panel"${d?.linkMadeAt ? ' open' : ''}><summary class="cursor-pointer font-semibold">Timing on a laptop</summary>
+    <div class="mt-2 flex flex-col gap-2">
+      <p class="q">If the race is timed by a slalom app on a laptop at the course, that laptop downloads it from here with a link: details, classes, entries and start list (never dates of birth or email addresses). From then on the laptop is the race.</p>
+      ${d?.linkMadeAt ? `<p>A download link was made ${esc(when(d.linkMadeAt, tz))}${d.downloadedAt ? `; a laptop last downloaded the race ${esc(when(d.downloadedAt, tz))}` : '; no laptop has used it yet'}.</p>` : ''}
+      <div id="dlBox"><button id="dlMake">${d?.linkMadeAt ? 'Make a new link (the old one stops working)' : 'Make a download link'}</button></div>
+    </div></details>`;
 }
