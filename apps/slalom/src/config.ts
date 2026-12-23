@@ -25,6 +25,8 @@ const Schema = z
     SLALOM_MIGRATE: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
     /** Which build is running, shown in /v1/info. */
     SLALOM_RELEASE: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/).optional(),
+    /** Folder holding the built run sheet web page; defaults to apps/slalom-web/dist in this repo. 'none' to turn it off. */
+    SLALOM_WEB_DIR: z.string().optional(),
     LEDGER_URL: z.url({ message: 'LEDGER_URL must be the ledger\'s address, e.g. https://ledger.apturo.app or http://localhost:3100' }),
     LEDGER_KEY: z.string().min(24, 'LEDGER_KEY must be a read-only key (ldr_...) or the ledger\'s LEDGER_READ_TOKEN').optional(),
   })

@@ -5,7 +5,7 @@ import { CROSSING_WINDOW_MICROS, DAY_MICROS, keyedTime, nextRow, type PlacedTime
 import type { CellConflict, Marker, RecoverList, RunTime, TimesResponse, UndoResponse } from '@apturo-timing/slalom-client';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.module.js';
-import { cellHistory, crossings, events, impulses, markers, runs, runTimes, sets, timingPoints } from '../db/schema.js';
+import { cellHistory, crossings, events, impulses, markers, penaltyMarks, runs, runTimes, sets, timingPoints } from '../db/schema.js';
 import { conflictMessage, historySeq, isCellKind, lastChange, record, restoreField, type Tx, type Who } from '../race/cells.js';
 import { ChangeBus } from './bus.js';
 
@@ -116,7 +116,8 @@ export class TimesService {
       const latest = l?.at ? BigInt(l.at) : null;
       for (const p of points) {
         const m = ms.find((x) => x.setId === setId && x.pointId === p.id);
-        const i = m?.paused ? -1 : nextRow(sv.view, { id: p.id, role: p.role }, latest, { asOf: true, marker: m?.nextRunId ?? undefined });
+        // A paused point still shows where its next time would go: clicking that cell resumes it.
+        const i = nextRow(sv.view, { id: p.id, role: p.role }, latest, { asOf: true, marker: m?.nextRunId ?? undefined });
         out.push({ setId, pointId: p.id, runId: i < 0 ? null : sv.runs[i]!.id, moved: !!m?.nextRunId && sv.runs[i]?.id === m.nextRunId, paused: !!m?.paused, version: m?.version ?? 0 });
       }
     }
@@ -536,6 +537,13 @@ export class TimesService {
           const old = h.old as { nextRunId: string | null; paused: boolean };
           await tx.update(markers).set({ ...old, version: m!.version + 1 }).where(and(eq(markers.setId, id), eq(markers.pointId, field!)));
           await record(tx, who, h.cell, h.new, old, m!.version + 1);
+        } else if (kind === 'mark') {
+          const [, runId, gate, judge] = h.cell.split(':') as [string, string, string, string];
+          const key = and(eq(penaltyMarks.runId, runId), eq(penaltyMarks.gate, Number(gate)), eq(penaltyMarks.judge, decodeURIComponent(judge)));
+          const [m] = await tx.select().from(penaltyMarks).where(key).for('update');
+          if (!m || m.version !== h.version) await refuse(h.cell);
+          await tx.update(penaltyMarks).set({ value: h.old as number | null, version: m!.version + 1, at: new Date() }).where(key);
+          await record(tx, who, h.cell, h.new, h.old, m!.version + 1);
         } else if (isCellKind(kind) && field) {
           if (!await restoreField(tx, who, kind, id, field, h.old, h.version ?? -1)) await refuse(h.cell);
         } else {

@@ -291,6 +291,9 @@ importers:
       '@apturo-timing/slalom-client':
         specifier: workspace:*
         version: link:../../packages/slalom-client
+      '@apturo-timing/slalom-rules':
+        specifier: workspace:*
+        version: link:../../packages/slalom-rules
       '@nestjs/common':
         specifier: ^12.6.3
         version: 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0)
@@ -337,6 +340,34 @@ importers:
       unplugin-swc:
         specifier: ^2.0.0
         version: 2.0.0(@swc/core@1.16.30)(esbuild@0.28.2)(rolldown@1.4.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+
+  apps/slalom-web:
+    dependencies:
+      '@apturo-timing/ledger-client':
+        specifier: workspace:*
+        version: link:../../packages/ledger-client
+      '@apturo-timing/slalom-client':
+        specifier: workspace:*
+        version: link:../../packages/slalom-client
+      '@fontsource-variable/bricolage-grotesque':
+        specifier: ^5.3.2
+        version: 5.3.2
+      '@fontsource-variable/inter':
+        specifier: ^5.3.2
+        version: 5.3.2
+      '@fontsource-variable/jetbrains-mono':
+        specifier: ^5.3.1
+        version: 5.3.1
+    devDependencies:
+      '@tailwindcss/vite':
+        specifier: ^4.3.5
+        version: 4.3.5(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+      tailwindcss:
+        specifier: ^4.3.5
+        version: 4.3.5
+      vite:
+        specifier: ^8.4.2
+        version: 8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)
 
   apps/uploader:
     dependencies:
@@ -474,6 +505,8 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+
+  packages/slalom-rules: {}
 
   packages/timy: {}
 

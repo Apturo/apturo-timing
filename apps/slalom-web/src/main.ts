@@ -1,0 +1,794 @@
+/**
+ * Apturo Slalom's web page: the races list and the timing shed's run sheet. Everything about times
+ * works as on the ledger console's race sheet (markers, pause, ×, False time, drag to move or swap,
+ * Recover time, key in, drag boats to reorder); slalom adds gates in section lanes, penalties,
+ * Pen, Total and rank in class. The page keeps no state of its own: it fetches the event and
+ * fetches it again whenever the app says something changed.
+ */
+import './style.css';
+import type { ReadableUploader } from '@apturo-timing/ledger-client';
+import {
+  type EventDetail, type EventSummary, type GateResult, type Marker, type PenaltyMark, type PenaltyValue, type RecoverList, type Run,
+  type RunResult, type RunSet, type RunTime, SlalomClient, SlalomError, type TimingPoint,
+} from '@apturo-timing/slalom-client';
+
+// ---------- small helpers ----------
+
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const app = $('app');
+
+const lightQuery = matchMedia('(prefers-color-scheme: light)');
+const followScheme = () => document.documentElement.classList.toggle('light', lightQuery.matches);
+followScheme();
+lightQuery.addEventListener('change', followScheme);
+
+const NAME_KEY = 'apturo-slalom.name';
+let me = localStorage.getItem(NAME_KEY) ?? '';
+const api = () => new SlalomClient({ baseUrl: '', actor: me });
+
+interface Info { mode: 'local' | 'network'; ledger: { url: string; reachable: boolean; canRead: boolean; problem: string | null } }
+let info: Info | null = null;
+async function loadInfo() {
+  try { info = await (await fetch('/v1/info')).json() as Info; } catch { info = null; }
+}
+
+let noteTimer: ReturnType<typeof setTimeout> | undefined;
+/** A calm note at the foot of the page: what happened, in words. */
+function note(text: string, bad = false) {
+  const n = $('note');
+  n.className = `note${bad ? ' bad' : ''}`;
+  n.innerHTML = `<span class="dot"></span><div>${esc(text)}</div>`;
+  n.hidden = false;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => { n.hidden = true; }, bad ? 9000 : 4000);
+}
+
+const DAY_MS = 86_400_000;
+/** A time of day ("10:02:41.12" or "10:02") as milliseconds since midnight. */
+function todMs(t: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?$/.exec(t);
+  if (!m) return null;
+  return ((Number(m[1]) * 60 + Number(m[2])) * 60 + Number(m[3] ?? 0)) * 1000 + Number(`0.${m[4] ?? '0'}`) * 1000;
+}
+const nowTodMs = () => { const d = new Date(); return ((d.getHours() * 60 + d.getMinutes()) * 60 + d.getSeconds()) * 1000 + d.getMilliseconds(); };
+const clock = (ms: number) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+// ---------- routing ----------
+
+window.addEventListener('hashchange', route);
+void start();
+
+async function start() {
+  await loadInfo();
+  route();
+}
+
+function route() {
+  closeAll();
+  es?.close(); es = null;
+  if (info?.mode === 'network') {
+    app.innerHTML = page(`<div class="panel"><h1 class="font-display text-2xl">Sign in with Apturo</h1><p class="q">This slalom app runs in network mode, which needs Sign in with Apturo. That isn't built yet: run it in local mode for now.</p></div>`);
+    return;
+  }
+  if (!me) { nameForm(); return; }
+  const m = /^#\/events\/([0-9a-f-]{36})(?:\/sets\/([0-9a-f-]{36}))?/.exec(location.hash);
+  if (m) void openEvent(m[1]!, m[2] ?? null);
+  else void eventsPage();
+}
+
+const bar = (middle = '') => `<header class="flex flex-wrap items-center gap-4 border-b border-line px-6 py-3">
+  <a href="#/" class="flex items-baseline gap-2 no-underline text-ink"><span class="font-display text-lg font-bold">Apturo</span><span class="text-sm text-muted">Slalom</span></a>
+  ${middle}
+  <span class="flex-1"></span>
+  <button id="rename" class="tab" title="Your name is recorded against every change you make">You: <b>${esc(me)}</b></button>
+</header>`;
+const page = (body: string) => `${bar()}<main class="mx-auto max-w-3xl px-6 py-8">${body}</main>`;
+
+function nameForm() {
+  app.innerHTML = page(`<form id="nameF" class="panel flex flex-col gap-3">
+    <h1 class="font-display text-2xl font-semibold">Type your name first</h1>
+    <p class="q">It's recorded against every change you make, so the people you're racing with can see who changed what.</p>
+    <input id="nameI" autocomplete="name" maxlength="60" placeholder="Your name" value="${esc(me)}">
+    <div><button class="on">Go</button></div></form>`);
+  $('nameI').focus();
+  $('nameF').onsubmit = (e) => {
+    e.preventDefault();
+    const v = ($('nameI') as HTMLInputElement).value.trim();
+    if (!v) return;
+    me = v;
+    localStorage.setItem(NAME_KEY, me);
+    route();
+  };
+}
+
+document.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('#rename')) { me = ''; nameForm(); }
+});
+
+// ---------- the races list ----------
+
+async function eventsPage() {
+  let list: EventSummary[] = [];
+  try { list = await api().events(); } catch (e) { note(errText(e), true); }
+  app.innerHTML = page(`<h1 class="font-display text-3xl font-semibold">Races</h1>
+    <div class="mt-6 flex flex-col gap-2">${list.length ? list.map((e) => `<a href="#/events/${e.id}" class="panel flex items-baseline gap-3 no-underline text-ink hover:border-line-strong"><span class="font-display text-lg font-semibold">${esc(e.name)}</span><span class="q">${esc(e.date ?? '')}</span>${e.liveSetId ? '<span class="ml-auto flex items-center gap-2 text-sm text-success"><span class="dot bg-success"></span>Racing</span>' : ''}</a>`).join('') : '<p class="q">No races yet.</p>'}</div>
+    <form id="newF" class="panel mt-8 flex flex-col gap-3">
+      <h2 class="font-display text-xl font-semibold">New race</h2>
+      <div class="flex flex-wrap gap-3"><label class="f grow">Name<input id="nName" required maxlength="80" placeholder="Mangahao club race"></label><label class="f">Date<input id="nDate" type="date"></label></div>
+      ${list.length ? `<label class="f">Set up like<select id="nCopy"><option value="">A new race (set up timing points and runs yourself)</option>${list.map((e) => `<option value="${e.id}">${esc(e.name)}${e.date ? ` · ${esc(e.date)}` : ''}</option>`).join('')}</select></label><p class="q">Copies the timing points, classes and runs with their courses, never the start lists or times.</p>` : ''}
+      <div><button class="on">Create</button></div>
+    </form>`);
+  $('newF').onsubmit = async (e) => {
+    e.preventDefault();
+    const name = ($('nName') as HTMLInputElement).value.trim();
+    const date = ($('nDate') as HTMLInputElement).value || undefined;
+    const copyFrom = ($('nCopy') as HTMLSelectElement | null)?.value || undefined;
+    try {
+      const d = await api().createEvent({ name, date, copyFrom });
+      location.hash = `#/events/${d.event.id}`;
+    } catch (x) { note(errText(x), true); }
+  };
+}
+
+// ---------- the event ----------
+
+let ev: EventDetail | null = null;
+let evId = '';
+let viewSet: string | null = null;
+let sel: { runId: string; pointId: string } | null = null;
+let showSetup = false;
+let uploaders: ReadableUploader[] | null = null;
+let es: EventSource | null = null;
+let dragging = false;
+let renderWanted = false;
+/** Cells someone else changed a moment ago (blue for a few seconds), and the ones you just changed. */
+const just = new Map<string, number>();
+const mine = new Map<string, number>();
+
+async function openEvent(id: string, setId: string | null) {
+  evId = id;
+  ev = null;
+  viewSet = setId;
+  sel = null;
+  just.clear();
+  app.innerHTML = page('<p class="q">Opening…</p>');
+  await load();
+  const d = ev as EventDetail | null; // load() set it
+  showSetup = !!d && (!d.points.length || !d.sets.length);
+  render();
+  es = new EventSource(`/v1/events/${id}/changes`);
+  let t: ReturnType<typeof setTimeout> | undefined;
+  es.addEventListener('changed', () => { clearTimeout(t); t = setTimeout(() => void load(), 120); });
+}
+
+let loading: Promise<void> | null = null;
+async function load(): Promise<void> {
+  if (loading) { await loading; }
+  loading = (async () => {
+    try {
+      const d = await api().event(evId);
+      diff(ev, d);
+      ev = d;
+      if (!viewSet || !d.sets.some((s) => s.id === viewSet)) viewSet = d.event.liveSetId ?? d.sets[0]?.id ?? null;
+      render();
+    } catch (e) {
+      note(errText(e), true);
+    }
+  })();
+  try { await loading; } finally { loading = null; }
+}
+
+/** Keys of everything a person can see change on the sheet, with a signature of its value. */
+function signatures(d: EventDetail): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const t of d.times) m.set(`t:${t.runId}:${t.pointId}`, String(t.version));
+  for (const r of d.runs) for (const [f, v] of Object.entries(r.versions)) m.set(`r:${r.id}:${f}`, String(v));
+  for (const g of d.gates) m.set(`g:${g.runId}:${g.gate}`, JSON.stringify([g.value, g.votes]));
+  return m;
+}
+
+/** Light up what someone else changed since the last fetch. */
+function diff(a: EventDetail | null, b: EventDetail) {
+  if (!a) return;
+  const was = signatures(a), now = signatures(b), t = Date.now();
+  for (const [k, v] of now) {
+    if (was.get(k) === v || (mine.get(k) ?? 0) > t) continue;
+    if (!was.has(k) && k.startsWith('r:')) continue;
+    just.set(k, t + 6000);
+  }
+  setTimeout(() => render(), 6100);
+}
+const isJust = (k: string) => (just.get(k) ?? 0) > Date.now();
+
+function errText(e: unknown): string {
+  if (e instanceof SlalomError) return e.message;
+  return e instanceof Error ? e.message : String(e);
+}
+
+/**
+ * Make a change. `keys` are the cells it touches, so they don't light up as someone else's. A
+ * refusal (someone got there first) says so in words, and the sheet shows what's there now.
+ */
+async function act(keys: string[], fn: (c: SlalomClient) => Promise<unknown>, ok?: string): Promise<boolean> {
+  const until = Date.now() + 5000;
+  for (const k of keys) mine.set(k, until);
+  try {
+    await fn(api());
+    if (ok) note(ok);
+    await load();
+    return true;
+  } catch (e) {
+    note(e instanceof SlalomError && e.status === 409 ? `${e.message}` : errText(e), true);
+    await load();
+    return false;
+  }
+}
+
+// ---------- rendering ----------
+
+interface View {
+  set: RunSet;
+  runs: Run[];
+  points: TimingPoint[];
+  time: (runId: string, pointId: string) => RunTime | undefined;
+  marker: (pointId: string) => Marker | undefined;
+  result: (runId: string) => RunResult | undefined;
+  elapsed: (runId: string) => { seconds: string; hand: boolean } | undefined;
+  gate: (runId: string, gate: number) => GateResult | undefined;
+  myMark: (runId: string, gate: number) => PenaltyMark | undefined;
+  cls: (id: string | null) => string;
+  start: TimingPoint | undefined;
+  finish: TimingPoint | undefined;
+}
+
+function view(): View | null {
+  if (!ev || !viewSet) return null;
+  const set = ev.sets.find((s) => s.id === viewSet);
+  if (!set) return null;
+  const times = new Map(ev.times.map((t) => [`${t.runId}|${t.pointId}`, t]));
+  const markers = new Map(ev.markers.filter((m) => m.setId === set.id).map((m) => [m.pointId, m]));
+  const results = new Map(ev.results.map((r) => [r.runId, r]));
+  const elapsed = new Map(ev.elapsed.map((e) => [e.runId, e]));
+  const gates = new Map(ev.gates.map((g) => [`${g.runId}|${g.gate}`, g]));
+  const marks = new Map(ev.marks.filter((m) => m.judge === me && m.value !== null).map((m) => [`${m.runId}|${m.gate}`, m]));
+  const allMarks = new Map(ev.marks.filter((m) => m.judge === me).map((m) => [`${m.runId}|${m.gate}`, m]));
+  const classes = new Map(ev.classes.map((c) => [c.id, c.name]));
+  const points = [...ev.points].sort((a, b) => a.position - b.position);
+  return {
+    set, points,
+    runs: ev.runs.filter((r) => r.setId === set.id),
+    time: (r, p) => times.get(`${r}|${p}`),
+    marker: (p) => markers.get(p),
+    result: (r) => results.get(r),
+    elapsed: (r) => elapsed.get(r),
+    gate: (r, g) => gates.get(`${r}|${g}`),
+    myMark: (r, g) => marks.get(`${r}|${g}`) ?? allMarks.get(`${r}|${g}`),
+    cls: (id) => (id ? classes.get(id) ?? '' : ''),
+    start: points.find((p) => p.role === 'start'),
+    finish: points.find((p) => p.role === 'finish'),
+  };
+}
+
+const chip = (g: GateResult | undefined, outstanding: boolean, mineV: PenaltyValue | null | undefined) => {
+  const v = g?.value ?? null;
+  const cls = v === 0 ? 'z' : v === 2 ? 't' : v === 50 ? 'm' : outstanding ? 'o' : '';
+  const ring = g && (g.split || g.tie) ? ' q' : '';
+  const mineCls = mineV !== undefined && mineV !== null ? ' mine' : '';
+  return `<span class="g ${cls}${ring}${mineCls}">${v === 2 || v === 50 ? v : ''}</span>`;
+};
+const votesText = (g: GateResult | undefined) => (g ? `Marks: ${([50, 2, 0] as const).filter((p) => g.votes[p]).map((p) => `${p} × ${g.votes[p]}`).join(', ')}${g.tie ? ' (a tie: the lower counts)' : ''}` : 'Not marked yet');
+
+function render() {
+  if (dragging) { renderWanted = true; return; }
+  if (!ev) return;
+  const y = window.scrollY;
+  const wrap = document.querySelector<HTMLElement>('.sheet');
+  const sx = wrap?.scrollLeft ?? 0;
+  const v = view();
+  const e = ev.event;
+  const led = info?.ledger;
+  const ledger = led ? `<span class="flex items-center gap-2 text-sm text-muted" title="${esc(led.problem ?? led.url)}"><span class="dot" style="background:${led.canRead ? 'var(--ap-success)' : 'var(--ap-danger)'}"></span>${led.canRead ? 'Ledger connected' : 'Ledger not connected'}</span>` : '';
+  app.innerHTML = `${bar(`<span class="text-sm text-muted">${esc(e.name)}${e.date ? ` · ${esc(e.date)}` : ''}</span>${ledger}<button id="setupB" class="tab${showSetup ? ' cur' : ''}">Setup</button><button id="undoB" title="Take back your own last change (Ctrl+Z)">Undo</button>`)}
+  <div class="mx-auto flex max-w-[1680px] flex-col gap-4 px-6 py-5">
+    ${tabs()}
+    ${v ? liveBar(v) + strip(v) + selBar(v) + table(v) + legend() : ''}
+    ${showSetup ? setup(v) : ''}
+  </div>`;
+  window.scrollTo(0, y);
+  const w2 = document.querySelector<HTMLElement>('.sheet');
+  if (w2) w2.scrollLeft = sx;
+  tick();
+}
+
+function tabs(): string {
+  if (!ev) return '';
+  return `<nav class="flex flex-wrap items-center gap-2" aria-label="Runs">${ev.sets.map((s) => `<a href="#/events/${evId}/sets/${s.id}" class="tab no-underline ${s.id === viewSet ? 'cur' : ''}">${s.id === ev!.event.liveSetId ? '<span class="dot" style="background:var(--ap-success)"></span>' : ''}${esc(s.name)}${s.id === ev!.event.liveSetId ? ' · live' : ''}</a>`).join('')}
+    <button id="addSet" class="tab add">+ Run</button></nav>`;
+}
+
+function liveBar(v: View): string {
+  const live = ev!.event.liveSetId;
+  const liveName = ev!.sets.find((s) => s.id === live)?.name;
+  return `<div class="flex flex-wrap items-center gap-3">${live === v.set.id
+    ? `<span class="flex items-center gap-2 text-sm"><span class="dot" style="background:var(--ap-success)"></span><span><b>${esc(v.set.name)} is live</b>: new times land on its boats.</span></span><button id="stopB" class="stop" title="Times are still kept, but go on no boat">Stop</button>`
+    : `<span class="text-sm text-muted">${live ? `${esc(liveName)} is live.` : 'Nothing is live: new times are kept but go on no boat.'}</span><button id="liveB" class="on">Make ${esc(v.set.name)} live</button>`}</div>`;
+}
+
+/** Boats on the course (started, not finished, within 15 minutes) and the next start with its countdown. */
+function strip(v: View): string {
+  if (!v.start) return '';
+  const cards: string[] = [];
+  const now = nowTodMs();
+  for (const r of v.runs) {
+    const st = v.time(r.id, v.start.id);
+    if (!st?.time || r.status || (v.finish && v.time(r.id, v.finish.id)?.time)) continue;
+    const ms = todMs(st.time);
+    if (ms === null || (now - ms + DAY_MS) % DAY_MS > 15 * 60_000) continue;
+    const chips = v.set.gates.map((g) => chip(v.gate(r.id, g.number), false, undefined)).join('');
+    cards.push(`<div class="boat"><div class="flex items-baseline justify-between"><span class="k">On course</span><span class="big" data-run-from="${ms}"></span></div><div class="who">${esc(r.bib)} · ${esc(r.name)}</div><div class="flex flex-wrap gap-[3px]">${chips}</div></div>`);
+  }
+  const mk = v.marker(v.start.id);
+  const nextRun = mk?.runId ? v.runs.find((r) => r.id === mk.runId) : undefined;
+  if (nextRun) {
+    const i = v.runs.indexOf(nextRun);
+    const after = v.runs.slice(i + 1).find((r) => !r.status);
+    const sched = nextRun.sched ? todMs(nextRun.sched) : null;
+    cards.push(`<div class="boat" style="border-color:var(--ap-line-200)"><div class="flex items-baseline justify-between"><span class="k">${mk!.paused ? 'Start paused' : 'Next start'}${nextRun.sched ? ` · ${esc(nextRun.sched)}` : ''}</span>${sched !== null && !mk!.paused ? `<span class="big" data-count-to="${sched}"></span>` : ''}</div><div class="who">${esc(nextRun.bib)} · ${esc(nextRun.name)}</div><div class="q">${after ? `Then ${esc(after.bib)} · ${esc(after.name)}${after.sched ? ` at ${esc(after.sched)}` : ''}` : 'The last boat in this run'}</div></div>`);
+  }
+  if (!cards.length) return '';
+  return `<section class="grid gap-3" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))" aria-label="On the course now">${cards.join('')}</section>`;
+}
+
+/** Running times and the countdown, updated ten times a second without redrawing the sheet. */
+function tick() {
+  const now = nowTodMs();
+  document.querySelectorAll<HTMLElement>('[data-run-from]').forEach((el) => {
+    el.textContent = (((now - Number(el.dataset.runFrom) + DAY_MS) % DAY_MS) / 1000).toFixed(1);
+  });
+  document.querySelectorAll<HTMLElement>('[data-count-to]').forEach((el) => {
+    const left = Number(el.dataset.countTo) - now;
+    el.textContent = left > 0 ? clock(left) : '0:00';
+    el.style.color = left <= 30_000 ? 'var(--ap-success)' : '';
+  });
+}
+setInterval(tick, 100);
+
+function selBar(v: View): string {
+  if (!sel) return '';
+  const r = v.runs.find((x) => x.id === sel!.runId), p = v.points.find((x) => x.id === sel!.pointId);
+  if (!r || !p) return '';
+  const t = v.time(r.id, p.id);
+  const what = t?.time ? `<b class="mono">${esc(t.time)}</b>${t.kind && t.kind !== 'primary' ? ` (${t.kind === 'hand' ? 'keyed in' : t.kind})` : ''}` : t?.cleared ? 'cleared (×): no automatic time lands here' : 'no time yet';
+  return `<div class="panel flex flex-wrap items-center gap-3" id="selbar">
+    <span>Bib <b>${esc(r.bib)}</b>'s <b>${esc(p.name)}</b>: ${what}.</span>
+    <form id="keyF" class="flex items-center gap-2"><input id="keyI" class="mono" autocomplete="off" inputmode="decimal" placeholder="10:03:15.45 or 95.31" aria-label="Key in a time" style="width:190px"><button class="on">Key in</button></form>
+    <button data-act="recover">Recover time…</button>
+    ${t?.time ? '<button data-act="false">False time</button>' : ''}
+    ${t?.time || !t?.cleared ? '<button data-act="clear" title="Empty this cell and keep automatic times out of it">×</button>' : ''}
+    <button data-act="desel">Cancel (Esc)</button>
+    <span class="q basis-full">Key in a time of day (10:03:15.45) or a run time (1:35.31 or 95.31). It replaces any time in the cell.</span>
+  </div>`;
+}
+
+function table(v: View): string {
+  const { set, points } = v;
+  const showClass = (ev?.classes.length ?? 0) > 1;
+  const n = set.gates.length;
+  const secs = set.sections.length ? set.sections : n ? [{ number: 1, first: 1, last: n }] : [];
+  const lanes = set.sections.length > 0;
+  const two = n > 0;
+  const rs = two ? ' rowspan="2"' : '';
+  const head1 = `<tr><th${rs}>Bib</th><th${rs}>Name</th>${showClass ? `<th${rs}>Class</th>` : ''}${points.map((p) => `<th${rs}>${esc(p.name)}</th>`).join('')}<th${rs} class="r">Elapsed</th>${secs.map((s) => `<th colspan="${s.last - s.first + 1}" class="sec first last">${lanes ? `Section ${s.number}` : 'Gates'}</th>`).join('')}<th${rs} class="r">Pen</th><th${rs} class="r">Total</th><th${rs} class="r">Rank${showClass ? ' in class' : ''}</th></tr>`;
+  const head2 = two ? `<tr class="gn">${secs.map((s) => Array.from({ length: s.last - s.first + 1 }, (_, i) => `<th class="gh${i === 0 ? ' first' : ''}${s.first + i === s.last ? ' last' : ''}">${s.first + i}</th>`).join('')).join('')}</tr>` : '';
+  const firsts = new Set(secs.map((s) => s.first)), lasts = new Set(secs.map((s) => s.last));
+  const rows = v.runs.map((r) => {
+    const res = v.result(r.id);
+    const started = !!(v.start && v.time(r.id, v.start.id)?.time);
+    const finished = !!(v.finish && v.time(r.id, v.finish.id)?.time);
+    const out = new Set(res?.outstanding ?? []);
+    const cls = r.status ? 'out' : started && !finished ? 'on' : '';
+    const cells = points.map((p) => timeCell(v, r, p)).join('');
+    const el = v.elapsed(r.id);
+    const elapsed = r.status ? `<span class="pill ${r.status.toLowerCase()}">${r.status}</span>` : el ? `<span class="num">${esc(el.seconds)}</span>${el.hand ? ' <span class="q" title="A keyed-in time is in it">hand</span>' : ''}` : '';
+    const gates = set.gates.map((g) => {
+      const gr = v.gate(r.id, g.number), my = v.myMark(r.id, g.number);
+      const k = `g:${r.id}:${g.number}`;
+      return `<td class="gc${firsts.has(g.number) ? ' first' : ''}${lasts.has(g.number) ? ' last' : ''}${isJust(k) ? ' just' : ''}" data-gate="${g.number}" title="Gate ${g.number}. ${esc(votesText(gr))}${my?.value !== undefined && my.value !== null ? `. Your mark: ${my.value}` : ''}${out.has(g.number) ? '. Outstanding: the boat has gone past and nobody has marked it' : ''}">${chip(gr, out.has(g.number), my?.value)}</td>`;
+    }).join('');
+    const marked = ev!.gates.some((g) => g.runId === r.id);
+    const waiting = res?.waitingOn.length ? `Waiting on ${res.waitingOn.map((s) => (lanes ? `section ${s}` : 'gates')).join(', ')}` : 'Some gates aren\'t marked yet';
+    const total = res?.total ? (res.provisional ? `<span class="prov" title="${esc(waiting)}">${esc(res.total)}…</span>` : esc(res.total)) : '';
+    const rank = res?.rank ? (res.rank === 1 ? '<span class="rank1">1</span>' : String(res.rank)) : '';
+    return `<tr data-run="${r.id}" class="${cls}"><th class="bib" draggable="true" title="Drag to move this boat in the start order. Right-click for more.">${esc(r.bib)}</th><td${isJust(`r:${r.id}:name`) ? ' class="just"' : ''}>${esc(r.name)}${r.label ? ` <span class="q">${esc(r.label)}</span>` : ''}</td>${showClass ? `<td><span class="cl">${esc(v.cls(r.classId))}</span></td>` : ''}${cells}<td class="r">${elapsed}</td>${gates}<td class="r num">${marked || el ? res?.pen ?? '' : ''}</td><td class="r num">${total}</td><td class="r">${rank}</td></tr>`;
+  }).join('');
+  const empty = v.runs.length ? '' : `<p class="q mt-3">No boats in ${esc(set.name)} yet: paste the start list under Setup.</p>`;
+  return `<div class="sheet overflow-x-auto rounded-xl border border-line"><table class="rs"><thead>${head1}${head2}</thead><tbody>${rows}</tbody></table></div>${empty}`;
+}
+
+function timeCell(v: View, r: Run, p: TimingPoint): string {
+  const t = v.time(r.id, p.id);
+  const mk = v.marker(p.id);
+  const k = `t:${r.id}:${p.id}`;
+  const cls = ['t'];
+  if (t?.time && t.kind && t.kind !== 'primary') cls.push(`k-${t.kind}`);
+  if (mk?.runId === r.id) cls.push(mk.paused ? 'paused' : 'next');
+  if (t?.cleared) cls.push('cleared');
+  if (sel?.runId === r.id && sel.pointId === p.id) cls.push('sel');
+  if (isJust(k)) cls.push('just');
+  let text = '';
+  if (t?.time) text = esc(t.time);
+  else if (t?.cleared) text = '×';
+  else if (p.role === 'start' && r.sched) { cls.push('sched'); text = esc(r.sched); }
+  const title = t?.time ? `${t.kind === 'hand' ? 'Keyed in' : t.kind === 'primary' ? 'Beam' : t.kind === 'backup' ? 'Backup beam' : 'Push button'}${t.how && t.how !== 'auto' ? `, ${t.how}` : ''}. Drag to another boat to move it; right-click for more.` : mk?.runId === r.id ? (mk.paused ? 'Paused: new times are kept but land on no boat. Click to resume.' : 'The next time lands here. Click to pause.') : 'Click to make the next time land here. Right-click for more.';
+  return `<td class="${cls.join(' ')}" data-pt="${p.id}"${t?.time ? ' draggable="true"' : ''} title="${esc(title)}">${text}</td>`;
+}
+
+function legend(): string {
+  return `<div class="legend"><span><span class="g z"></span>clear</span><span><span class="g t">2</span>touch</span><span><span class="g m">50</span>missed</span><span><span class="g"></span>not marked yet</span><span><span class="g o"></span>outstanding (the boat has gone past, nobody has marked it)</span><span><span class="g z q"></span>judges disagree</span><span class="ml-4"><span class="sw" style="background:var(--k-backup)"></span>backup beam</span><span><span class="sw" style="background:var(--k-button)"></span>push button</span><span><span class="sw" style="background:var(--k-hand)"></span>keyed in</span><span><span class="sw" style="box-shadow:inset 0 0 0 2px var(--ap-marker)"></span>next time lands here</span><span><span class="sw" style="box-shadow:inset 0 0 0 1px var(--ap-blue);background:var(--ap-blue-soft)"></span>someone else just changed it</span></div>`;
+}
+
+// ---------- setup ----------
+
+function setup(v: View | null): string {
+  if (!ev) return '';
+  const upName = (id: string) => uploaders?.find((u) => u.id === id)?.name ?? `${id.slice(0, 8)}…`;
+  if (uploaders === null) void loadUploaders();
+  const points = ev.points.length
+    ? `<ul class="flex flex-col gap-1">${ev.points.map((p) => `<li class="text-sm"><b>${esc(p.name)}</b> <span class="q">${p.role}</span> · ${p.channels.map((c) => `${esc(upName(c.uploaderId))} ${esc(c.channel)}`).join(' › ') || '<span class="q">no channels</span>'}</li>`).join('')}</ul>`
+    : '<p class="q">No timing points yet. Add a start and a finish, each with its channels in priority order (beam, backup beam, push button).</p>';
+  const ups = (uploaders ?? []).map((u) => `<option value="${u.id}">${esc(u.name)}${u.device ? ` (${esc(u.device)})` : ''}</option>`).join('');
+  const course = v ? `<form id="courseF" class="flex flex-col gap-2"><h3 class="font-semibold">${esc(v.set.name)}'s course</h3><div class="flex flex-wrap gap-3"><label class="f">Gates<input id="cGates" type="number" min="0" max="40" value="${v.set.gates.length}" style="width:90px"></label><label class="f grow">Sections<input id="cSecs" placeholder="1-4, 5-8, 9-12 (optional)" value="${esc(v.set.sections.map((s) => `${s.first}-${s.last}`).join(', '))}"></label></div><p class="q">Sections are the gates each judge can see. Leave blank for one.</p><div><button>Save course</button></div></form>` : '';
+  const paste = v ? `<form id="pasteF" class="flex flex-col gap-2"><h3 class="font-semibold">Add to ${esc(v.set.name)}'s start list</h3><p class="q">Paste from Excel with a header row: <b>Bib, Name, Club, Class, Start</b> (and Run for a label such as Rerun). Bibs are optional: boats without one are numbered after the highest bib. Lines already in the list are skipped. A paddler racing two classes is two lines.</p><textarea id="pasteT" placeholder="Bib	Name	Club	Class	Start&#10;11	Aroha Ngata	Hutt	K1W	10:12"></textarea><div><button class="on">Add</button></div></form>` : '';
+  return `<section class="panel flex flex-col gap-5" aria-label="Setup">
+    <div class="flex flex-col gap-2"><h3 class="font-semibold">Timing points</h3>${points}
+      <form id="pointF" class="flex flex-wrap items-end gap-3"><label class="f">Name<input id="pName" required maxlength="40" placeholder="Finish" style="width:130px"></label><label class="f">Role<select id="pRole"><option value="start">Start</option><option value="split">Split</option><option value="finish">Finish</option></select></label><label class="f">Timy<select id="pUp">${ups || '<option value="">(none readable)</option>'}</select></label><label class="f">Channels<input id="pCh" placeholder="C0, C1, C2" style="width:140px"></label><button>Add</button></form>
+      ${uploaders !== null && !uploaders.length ? '<p class="q">This app can\'t read any Timys yet. Check the ledger link: in network mode it needs a read-only key from the ledger\'s Connected apps.</p>' : ''}
+    </div>
+    ${course}${paste}
+    ${ev.classes.length ? `<div class="text-sm"><span class="q">Classes:</span> ${ev.classes.map((c) => `<span class="cl">${esc(c.name)}</span>`).join(' ')}</div>` : ''}
+  </section>`;
+}
+
+async function loadUploaders() {
+  uploaders = [];
+  try { uploaders = await (await fetch('/v1/info/uploaders')).json() as ReadableUploader[]; if (!Array.isArray(uploaders)) uploaders = []; } catch { uploaders = []; }
+  render();
+}
+
+// ---------- menus, the gate popover and dialogs ----------
+
+function closeAll() {
+  $('menu').hidden = true;
+  $('pop').hidden = true;
+}
+
+function menuAt(x: number, y: number, items: ([string, () => void] | '-')[]) {
+  const m = $('menu');
+  m.innerHTML = items.map((it, i) => (it === '-' ? '<hr>' : `<button data-i="${i}">${esc(it[0])}</button>`)).join('');
+  m.hidden = false;
+  m.style.left = `${Math.min(x, innerWidth - m.offsetWidth - 8)}px`;
+  m.style.top = `${Math.min(y, innerHeight - m.offsetHeight - 8)}px`;
+  m.onclick = (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-i]');
+    if (!b) return;
+    closeAll();
+    (items[Number(b.dataset.i)] as [string, () => void])[1]();
+  };
+  (m.querySelector('button') as HTMLElement | null)?.focus();
+}
+
+/** A form in the dialog; `ok` returns false to keep it open. */
+function dialog(title: string, body: string, okLabel: string, ok: (f: HTMLFormElement) => Promise<boolean | void>) {
+  const d = $<HTMLDialogElement>('dlg'), f = $<HTMLFormElement>('dlgF');
+  f.innerHTML = `<h2>${esc(title)}</h2><div class="flex flex-col gap-3">${body}</div><div class="mt-4 flex justify-end gap-2"><button value="cancel" formnovalidate>Cancel</button><button value="ok" class="on">${esc(okLabel)}</button></div>`;
+  f.onsubmit = async (e) => {
+    const sub = (e as SubmitEvent).submitter as HTMLButtonElement | null;
+    if (sub?.value !== 'ok') return;
+    e.preventDefault();
+    if ((await ok(f)) !== false) d.close();
+  };
+  d.showModal();
+  f.querySelector<HTMLElement>('input,select,textarea')?.focus();
+}
+const val = (f: HTMLFormElement, name: string) => (f.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement).value.trim();
+
+function gatePop(target: HTMLElement, v: View, r: Run, gate: number) {
+  const g = v.gate(r.id, gate), my = v.myMark(r.id, gate);
+  const p = $('pop');
+  const cur = my?.value ?? null;
+  p.innerHTML = `<div class="mb-2 text-sm"><b>Gate ${gate}</b> · bib ${esc(r.bib)} <span class="q">${esc(votesText(g))}</span></div>
+    <div class="flex gap-2">${([0, 2, 50] as const).map((x) => `<button class="pv ${x === 2 ? 't' : x === 50 ? 'm' : ''}${cur === x ? ' cur' : ''}" data-v="${x}">${x}</button>`).join('')}</div>
+    ${cur !== null ? '<button class="mt-2 w-full" data-v="null">Take back my mark</button>' : ''}
+    <p class="q mt-2" style="max-width:240px">Saved as your mark, entered in the timing shed. It counts like any judge's: the majority decides.</p>`;
+  p.hidden = false;
+  const b = target.getBoundingClientRect();
+  p.style.left = `${Math.min(b.left, innerWidth - p.offsetWidth - 8)}px`;
+  p.style.top = `${b.bottom + 6 + p.offsetHeight > innerHeight ? b.top - p.offsetHeight - 6 : b.bottom + 6}px`;
+  p.onclick = (e) => {
+    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-v]');
+    if (!t) return;
+    closeAll();
+    const value = t.dataset.v === 'null' ? null : Number(t.dataset.v) as PenaltyValue;
+    void act([`g:${r.id}:${gate}`], (c) => c.mark({ runId: r.id, gate, value, version: my?.version ?? 0 }));
+  };
+  (p.querySelector('.pv') as HTMLElement).focus();
+}
+
+const cellRef = (v: View, runId: string, pointId: string) => ({ runId, pointId, version: v.time(runId, pointId)?.version ?? 0 });
+
+function timeMenu(x: number, y: number, v: View, r: Run, p: TimingPoint) {
+  const t = v.time(r.id, p.id), mk = v.marker(p.id);
+  const key = [`t:${r.id}:${p.id}`];
+  menuAt(x, y, [
+    ['Recover time…', () => void recover(v, r, p)],
+    ['Key in a time…', () => { sel = { runId: r.id, pointId: p.id }; render(); $('keyI')?.focus(); }],
+    ...(t?.time ? [['False time (a splash or a bird)', () => void act(key, (c) => c.falseTime(cellRef(v, r.id, p.id)), `${t.time} voided as a false time. Nothing else moved.`)] as [string, () => void]] : []),
+    ...(t?.time || !t?.cleared ? [['× Clear this cell', () => void act(key, (c) => c.clearTime(cellRef(v, r.id, p.id)))] as [string, () => void]] : []),
+    '-',
+    [mk?.paused ? `Resume ${p.name}` : `Pause ${p.name}`, () => void act([], (c) => c.marker(v.set.id, p.id, { paused: !mk?.paused, version: mk?.version ?? 0 }))],
+  ]);
+}
+
+async function recover(v: View, r: Run, p: TimingPoint) {
+  let list: RecoverList;
+  try { list = await api().crossings(r.id, p.id); } catch (e) { note(errText(e), true); return; }
+  const d = $<HTMLDialogElement>('rec'), b = $('recB');
+  const where = (g: RecoverList['crossings'][number]) => (g.runId === r.id ? 'in this cell' : g.bib ? `on bib ${esc(g.bib)}` : g.voided ? 'voided' : `on no boat${g.unplaced ? ` · ${esc(g.unplaced)}` : ''}`);
+  const rows = list.crossings.map((g) => {
+    const chans = g.channels.length > 1
+      ? g.channels.map((c) => `<button class="ch ${c.kind}${c.used ? ' used' : ''}" data-x="${g.id}" data-seq="${c.seq}" title="${c.kind}: ${esc(c.channel)}">${esc(c.time)}</button>`).join('<span class="q">›</span>')
+      : `<button class="ch ${g.kind === 'hand' ? '' : g.kind}" data-x="${g.id}">${g.runId === r.id ? 'In use' : 'Use this'}</button>`;
+    return `<div class="rec${g.between ? ' between' : ''}${g.runId === r.id ? ' cur' : ''}"><span class="mono" style="min-width:130px">${esc(g.time)}</span><span class="q" style="min-width:120px">${where(g)}${g.typed ? ` · keyed in by ${esc(g.keyedBy)}: ${esc(g.typed)}` : ''}</span><span class="ml-auto flex flex-wrap items-center gap-1">${chans}</span></div>`;
+  }).join('');
+  b.innerHTML = `<h2>Recover time: bib ${esc(r.bib)}'s ${esc(p.name)}</h2>
+    <p class="q">Every ${esc(p.name)} time in ${esc(v.set.name)}, in or out of use. Times between the neighbouring boats' have a green edge. Picking one from another boat swaps the two; otherwise the time here is voided.</p>
+    <div style="max-height:60vh;overflow:auto">${rows || '<p class="q">No times at this point yet.</p>'}</div>
+    <div class="mt-4 flex justify-end"><button id="recClose">Close</button></div>`;
+  d.showModal();
+  b.querySelector<HTMLElement>('.rec.cur')?.scrollIntoView({ block: 'center' });
+  b.onclick = async (e) => {
+    const t = e.target as HTMLElement;
+    if (t.id === 'recClose') { d.close(); return; }
+    const x = t.closest<HTMLElement>('[data-x]');
+    if (!x) return;
+    d.close();
+    const g = list.crossings.find((c) => c.id === x.dataset.x)!;
+    const keys = [`t:${r.id}:${p.id}`, ...(g.runId ? [`t:${g.runId}:${p.id}`] : [])];
+    await act(keys, (c) => c.recover({ ...cellRef(v, r.id, p.id), crossingId: g.id, ...(x.dataset.seq ? { seq: x.dataset.seq } : {}) }));
+  };
+}
+
+function bibMenu(x: number, y: number, v: View, r: Run) {
+  const i = v.runs.indexOf(r);
+  const status = (s: Run['status'], label: string): [string, () => void] => [label, () => void act([`r:${r.id}:status`], (c) => c.changeRun(r.id, { field: 'status', value: s, version: r.versions.status }))];
+  menuAt(x, y, [
+    ...(r.status !== 'DNS' ? [status('DNS', 'DNS: did not start')] : []),
+    ...(r.status !== 'DNF' ? [status('DNF', 'DNF: did not finish')] : []),
+    ...(r.status !== 'DSQ' ? [status('DSQ', 'DSQ: disqualified')] : []),
+    ...(r.status ? [status('', `Clear ${r.status}`)] : []),
+    ['Run label…', () => dialog(`Bib ${r.bib}'s run label`, `<label class="f">Label<input name="label" maxlength="24" value="${esc(r.label)}" placeholder="Rerun"></label>`, 'Save', (f) => act([`r:${r.id}:label`], (c) => c.changeRun(r.id, { field: 'label', value: val(f, 'label'), version: r.versions.label })))],
+    '-',
+    ...(i > 0 ? [['Move up', () => void act([`r:${r.id}:order`], (c) => c.moveRun(r.id, i - 1, r.versions.order))] as [string, () => void]] : []),
+    ...(i < v.runs.length - 1 ? [['Move down', () => void act([`r:${r.id}:order`], (c) => c.moveRun(r.id, i + 1, r.versions.order))] as [string, () => void]] : []),
+    ['Remove from this run', () => void act([], (c) => c.removeRun(r.id, ev!.historySeq), `Bib ${r.bib} removed.`)],
+    '-',
+    ['Bibs… from here', () => dialog('Renumber bibs', `<p class="q">From bib ${esc(r.bib)} on, in start order.</p><label class="f">First bib<input name="first" inputmode="numeric" required value="${esc(r.bib)}"></label><label class="f">Missing bibs<input name="missing" placeholder="for example 7, 12, 20-25"></label>`, 'Renumber', (f) => act([], (c) => c.renumber(v.set.id, { fromRunId: r.id, first: Number(val(f, 'first')), missing: val(f, 'missing'), seen: ev!.historySeq })))],
+    ['Start times… from here', () => dialog('Start times', `<p class="q">From bib ${esc(r.bib)} on. Boats that have started keep theirs.</p><label class="f">First start<input name="first" required placeholder="10:00" value="${esc(r.sched)}"></label><label class="f">Interval<input name="interval" required placeholder="1:00" value="1:00"></label>`, 'Set start times', (f) => act([], (c) => c.startTimes(v.set.id, { fromRunId: r.id, first: val(f, 'first'), interval: val(f, 'interval'), seen: ev!.historySeq })))],
+    ['Delay from here…', () => dialog('Delay from here', `<p class="q">Push every start from bib ${esc(r.bib)} on back (or forward with a minus). Boats that have started keep theirs.</p><label class="f">By<input name="by" required placeholder="2:00 or -1:00"></label>`, 'Delay', (f) => act([], (c) => c.delay(v.set.id, { fromRunId: r.id, by: val(f, 'by'), seen: ev!.historySeq })))],
+  ]);
+}
+
+function newSetDialog() {
+  if (!ev) return;
+  const n = ev.sets.length + 1;
+  const last = ev.sets.at(-1);
+  dialog('New run', `<label class="f">Name<input name="name" required maxlength="40" value="Run ${n}"></label>
+    <div class="flex gap-3"><label class="f">Gates<input name="gates" type="number" min="0" max="40" value="${last?.gates.length ?? 18}" style="width:90px"></label><label class="f grow">Sections<input name="secs" placeholder="1-4, 5-8 (optional)" value="${esc(last?.sections.map((s) => `${s.first}-${s.last}`).join(', ') ?? '')}"></label></div>
+    ${ev.sets.length ? `<label class="f">Competitors<select name="from"><option value="">None yet (paste a start list)</option>${ev.sets.map((s) => `<option value="${s.id}">The same as ${esc(s.name)}</option>`).join('')}</select></label>
+    <div class="flex gap-3"><label class="f">Order<select name="order"><option value="start">Same start order</option><option value="reverse">Reversed</option></select></label><label class="f">Bibs<select name="bibs"><option value="keep">Keep their bibs</option><option value="fresh">Number afresh</option></select></label><label class="f">First bib<input name="firstBib" inputmode="numeric" value="1" style="width:80px"></label></div>` : ''}`,
+  'Create', async (f) => {
+    const course = { gates: Number(val(f, 'gates') || 0), sections: parseSections(val(f, 'secs')) };
+    if (!course.sections) { note('Sections look like 1-4, 5-8, 9-12', true); return false; }
+    const from = ev!.sets.length ? val(f, 'from') : '';
+    try {
+      const r = await api().addSet(evId, {
+        name: val(f, 'name'), course: { gates: course.gates, sections: course.sections },
+        ...(from ? { copyFrom: { setId: from, order: val(f, 'order') as 'start' | 'reverse', bibs: val(f, 'bibs') as 'keep' | 'fresh', firstBib: Number(val(f, 'firstBib') || 1) } } : {}),
+      });
+      location.hash = `#/events/${evId}/sets/${r.set.id}`;
+      return true;
+    } catch (e) { note(errText(e), true); return false; }
+  });
+}
+
+function parseSections(text: string): { first: number; last: number }[] | null {
+  if (!text.trim()) return [];
+  const out: { first: number; last: number }[] = [];
+  for (const part of text.split(/[,;\s]+/).filter(Boolean)) {
+    const m = /^(\d+)(?:-(\d+))?$/.exec(part);
+    if (!m) return null;
+    out.push({ first: Number(m[1]), last: Number(m[2] ?? m[1]) });
+  }
+  return out;
+}
+
+// ---------- events on the page ----------
+
+const runOf = (el: HTMLElement) => {
+  const v = view();
+  const id = el.closest<HTMLElement>('tr[data-run]')?.dataset.run;
+  const r = v?.runs.find((x) => x.id === id);
+  return v && r ? { v, r } : null;
+};
+
+app.addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  const btn = t.closest<HTMLElement>('button');
+  if (btn?.id === 'undoB') { void undo(); return; }
+  if (btn?.id === 'setupB') { showSetup = !showSetup; render(); return; }
+  if (btn?.id === 'addSet') { newSetDialog(); return; }
+  if (btn?.id === 'stopB' || btn?.id === 'liveB') {
+    void act([], (c) => c.setLive(evId, btn.id === 'stopB' ? null : viewSet, ev!.event.liveVersion));
+    return;
+  }
+  if (btn?.dataset.act) {
+    const v = view();
+    if (!v || !sel) return;
+    const { runId, pointId } = sel;
+    const r = v.runs.find((x) => x.id === runId)!, p = v.points.find((x) => x.id === pointId)!;
+    const key = [`t:${runId}:${pointId}`];
+    if (btn.dataset.act === 'desel') { sel = null; render(); }
+    else if (btn.dataset.act === 'recover') void recover(v, r, p);
+    else if (btn.dataset.act === 'false') void act(key, (c) => c.falseTime(cellRef(v, runId, pointId)), 'Voided as a false time. Nothing else moved.');
+    else if (btn.dataset.act === 'clear') void act(key, (c) => c.clearTime(cellRef(v, runId, pointId)));
+    return;
+  }
+  const td = t.closest<HTMLElement>('td.t');
+  if (td) {
+    const x = runOf(td);
+    if (!x) return;
+    const { v, r } = x;
+    const p = v.points.find((q) => q.id === td.dataset.pt)!;
+    const mk = v.marker(p.id), tm = v.time(r.id, p.id);
+    closeAll();
+    if (mk?.runId === r.id && !tm?.time) {
+      // The marked cell: pause, or resume.
+      void act([], (c) => c.marker(v.set.id, p.id, { paused: !mk.paused, version: mk.version }), mk.paused ? `${p.name} resumed.` : `${p.name} paused: new times are kept but land on no boat until you click it again.`);
+      return;
+    }
+    sel = { runId: r.id, pointId: p.id };
+    if (!tm?.time && !tm?.cleared && !r.status) {
+      // An empty cell: the next time here lands on this boat.
+      void act([], (c) => c.marker(v.set.id, p.id, { runId: r.id, version: mk?.version ?? 0 }));
+      return;
+    }
+    render();
+    return;
+  }
+  const gc = t.closest<HTMLElement>('td.gc');
+  if (gc) {
+    const x = runOf(gc);
+    if (x) gatePop(gc, x.v, x.r, Number(gc.dataset.gate));
+    return;
+  }
+  const bib = t.closest<HTMLElement>('th.bib');
+  if (bib) {
+    const x = runOf(bib);
+    if (x) { const b = bib.getBoundingClientRect(); bibMenu(b.right, b.top, x.v, x.r); }
+  }
+});
+
+app.addEventListener('contextmenu', (e) => {
+  const t = e.target as HTMLElement;
+  const td = t.closest<HTMLElement>('td.t'), bib = t.closest<HTMLElement>('th.bib');
+  const x = (td ?? bib) && runOf((td ?? bib)!);
+  if (!x) return;
+  e.preventDefault();
+  if (td) timeMenu(e.clientX, e.clientY, x.v, x.r, x.v.points.find((q) => q.id === td.dataset.pt)!);
+  else bibMenu(e.clientX, e.clientY, x.v, x.r);
+});
+
+app.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.target as HTMLFormElement;
+  const v = view();
+  if (f.id === 'keyF' && v && sel) {
+    const typed = ($('keyI') as HTMLInputElement).value.trim();
+    if (!typed) return;
+    const s = sel;
+    const isTod = /^\d{1,2}:\d{2}:\d{2}(\.\d+)?$/.test(typed);
+    void act([`t:${s.runId}:${s.pointId}`], (c) => c.keyIn({ ...cellRef(v, s.runId, s.pointId), ...(isTod ? { time: typed } : { runTime: typed }) }), 'Keyed in.').then((ok) => { if (ok) { sel = null; render(); } });
+  } else if (f.id === 'pointF') {
+    const up = ($('pUp') as HTMLSelectElement).value;
+    const chans = ($('pCh') as HTMLInputElement).value.split(/[,\s›>]+/).map((c) => c.trim().toUpperCase()).filter(Boolean);
+    if (!up && chans.length) { note('Choose the Timy first.', true); return; }
+    void act([], (c) => c.addPoint(evId, { name: ($('pName') as HTMLInputElement).value.trim(), role: ($('pRole') as HTMLSelectElement).value as 'start' | 'split' | 'finish', channels: chans.map((channel) => ({ uploaderId: up, channel })) }));
+  } else if (f.id === 'courseF' && v) {
+    const sections = parseSections(($('cSecs') as HTMLInputElement).value);
+    if (!sections) { note('Sections look like 1-4, 5-8, 9-12', true); return; }
+    void act([], (c) => c.setCourse(v.set.id, { gates: Number(($('cGates') as HTMLInputElement).value || 0), sections }, v.set.courseVersion), 'Course saved.');
+  } else if (f.id === 'pasteF' && v) {
+    const text = ($('pasteT') as HTMLTextAreaElement).value;
+    if (!text.trim()) return;
+    void act([], async (c) => {
+      const r = await c.addRuns(v.set.id, { text });
+      note(`${r.runs.length} boat${r.runs.length === 1 ? '' : 's'} added${r.skipped ? `, ${r.skipped} line${r.skipped === 1 ? '' : 's'} skipped` : ''}${r.classesAdded.length ? `; new classes ${r.classesAdded.map((x) => x.name).join(', ')}` : ''}.`);
+    });
+  }
+});
+
+// Drag a time to another boat at the same point (move, or swap); drag a bib to reorder.
+let dragFrom: { kind: 'time'; runId: string; pointId: string } | { kind: 'run'; runId: string } | null = null;
+app.addEventListener('dragstart', (e) => {
+  const t = e.target as HTMLElement;
+  const td = t.closest<HTMLElement>('td.t'), bib = t.closest<HTMLElement>('th.bib');
+  const runId = (td ?? bib)?.closest<HTMLElement>('tr[data-run]')?.dataset.run;
+  if (!runId) return;
+  dragFrom = td ? { kind: 'time', runId, pointId: td.dataset.pt! } : { kind: 'run', runId };
+  dragging = true;
+  e.dataTransfer?.setData('text/plain', runId);
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+});
+app.addEventListener('dragover', (e) => {
+  if (!dragFrom) return;
+  const t = e.target as HTMLElement;
+  document.querySelectorAll('.dragover,.drop-above').forEach((x) => x.classList.remove('dragover', 'drop-above'));
+  if (dragFrom.kind === 'time') {
+    const td = t.closest<HTMLElement>('td.t');
+    if (td && td.dataset.pt === dragFrom.pointId) { e.preventDefault(); td.classList.add('dragover'); }
+  } else {
+    const tr = t.closest<HTMLElement>('tr[data-run]');
+    if (tr) { e.preventDefault(); tr.classList.add('drop-above'); }
+  }
+});
+app.addEventListener('drop', (e) => {
+  e.preventDefault();
+  const from = dragFrom;
+  const t = e.target as HTMLElement;
+  const v = view();
+  const tr = t.closest<HTMLElement>('tr[data-run]');
+  endDrag();
+  if (!from || !v || !tr) return;
+  const to = tr.dataset.run!;
+  if (from.kind === 'time') {
+    if (to === from.runId) return;
+    void act([`t:${from.runId}:${from.pointId}`, `t:${to}:${from.pointId}`], (c) => c.moveTime(cellRef(v, from.runId, from.pointId), cellRef(v, to, from.pointId)));
+  } else {
+    const r = v.runs.find((x) => x.id === from.runId)!;
+    const others = v.runs.filter((x) => x.id !== r.id);
+    const at = others.findIndex((x) => x.id === to);
+    if (to === r.id || at < 0) return;
+    void act([`r:${r.id}:order`], (c) => c.moveRun(r.id, at, r.versions.order));
+  }
+});
+app.addEventListener('dragend', endDrag);
+function endDrag() {
+  dragFrom = null;
+  dragging = false;
+  document.querySelectorAll('.dragover,.drop-above').forEach((x) => x.classList.remove('dragover', 'drop-above'));
+  if (renderWanted) { renderWanted = false; render(); }
+}
+
+async function undo() {
+  try {
+    const r = await api().undo(evId);
+    note(`Undone (${r.undone} change${r.undone === 1 ? '' : 's'}).`);
+  } catch (e) { note(errText(e), true); }
+  await load();
+}
+
+document.addEventListener('keydown', (e) => {
+  const typing = (e.target as HTMLElement).closest('input,textarea,select');
+  if (e.key === 'Escape') { closeAll(); if (sel) { sel = null; render(); } return; }
+  if (typing || !ev) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); void undo(); }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && sel) {
+    const v = view(), s = sel;
+    if (v) void act([`t:${s.runId}:${s.pointId}`], (c) => c.clearTime(cellRef(v, s.runId, s.pointId)));
+  }
+});
+document.addEventListener('mousedown', (e) => {
+  const t = e.target as HTMLElement;
+  if (!t.closest('#menu,#pop')) closeAll();
+});

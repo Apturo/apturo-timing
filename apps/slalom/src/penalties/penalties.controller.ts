@@ -1,0 +1,20 @@
+import { Body, Controller, HttpCode, Inject, Post, Req } from '@nestjs/common';
+import { MarkRequest } from '@apturo-timing/slalom-client';
+import type { Request } from 'express';
+import type { z } from 'zod';
+import { actorOf } from '../common/actor.js';
+import { ZodPipe } from '../common/zod.pipe.js';
+import { SLALOM_CONFIG, type SlalomConfig } from '../config.js';
+import { PenaltiesService } from './penalties.service.js';
+
+@Controller('v1')
+export class PenaltiesController {
+  constructor(@Inject(SLALOM_CONFIG) private readonly config: SlalomConfig, private readonly penalties: PenaltiesService) {}
+
+  /** Mark a gate for a run as yourself: 0, 2 or 50, or null to take your mark back. */
+  @Post('marks')
+  @HttpCode(200)
+  mark(@Req() req: Request, @Body(new ZodPipe(MarkRequest)) b: z.output<typeof MarkRequest>) {
+    return this.penalties.mark(actorOf(this.config, req), b);
+  }
+}

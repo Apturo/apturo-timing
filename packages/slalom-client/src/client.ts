@@ -1,6 +1,6 @@
 import {
   type AddRunsRequest, AddRunsResponse, type CellChange, ChangesResponse, type Course, type CreateClassRequest, type CreateEventRequest,
-  type CreatePointRequest, type CreateSetRequest, EventDetail, EventSummary, type Gate, type KeyInRequest, Marker, type MarkerRequest, RecoverList,
+  type CreatePointRequest, type CreateSetRequest, EventDetail, EventSummary, type Gate, type KeyInRequest, Marker, type MarkRequest, PenaltyMark, type MarkerRequest, RecoverList,
   Run, RunSet, SlalomClass, type TimeCell, TimesResponse, TimingPoint, UndoResponse,
 } from './schemas.js';
 import type { z } from 'zod';
@@ -101,4 +101,7 @@ export class SlalomClient {
   async keyIn(req: KeyInRequest): Promise<TimesResponse> { return TimesResponse.parse(await this.request('POST', '/v1/times/key-in', req)); }
   /** Take back your own last change in the event. */
   async undo(eventId: string): Promise<UndoResponse> { return UndoResponse.parse(await this.request('POST', `/v1/events/${eventId}/undo`, {})); }
+
+  /** Mark a gate for a run as yourself. */
+  async mark(req: MarkRequest): Promise<PenaltyMark> { return PenaltyMark.parse(await this.request('POST', '/v1/marks', req)); }
 }

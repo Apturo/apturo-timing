@@ -12,6 +12,7 @@ import { asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { DB, type Db } from '../db/db.module.js';
 import { classes, events, gates, paddlers, runs, sections, sets, timingPoints } from '../db/schema.js';
+import { PenaltiesService } from '../penalties/penalties.service.js';
 import { ChangeBus } from '../times/bus.js';
 import { TimesService } from '../times/times.service.js';
 import { cellKey, forceCell, historySeq, record, refuseStale, type Tx, type Who, writeCell } from './cells.js';
@@ -69,7 +70,7 @@ function course(c: z.output<typeof Course>): { gates: Gate[]; sections: Section[
 
 @Injectable()
 export class RaceService {
-  constructor(@Inject(DB) private readonly db: Db, private readonly times: TimesService, private readonly bus: ChangeBus) {}
+  constructor(@Inject(DB) private readonly db: Db, private readonly times: TimesService, private readonly bus: ChangeBus, private readonly penalties: PenaltiesService) {}
 
   // ---------- reading ----------
 
@@ -125,7 +126,9 @@ export class RaceService {
     const order = new Map(ss.map((s, i) => [s.id, i]));
     rs.sort((a, b) => (order.get(a.setId) ?? 0) - (order.get(b.setId) ?? 0));
     const t = await this.times.forEvent(id, ss.map((s) => s.id));
-    return { event: toEvent(e), points: points.map(toPoint), classes: cls.map(toClass), sets: ss, runs: rs, ...t, historySeq: seq };
+    const pts = points.map(toPoint);
+    const p = await this.penalties.forEvent(id, { sets: ss, runs: rs, points: pts, times: t.times, elapsed: t.elapsed });
+    return { event: toEvent(e), points: pts, classes: cls.map(toClass), sets: ss, runs: rs, ...t, ...p, historySeq: seq };
   }
 
   // ---------- events ----------

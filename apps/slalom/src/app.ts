@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { type DynamicModule, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -7,6 +9,8 @@ import { DbModule } from './db/db.module.js';
 import { HealthController } from './health.controller.js';
 import { InfoController } from './info.controller.js';
 import { LedgerLink } from './ledger-link.js';
+import { PenaltiesController } from './penalties/penalties.controller.js';
+import { PenaltiesService } from './penalties/penalties.service.js';
 import { RaceController } from './race/race.controller.js';
 import { RaceService } from './race/race.service.js';
 import { ChangeBus } from './times/bus.js';
@@ -21,8 +25,8 @@ export class SlalomModule {
       module: SlalomModule,
       global: true,
       imports: [DbModule],
-      controllers: [HealthController, InfoController, RaceController, TimesController],
-      providers: [{ provide: SLALOM_CONFIG, useValue: config }, LedgerLink, ChangeBus, TimesService, RaceService, Placer],
+      controllers: [HealthController, InfoController, RaceController, TimesController, PenaltiesController],
+      providers: [{ provide: SLALOM_CONFIG, useValue: config }, LedgerLink, ChangeBus, TimesService, PenaltiesService, RaceService, Placer],
       exports: [SLALOM_CONFIG],
     };
   }
@@ -38,6 +42,11 @@ export async function createSlalomApp(config: SlalomConfig, opts: { logger?: fal
   });
   app.getHttpAdapter().getInstance().disable('x-powered-by');
   app.useBodyParser('json', { limit: '2mb' });
+  const webDir = config.SLALOM_WEB_DIR ?? fileURLToPath(new URL('../../slalom-web/dist', import.meta.url));
+  if (webDir !== 'none' && existsSync(`${webDir}/index.html`)) {
+    // The run sheet page and the API share one origin, so the page needs no settings.
+    app.useStaticAssets(webDir, { index: 'index.html', maxAge: 0 });
+  }
   app.enableShutdownHooks();
   return app;
 }

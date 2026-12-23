@@ -1,4 +1,5 @@
-import { Controller, Get, Inject } from '@nestjs/common';
+import { BadGatewayException, Controller, Get, Inject } from '@nestjs/common';
+import { mayRead } from './common/actor.js';
 import { SLALOM_CONFIG, type SlalomConfig } from './config.js';
 import { LedgerLink } from './ledger-link.js';
 
@@ -16,5 +17,16 @@ export class InfoController {
       serverTime: new Date().toISOString(),
       ledger: await this.ledger.status(),
     };
+  }
+
+  /** The ledger's uploaders this app can read (for choosing a timing point's channels). */
+  @Get('uploaders')
+  async uploaders() {
+    mayRead(this.config);
+    try {
+      return await this.ledger.client.readableUploaders();
+    } catch {
+      throw new BadGatewayException('Can\'t list the ledger\'s uploaders right now. Check the ledger link under the event\'s Setup.');
+    }
   }
 }
