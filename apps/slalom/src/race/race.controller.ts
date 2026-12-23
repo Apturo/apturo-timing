@@ -5,10 +5,12 @@ import {
 } from '@apturo-timing/slalom-client';
 import type { Request } from 'express';
 import type { z } from 'zod';
-import { actorOf, mayRead } from '../common/actor.js';
+import { actorOf, type SlalomRequest } from '../common/actor.js';
+import { EventOf, LeadOnly } from '../auth/access.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { SLALOM_CONFIG, type SlalomConfig } from '../config.js';
 import { RaceService } from './race.service.js';
+import { PeopleService } from '../auth/people.service.js';
 
 const version = (v: string | undefined): number => {
   if (!v || !/^\d{1,9}$/.test(v) || v === '0') throw new BadRequestException('Send the version you saw (?version=)');
@@ -22,120 +24,150 @@ const seenOf = (v: string | undefined): string => {
 /** Events, timing points, classes, sets, courses and runs. Every change records who made it. */
 @Controller('v1')
 export class RaceController {
-  constructor(@Inject(SLALOM_CONFIG) private readonly config: SlalomConfig, private readonly race: RaceService) {}
+  constructor(@Inject(SLALOM_CONFIG) private readonly config: SlalomConfig, private readonly race: RaceService, private readonly people: PeopleService) {}
 
   private who(req: Request): string { return actorOf(this.config, req); }
 
+  /** Every event in local mode; in network mode the ones you're on (operators: all, with your role where you have one). */
   @Get('events')
-  list() { mayRead(this.config); return this.race.list(); }
+  async list(@Req() req: SlalomRequest) {
+    if (!req.person) return this.race.list();
+    const list = await this.race.list(await this.people.eventsOf(req.person));
+    const roles = await this.people.rolesOn(req.person, list.map((e) => e.id));
+    return list.map((e) => ({ ...e, myRole: roles.get(e.id) ?? null }));
+  }
 
   @Post('events')
-  create(@Req() req: Request, @Body(new ZodPipe(CreateEventRequest)) body: z.output<typeof CreateEventRequest>) {
-    return this.race.createEvent(this.who(req), body);
+  @EventOf('event', 'body.copyFrom', true)
+  async create(@Req() req: SlalomRequest, @Body(new ZodPipe(CreateEventRequest)) body: z.output<typeof CreateEventRequest>) {
+    const d = await this.race.createEvent(this.who(req), body);
+    // Whoever makes an event is its lead.
+    if (req.person) await this.people.addLead(d.event.id, req.person);
+    return d;
   }
 
   @Get('events/:id')
-  detail(@Param('id', ParseUUIDPipe) id: string) { mayRead(this.config); return this.race.detail(id); }
+  @EventOf('event', 'params.id')
+  detail(@Param('id', ParseUUIDPipe) id: string) { return this.race.detail(id); }
 
   @Patch('events/:id')
+  @LeadOnly('event', 'params.id')
   changeEvent(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(CellChange)) c: CellChange) {
     return this.race.changeEvent(id, this.who(req), c);
   }
 
   @Post('events/:id/live')
+  @EventOf('event', 'params.id')
   @HttpCode(200)
   live(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(SetLiveRequest)) b: z.output<typeof SetLiveRequest>) {
     return this.race.setLive(id, this.who(req), b.setId, b.version);
   }
 
   @Post('events/:id/points')
+  @EventOf('event', 'params.id')
   addPoint(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(CreatePointRequest)) b: z.output<typeof CreatePointRequest>) {
     return this.race.addPoint(id, this.who(req), b);
   }
 
   @Patch('points/:id')
+  @EventOf('point', 'params.id')
   changePoint(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(CellChange)) c: CellChange) {
     return this.race.changePoint(id, this.who(req), c);
   }
 
   @Delete('points/:id')
+  @EventOf('point', 'params.id')
   @HttpCode(204)
   async removePoint(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Query('version') v?: string) {
     await this.race.removePoint(id, this.who(req), version(v));
   }
 
   @Post('events/:id/classes')
+  @EventOf('event', 'params.id')
   addClass(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(CreateClassRequest)) b: z.output<typeof CreateClassRequest>) {
     return this.race.addClass(id, this.who(req), b.name);
   }
 
   @Patch('classes/:id')
+  @EventOf('class', 'params.id')
   changeClass(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(CellChange)) c: CellChange) {
     return this.race.changeClass(id, this.who(req), c);
   }
 
   @Delete('classes/:id')
+  @EventOf('class', 'params.id')
   @HttpCode(204)
   async removeClass(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Query('version') v?: string) {
     await this.race.removeClass(id, this.who(req), version(v));
   }
 
   @Post('events/:id/sets')
+  @EventOf('event', 'params.id')
   addSet(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(CreateSetRequest)) b: z.output<typeof CreateSetRequest>) {
     return this.race.addSet(id, this.who(req), b);
   }
 
   @Patch('sets/:id')
+  @EventOf('set', 'params.id')
   changeSet(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(CellChange)) c: CellChange) {
     return this.race.changeSet(id, this.who(req), c);
   }
 
   @Put('sets/:id/course')
+  @EventOf('set', 'params.id')
   setCourse(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(SetCourseRequest)) b: z.output<typeof SetCourseRequest>) {
     return this.race.setCourse(id, this.who(req), b);
   }
 
   @Delete('sets/:id')
+  @LeadOnly('set', 'params.id')
   @HttpCode(204)
   async removeSet(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Query('version') v?: string) {
     await this.race.removeSet(id, this.who(req), version(v));
   }
 
   @Post('sets/:id/runs')
+  @EventOf('set', 'params.id')
   addRuns(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(AddRunsRequest)) b: z.output<typeof AddRunsRequest>) {
     return this.race.addRuns(id, this.who(req), b);
   }
 
   @Post('sets/:id/bibs')
+  @EventOf('set', 'params.id')
   @HttpCode(200)
   renumber(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(RenumberRequest)) b: z.output<typeof RenumberRequest>) {
     return this.race.renumber(id, this.who(req), b);
   }
 
   @Post('sets/:id/start-times')
+  @EventOf('set', 'params.id')
   @HttpCode(200)
   startTimes(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(StartTimesRequest)) b: z.output<typeof StartTimesRequest>) {
     return this.race.startTimes(id, this.who(req), b);
   }
 
   @Post('sets/:id/delay')
+  @EventOf('set', 'params.id')
   @HttpCode(200)
   delay(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(DelayRequest)) b: z.output<typeof DelayRequest>) {
     return this.race.delay(id, this.who(req), b);
   }
 
   @Patch('runs/:id')
+  @EventOf('run', 'params.id')
   changeRun(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(CellChange)) c: CellChange) {
     return this.race.changeRun(id, this.who(req), c);
   }
 
   @Post('runs/:id/move')
+  @EventOf('run', 'params.id')
   @HttpCode(200)
   moveRun(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(MoveRunRequest)) b: z.output<typeof MoveRunRequest>) {
     return this.race.moveRun(id, this.who(req), b.to, b.version);
   }
 
   @Delete('runs/:id')
+  @EventOf('run', 'params.id')
   @HttpCode(204)
   async removeRun(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Query('seen') seen?: string) {
     await this.race.removeRun(id, this.who(req), seenOf(seen));

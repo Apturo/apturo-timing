@@ -115,4 +115,8 @@ export const LIMITS = {
   pairingPoll: { name: 'pairingpoll', limit: 120, windowMs: 5 * MIN, per: 'ip' },
   /** People typing pairing codes in (a wrong code costs a try). */
   pairingClaim: { name: 'pairingclaim', limit: 10, windowMs: 5 * MIN, per: 'user' },
+  /** People sent to sign in by a connected app: a whole course's judges may share one address. */
+  appSignIn: { name: 'appsignin', limit: 120, windowMs: 5 * MIN, per: 'ip' },
+  /** A connected app's server swapping codes: every sign-in to that app comes from its one address. */
+  appToken: { name: 'apptoken', limit: 600, windowMs: 5 * MIN, per: 'ip' },
 } as const satisfies Record<string, Limit>;

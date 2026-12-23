@@ -1,6 +1,7 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { CellConflict } from '@apturo-timing/slalom-client';
 import { sql } from 'drizzle-orm';
+import { actorIdFor } from '../common/actor.js';
 import type { Db } from '../db/db.module.js';
 import { cellHistory } from '../db/schema.js';
 
@@ -36,12 +37,12 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
  * Who is changing something. `action` groups the cells one person's change touched (a swap
  * changes two), which is what Undo takes back; without it the change can't be undone.
  */
-export interface Who { eventId: string; actor: string; reason?: string; action?: string; undoes?: string }
+export interface Who { eventId: string; actor: string; actorId?: string; reason?: string; action?: string; undoes?: string }
 
 /** Record a change in cell_history. */
 export async function record(tx: Tx, who: Who, cell: string, old: unknown, value: unknown, version: number | null): Promise<void> {
   await tx.insert(cellHistory).values({
-    eventId: who.eventId, cell, old: old ?? null, new: value ?? null, version, actor: who.actor, reason: who.reason ?? null,
+    eventId: who.eventId, cell, old: old ?? null, new: value ?? null, version, actor: who.actor, actorId: who.actorId ?? actorIdFor(who.actor), reason: who.reason ?? null,
     action: who.action ?? null, undoes: who.undoes ?? null,
   });
 }

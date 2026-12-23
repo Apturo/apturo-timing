@@ -2,8 +2,14 @@ import 'reflect-metadata';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { type DynamicModule, Module } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
+import { APP_GUARD, NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { AccessGuard } from './auth/access.js';
+import { AuthController } from './auth/auth.controller.js';
+import { PeopleController } from './auth/people.controller.js';
+import { PeopleService } from './auth/people.service.js';
+import { SessionsService } from './auth/sessions.service.js';
+import { runWithRequest } from './common/actor.js';
 import { SLALOM_CONFIG, type SlalomConfig } from './config.js';
 import { DbModule } from './db/db.module.js';
 import { HealthController } from './health.controller.js';
@@ -25,8 +31,11 @@ export class SlalomModule {
       module: SlalomModule,
       global: true,
       imports: [DbModule],
-      controllers: [HealthController, InfoController, RaceController, TimesController, PenaltiesController],
-      providers: [{ provide: SLALOM_CONFIG, useValue: config }, LedgerLink, ChangeBus, TimesService, PenaltiesService, RaceService, Placer],
+      controllers: [HealthController, InfoController, AuthController, PeopleController, RaceController, TimesController, PenaltiesController],
+      providers: [
+        { provide: SLALOM_CONFIG, useValue: config }, LedgerLink, ChangeBus, TimesService, PenaltiesService, RaceService, Placer,
+        SessionsService, PeopleService, { provide: APP_GUARD, useClass: AccessGuard },
+      ],
       exports: [SLALOM_CONFIG],
     };
   }
@@ -41,6 +50,10 @@ export async function createSlalomApp(config: SlalomConfig, opts: { logger?: fal
     forceCloseConnections: true,
   });
   app.getHttpAdapter().getInstance().disable('x-powered-by');
+  // The client's address behind a proxy (network mode: an HTTPS proxy on the same machine).
+  app.set('trust proxy', config.TRUST_PROXY);
+  // Each request carries who it's from down to the history it writes (cell_history.actor_id).
+  app.use((_req: unknown, _res: unknown, next: () => void) => runWithRequest(next));
   app.useBodyParser('json', { limit: '2mb' });
   const webDir = config.SLALOM_WEB_DIR ?? fileURLToPath(new URL('../../slalom-web/dist', import.meta.url));
   if (webDir !== 'none' && existsSync(`${webDir}/index.html`)) {

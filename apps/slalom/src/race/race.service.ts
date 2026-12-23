@@ -74,8 +74,10 @@ export class RaceService {
 
   // ---------- reading ----------
 
-  async list(): Promise<EventSummary[]> {
-    const rows = await this.db.select().from(events).orderBy(sql`${events.date} DESC NULLS LAST`, desc(events.createdAt));
+  /** Events, newest first: all of them, or only these ids. */
+  async list(ids: string[] | null = null): Promise<EventSummary[]> {
+    if (ids && !ids.length) return [];
+    const rows = await this.db.select().from(events).where(ids ? inArray(events.id, ids) : undefined).orderBy(sql`${events.date} DESC NULLS LAST`, desc(events.createdAt));
     return rows.map(toEvent);
   }
 

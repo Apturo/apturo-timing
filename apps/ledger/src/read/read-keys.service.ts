@@ -39,7 +39,7 @@ export class ReadKeysService {
     return rows.map(({ k, by }) => ({
       id: k.id, name: k.name, prefix: `ldr_${k.prefix}`, allUploaders: k.allUploaders,
       uploaders: links.filter((l) => l.keyId === k.id).map((l) => ({ id: l.id, name: l.name })),
-      createdBy: by, createdAt: k.createdAt.toISOString(), lastUsedAt: k.lastUsedAt?.toISOString() ?? null,
+      createdBy: by, createdAt: k.createdAt.toISOString(), lastUsedAt: k.lastUsedAt?.toISOString() ?? null, appUrl: k.appUrl,
     }));
   }
 
@@ -54,14 +54,14 @@ export class ReadKeysService {
     const k = generateReadKey();
     const id = await this.db.transaction(async (tx) => {
       const [row] = await tx.insert(readKeys)
-        .values({ name: req.name, prefix: k.prefix, hash: k.hash, allUploaders: req.allUploaders, createdBy: by?.id ?? null })
+        .values({ name: req.name, prefix: k.prefix, hash: k.hash, allUploaders: req.allUploaders, createdBy: by?.id ?? null, appUrl: req.appUrl ?? null })
         .returning({ id: readKeys.id });
       if (!req.allUploaders) await tx.insert(readKeyUploaders).values(wanted.map((u) => ({ keyId: row!.id, uploaderId: u })));
       return row!.id;
     });
     await this.auth.audit.record({
       kind: 'read-key.created', subject: req.name,
-      detail: { keyId: id, prefix: `ldr_${k.prefix}`, allUploaders: req.allUploaders, uploaderIds: req.allUploaders ? [] : wanted },
+      detail: { keyId: id, prefix: `ldr_${k.prefix}`, allUploaders: req.allUploaders, uploaderIds: req.allUploaders ? [] : wanted, appUrl: req.appUrl ?? null },
     });
     const key = (await this.list()).find((x) => x.id === id)!;
     return { key, secret: k.key };

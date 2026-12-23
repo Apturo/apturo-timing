@@ -63,6 +63,9 @@ AWS_SES_REGION=ap-southeast-2
 # (every uploader's impulses, nothing else). Or make read keys for chosen uploaders under
 # Connected apps in the console. At least 24 random characters.
 # LEDGER_READ_TOKEN=
+# Its address, if it signs people in with this ledger ("Sign in with Apturo"). Read keys made
+# under Connected apps can have an address instead.
+# READ_TOKEN_APP_URL=https://slalom.example.org
 
 # Privacy: who to contact, and how long the audit log (emails, sign-in addresses) is kept.
 PRIVACY_CONTACT=privacy@example.org

@@ -371,8 +371,19 @@ export type PersonalKey = z.infer<typeof PersonalKey>;
 // ---------- read-only keys for apps (operators) ----------
 // "Connect a slalom app": a key that only reads impulses and uploaders.
 
+/**
+ * A connected app's address, for Sign in with Apturo: https, or http on this computer only
+ * (localhost, for trying it out). No query or #; a trailing / is dropped.
+ */
+export const AppUrl = z.string().trim().max(200)
+  .refine((v) => { try { const u = new URL(v); return !u.search && !u.hash && !u.username && !u.password && (u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname))); } catch { return false; } },
+    'The app\'s address starts with https:// (http:// only for localhost), e.g. https://slalom.example.org')
+  .transform((v) => { const u = new URL(v); return `${u.origin}${u.pathname.replace(/\/+$/, '')}`; });
+
 export const CreateReadKeyRequest = z.object({
   name: z.string().trim().min(1, 'Give the key a name, e.g. Slalom app on the club laptop').max(60),
+  /** The app's address, if it may also sign people in with this ledger (network mode). */
+  appUrl: AppUrl.nullish(),
   /** Every uploader, now and later. Otherwise only uploaderIds. */
   allUploaders: z.boolean().default(false),
   uploaderIds: z.array(z.uuid()).max(200).default([]),
@@ -389,6 +400,8 @@ export const ReadKey = z.object({
   createdBy: z.string().nullable(),
   createdAt: z.string(),
   lastUsedAt: z.string().nullable(),
+  /** Set when the app may also sign people in with this ledger: its address. */
+  appUrl: z.string().nullable(),
 });
 export type ReadKey = z.infer<typeof ReadKey>;
 

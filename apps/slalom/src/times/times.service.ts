@@ -1,3 +1,4 @@
+import type { Actor } from '../common/actor.js';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { formatSeconds, tryParseTimeOfDay } from '@apturo-timing/exact-time';
@@ -497,19 +498,19 @@ export class TimesService {
    * changed it since (otherwise nothing is undone, and you're told who did). Times that arrived
    * since are never taken back.
    */
-  async undo(eventId: string, actor: string): Promise<UndoResponse> {
+  async undo(eventId: string, actor: Actor): Promise<UndoResponse> {
     let n = 0;
     await this.db.transaction(async (tx) => {
       await this.lockEvent(tx, eventId);
       const r = await tx.execute<{ action: string }>(sql`
         SELECT h.action FROM slalom.cell_history h
-        WHERE h.event_id = ${eventId} AND h.actor = ${actor} AND h.action IS NOT NULL AND h.undoes IS NULL
+        WHERE h.event_id = ${eventId} AND h.actor_id = ${actor.id} AND h.action IS NOT NULL AND h.undoes IS NULL
           AND NOT EXISTS (SELECT 1 FROM slalom.cell_history u WHERE u.undoes = h.action)
         ORDER BY h.seq DESC LIMIT 1`);
       const action = r.rows[0]?.action;
       if (!action) throw new ConflictException({ message: 'You have nothing to undo in this event.' });
       const rows = await tx.select().from(cellHistory).where(eq(cellHistory.action, action)).orderBy(sql`${cellHistory.seq} DESC`);
-      const who: Who = { eventId, actor, reason: 'undo', undoes: action };
+      const who: Who = { eventId, actor: actor.name, actorId: actor.id, reason: 'undo', undoes: action };
       const touched = new Set<string>();
       const refuse = async (cell: string) => {
         const last = await lastChange(tx, cell);

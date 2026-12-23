@@ -1,6 +1,6 @@
 import {
   type AddRunsRequest, AddRunsResponse, type CellChange, ChangesResponse, type Course, type CreateClassRequest, type CreateEventRequest,
-  type CreatePointRequest, type CreateSetRequest, EventDetail, EventSummary, type Gate, type KeyInRequest, Marker, type MarkRequest, PenaltyMark, type MarkerRequest, RecoverList,
+  type CreatePointRequest, type CreateSetRequest, EventDetail, EventPeople, type EventRole, EventSummary, JoinResponse, Me, NewOfficialsLink, type Gate, type KeyInRequest, Marker, type MarkRequest, PenaltyMark, type MarkerRequest, RecoverList,
   Run, RunSet, SlalomClass, type TimeCell, TimesResponse, TimingPoint, UndoResponse,
 } from './schemas.js';
 import type { z } from 'zod';
@@ -104,4 +104,17 @@ export class SlalomClient {
 
   /** Mark a gate for a run as yourself. */
   async mark(req: MarkRequest): Promise<PenaltyMark> { return PenaltyMark.parse(await this.request('POST', '/v1/marks', req)); }
+
+  // ---------- signing in and people (network mode) ----------
+
+  async me(): Promise<Me> { return Me.parse(await this.request('GET', '/v1/me')); }
+  async signOut(): Promise<void> { await this.request('POST', '/auth/sign-out'); }
+  async people(eventId: string): Promise<EventPeople> { return EventPeople.parse(await this.request('GET', `/v1/events/${eventId}/people`)); }
+  /** A new officials' link (the old one stops working). Leads only. */
+  async newLink(eventId: string): Promise<NewOfficialsLink> { return NewOfficialsLink.parse(await this.request('POST', `/v1/events/${eventId}/link`, {})); }
+  async removeLink(eventId: string): Promise<void> { await this.request('DELETE', `/v1/events/${eventId}/link`); }
+  async setRole(eventId: string, personId: string, role: EventRole): Promise<void> { await this.request('PATCH', `/v1/events/${eventId}/people/${personId}`, { role }); }
+  async removePerson(eventId: string, personId: string): Promise<void> { await this.request('DELETE', `/v1/events/${eventId}/people/${personId}`); }
+  /** Open an officials' link: join its event as an official. */
+  async join(token: string): Promise<JoinResponse> { return JoinResponse.parse(await this.request('POST', '/v1/join', { token })); }
 }

@@ -62,6 +62,8 @@ export class Housekeeping implements OnApplicationBootstrap, OnApplicationShutdo
       ['pairings', () => this.count(sql`delete from ledger.pairings where claimed_at is null and expires_at < ${ago(DAY)}`)],
       ['rateLimits', () => this.count(sql`delete from ledger.rate_limits where reset_at < ${now}`)],
       ['audit', () => this.pruneAudit(ago(this.config.AUDIT_KEEP_DAYS * DAY))],
+      ['signIns', () => this.count(sql`delete from ledger.sign_in_requests where created_at < ${ago(DAY)}`)],
+      ['signInTokens', () => this.count(sql`delete from ledger.sign_in_tokens where expires_at < ${now}`)],
       ['purgeRuns', () => this.count(sql`delete from ledger.purge_runs where started_at < ${ago(400 * DAY)}`)],
     ];
     const done: Record<string, number> = {};

@@ -29,6 +29,13 @@
       "when": 1797984386257,
       "tag": "0003_penalty_marks",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797985915932,
+      "tag": "0004_people",
+      "breakpoints": true
     }
   ]
 }

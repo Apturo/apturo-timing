@@ -16,7 +16,7 @@ export interface UploaderRequest extends Request {
 const BAD_SECRETS_PER_MINUTE = 20;
 
 /** Count a wrong key or token from this address; too many in a minute become 429. */
-async function badSecret(limiter: RateLimiter, config: LedgerConfig, req: Request, message: string): Promise<Error> {
+export async function badSecret(limiter: RateLimiter, config: LedgerConfig, req: Request, message: string): Promise<Error> {
   if (config.RATE_LIMITS === 'on') {
     const wait = await limiter.hit(`badsecret|ip:${req.ip}`, BAD_SECRETS_PER_MINUTE, 60_000);
     if (wait) return tooMany(wait, req.res);

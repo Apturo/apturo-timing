@@ -1,3 +1,4 @@
+import type { Actor } from '../common/actor.js';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { CellConflict, GateResult, PenaltyMark, Run, RunResult, RunSet, RunTime, TimingPoint } from '@apturo-timing/slalom-client';
@@ -27,11 +28,12 @@ export class PenaltiesService {
   constructor(@Inject(DB) private readonly db: Db, private readonly bus: ChangeBus) {}
 
   /** Mark a gate for a run as `judge` (null takes the mark back), if the mark is still at `version`. */
-  async mark(judge: string, req: { runId: string; gate: number; value: Penalty | null; version: number; device: string }): Promise<PenaltyMark> {
+  async mark(by: Actor, req: { runId: string; gate: number; value: Penalty | null; version: number; device: string }): Promise<PenaltyMark> {
     const [run] = await this.db.select().from(runs).where(eq(runs.id, req.runId));
     if (!run) throw new NotFoundException('No such run');
     const [g] = await this.db.select().from(gates).where(and(eq(gates.setId, run.setId), eq(gates.number, req.gate)));
     if (!g) throw new BadRequestException(`This run's course has no gate ${req.gate}`);
+    const judge = by.id;
     const cell = markCell(run.id, req.gate, judge);
     const key = and(eq(penaltyMarks.runId, run.id), eq(penaltyMarks.gate, req.gate), eq(penaltyMarks.judge, judge));
     const out = await this.db.transaction(async (tx) => {
@@ -56,7 +58,7 @@ export class PenaltiesService {
         if ((e as { cause?: { code?: string } }).cause?.code === '23505') throw new ConflictException({ message: `You marked gate ${req.gate} for bib ${run.bib} on another device a moment ago. It's showing now.` });
         throw e;
       }
-      await record(tx, { eventId: run.eventId, actor: judge, action: randomUUID(), reason: req.device }, cell, now, req.value, row!.version);
+      await record(tx, { eventId: run.eventId, actor: by.name, actorId: by.id, action: randomUUID(), reason: req.device }, cell, now, req.value, row!.version);
       return toMark(row!);
     });
     this.bus.changed(run.eventId);
