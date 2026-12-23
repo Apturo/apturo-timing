@@ -4,7 +4,7 @@ Canoe slalom race control: events, classes, start lists, times, penalties from j
 
 It's its own app with its own database, and a plain client of the ledger's API: it reads impulses with a read-only key and stores everything else itself. The ledger can be Apturo's online one while this app runs on a laptop at the course, or both can run in the same place. See [the plan](../../docs/slalom-plan.md) and [the screen brief](../../docs/slalom-ui-brief.md).
 
-**Being built.** Phase 1 of the [build order](../../docs/slalom-plan.md#phase-1-build-order): step 3 (the app's skeleton and its link to the ledger), step 4 (events, timing points, classes, sets with gates and sections, and start lists) and step 5 (the placer and fixing times) step 6 (penalties, results and the timing shed's run sheet, in [`apps/slalom-web`](../slalom-web/README.md)) and step 7 (Sign in with Apturo, and who is on each race) are done. Hosting comes next.
+**Being built.** Phase 1 of the [build order](../../docs/slalom-plan.md#phase-1-build-order): step 3 (the app's skeleton and its link to the ledger), step 4 (events, timing points, classes, sets with gates and sections, and start lists) and step 5 (the placer and fixing times) step 6 (penalties, results and the timing shed's run sheet, in [`apps/slalom-web`](../slalom-web/README.md)) step 7 (Sign in with Apturo, and who is on each race) and step 8 (hosting) are done. Apturo hosts it at `slalom.apturo.app` (see [the hosting plan](../../docs/hosting-plan.md#the-slalom-app-beside-it)).
 
 ### Times: the placer
 
@@ -73,12 +73,22 @@ node apps/slalom/dist/main.js
 | `SLALOM_RELEASE` | | Which build is running, shown in `/v1/info` |
 | `DATABASE_POOL_MAX` | `10` | |
 
+### Docker
+
+```sh
+docker build -f apps/slalom/Dockerfile -t apturo-slalom .      # from the repository root
+docker run -p 3200:3200 -e DATABASE_URL=postgres://… -e LEDGER_URL=https://… apturo-slalom
+```
+
+The image has the run sheet page in it (`SLALOM_WEB_DIR=/app/web`). Apturo's hosting serves the page from S3 instead (`SLALOM_WEB_DIR=none`), so it can say "Starting" while the app sleeps.
+
 ## API
 
 | | |
 | --- | --- |
 | `GET /health` | `{ ok: true }` when the database answers |
-| `GET /v1/info` | `{ app, mode, release, serverTime, ledger: { url, reachable, canRead, mode, release, problem } }`. `problem` says in plain words what's wrong with the ledger link (can't reach it, needs a key, key revoked) |
+| `GET /v1/info` | `{ app, mode, release, serverTime, ledger: { url, reachable, canRead, mode, release, problem }, activity }`. `problem` says in plain words what's wrong with the ledger link (can't reach it, needs a key, key revoked); a ledger that doesn't answer is asked to wake (Apturo's sleeps when idle). `activity` is the same as the ledger's (`upSeconds`, `sinceImpulseSeconds` for impulses this app's events use, `sincePersonSeconds`, `liveSets`), for hosting that stops the app when it's idle. Requests with `x-apturo-background: 1`, live streams and `/v1/info` don't count as a person |
+| `POST /v1/wake` | `{ awake: true }`. Hosting that stops the app when it's idle answers this address itself, and starts it |
 | `GET /v1/events` | Events, newest first |
 | `POST /v1/events` | `{ name, date?, timeZone?, copyFrom? }`. `copyFrom` copies another event's timing points, classes and sets (with courses), never runs |
 | `GET /v1/events/:id` | Everything for the run sheet: `{ event, points, classes, sets (with gates and sections), runs (each set in start order), historySeq }` |

@@ -1,4 +1,4 @@
-// Runs every 5 minutes: stops the ledger's service when the ledger says it has been idle long enough.
+// Runs every 5 minutes: stops the app's service (the ledger's or the slalom app's) when it says it has been idle long enough.
 import { DescribeServicesCommand, ECSClient, UpdateServiceCommand } from '@aws-sdk/client-ecs';
 import { rulesFrom, shouldSleep } from './sleep-rules.mjs';
 

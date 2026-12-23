@@ -1,25 +1,42 @@
 #!/usr/bin/env bash
-# Makes the ledger's own database and login on the existing Postgres server, and stores
-# the connection string (as an SSM SecureString) where the ledger reads it.
+# Makes an app's own database and login on the existing Postgres server, and stores the
+# connection string (as an SSM SecureString) where the app reads it.
 #
-#   infra/scripts/create-database.sh staging        (or production)
+#   infra/scripts/create-database.sh staging                (or production): the ledger's
+#   infra/scripts/create-database.sh staging slalom         the slalom app's
+#
+# For the slalom app it also makes the read-only token the ledger and the slalom app share
+# (the ledger's LEDGER_READ_TOKEN, the slalom app's LEDGER_KEY and sign-in secret), if
+# there isn't one yet. Make it before deploying either app's stack: both read it.
 #
 # Run it yourself, in your own terminal: it asks for the server's master password, which
-# stays in this terminal. The ledger's new password is made here, goes straight into the
-# database and SSM, and is never printed.
+# stays in this terminal. The new password and token are made here, go straight into the
+# database and SSM, and are never printed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ENV=${1:-}
-[[ $ENV == staging || $ENV == production ]] || { echo "Usage: $0 staging|production"; exit 1; }
+APP=${2:-ledger}
+[[ ($ENV == staging || $ENV == production) && ($APP == ledger || $APP == slalom) ]] || { echo "Usage: $0 staging|production [ledger|slalom]"; exit 1; }
 [[ -f apturo.env ]] && { set -a; . ./apturo.env; set +a; }
 export AWS_PROFILE=${AWS_PROFILE:-coachcam} AWS_REGION=${APTURO_REGION:?Set up infra/apturo.env first} AWS_PAGER=""
 INSTANCE=${APTURO_DB_INSTANCE:-coachcam-production}
-NAME=$([[ $ENV == production ]] && echo apturo_ledger || echo apturo_ledger_staging)
-PARAM=/apturo-ledger/$ENV/database-url
+NAME=apturo_$APP$([[ $ENV == production ]] || echo _staging)
+PARAM=/apturo-$APP/$ENV/database-url
+
+# The read token: random, straight into SSM, never printed.
+TOKEN_PARAM=/apturo-ledger/$ENV/read-token
+if [[ $APP == slalom ]] && ! aws ssm get-parameter --name "$TOKEN_PARAM" >/dev/null 2>&1; then
+  TMP=$(mktemp); chmod 600 "$TMP"
+  printf 'rdt_%s' "$(openssl rand -hex 24)" > "$TMP"
+  aws ssm put-parameter --name "$TOKEN_PARAM" --type SecureString --value "file://$TMP" \
+    --description "Apturo ledger ($ENV): read-only token shared with the hosted slalom app" >/dev/null
+  rm -f "$TMP"
+  echo "Stored a new read token in SSM as $TOKEN_PARAM."
+fi
 
 if aws ssm get-parameter --name "$PARAM" >/dev/null 2>&1; then
-  echo "$PARAM already exists, so the $ENV database is set up already. Nothing to do."
+  echo "$PARAM already exists, so the $ENV $APP database is set up already. Nothing more to do."
   exit 0
 fi
 read -r HOST MASTER < <(aws rds describe-db-instances --db-instance-identifier "$INSTANCE" \
@@ -35,7 +52,7 @@ if ! nc -z -w 5 "$HOST" 5432 2>/dev/null; then
   read -rp "Let it in on port 5432 until this script finishes? [y/N] " ok
   [[ $ok == y || $ok == Y ]] || { echo "Stopped. Run it from a network the server allows."; exit 1; }
   aws ec2 authorize-security-group-ingress --group-id "$APTURO_DB_SECURITY_GROUP" --ip-permissions \
-    "IpProtocol=tcp,FromPort=5432,ToPort=5432,IpRanges=[{CidrIp=$MYIP/32,Description='Temporary: Apturo ledger database setup'}]" >/dev/null
+    "IpProtocol=tcp,FromPort=5432,ToPort=5432,IpRanges=[{CidrIp=$MYIP/32,Description='Temporary: Apturo $APP database setup'}]" >/dev/null
   revoke() {
     aws ec2 revoke-security-group-ingress --group-id "$APTURO_DB_SECURITY_GROUP" --protocol tcp --port 5432 --cidr "$MYIP/32" >/dev/null \
       && echo "Removed the temporary rule for $MYIP." \
@@ -66,5 +83,5 @@ TMP=$(mktemp); chmod 600 "$TMP"; trap 'rm -f "$TMP"; type revoke >/dev/null 2>&1
 # The connection is encrypted; checking the server's certificate needs AWS's RDS certificate bundle (to do).
 printf '%s' "postgres://$NAME:$PW@$HOST:5432/$NAME?sslmode=no-verify" > "$TMP"
 aws ssm put-parameter --name "$PARAM" --type SecureString --value "file://$TMP" \
-  --description "Apturo ledger ($ENV): database connection string" >/dev/null
+  --description "Apturo $APP ($ENV): database connection string" >/dev/null
 echo "Stored the connection string in SSM as $PARAM. All done."

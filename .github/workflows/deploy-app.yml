@@ -1,12 +1,13 @@
-name: Deploy the ledger
+name: Deploy an app
 
-# Deploys one environment of Apturo's hosted ledger (docs/hosting-plan.md): build the
-# ledger image (or reuse it: tags are commits and never change), wait until no race is
-# running there, deploy, then wake it and check the new release is the one answering.
+# Deploys one app (the ledger or the slalom app) to one environment of Apturo's hosting
+# (docs/hosting-plan.md): build its image (or reuse it: tags are commits and never change),
+# wait until no race is running there, deploy, then wake it and check the new release is
+# the one answering.
 #
-# Called by deploy.yml (merge to main → staging) and release.yml (ledger-v* tag →
-# production). Runs in that GitHub environment, whose secrets and variables hold
-# Apturo's account settings; AWS trusts each environment for its own role only.
+# Called by deploy.yml (merge to main → staging, both apps) and release.yml (ledger-v* or
+# slalom-v* tag → production). Runs in that GitHub environment, whose secrets and variables
+# hold Apturo's account settings; AWS trusts each environment for its own role only.
 # Production's environment needs a maintainer's approval before the job starts.
 
 on:
@@ -16,6 +17,10 @@ on:
         description: staging or production
         required: true
         type: string
+      app:
+        description: ledger or slalom
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -23,18 +28,18 @@ permissions:
 
 jobs:
   deploy:
-    name: Deploy ${{ inputs.environment }}
-    # Arm, like the ledger's containers, so the image builds natively.
+    name: Deploy the ${{ inputs.app }} to ${{ inputs.environment }}
+    # Arm, like the apps' containers, so the image builds natively.
     runs-on: ubuntu-24.04-arm
     # Up to 5 hours waiting for a race to finish, then the deploy itself.
     timeout-minutes: 330
-    # One deploy per environment at a time; a newer one waiting replaces an older one waiting.
+    # One deploy per app and environment at a time; a newer one waiting replaces an older one waiting.
     concurrency:
-      group: deploy-${{ inputs.environment }}
+      group: deploy-${{ inputs.environment }}-${{ inputs.app }}
       cancel-in-progress: false
     environment:
       name: ${{ inputs.environment }}
-      url: https://${{ inputs.environment == 'production' && 'ledger' || 'ledger-staging' }}.${{ vars.APTURO_ZONE_NAME }}
+      url: https://${{ inputs.app }}${{ inputs.environment != 'production' && '-staging' || '' }}.${{ vars.APTURO_ZONE_NAME }}
     env:
       APTURO_ACCOUNT: ${{ secrets.APTURO_ACCOUNT }}
       APTURO_REGION: ${{ vars.APTURO_REGION }}
@@ -47,14 +52,18 @@ jobs:
       APTURO_CERT_REGIONAL: ${{ secrets.APTURO_CERT_REGIONAL }}
       APTURO_MAIL_FROM: ${{ vars.APTURO_MAIL_FROM }}
       APTURO_GITHUB_REPO: ${{ vars.APTURO_GITHUB_REPO }}
-      LEDGER_URL: https://${{ inputs.environment == 'production' && 'ledger' || 'ledger-staging' }}.${{ vars.APTURO_ZONE_NAME }}
-      STACK: ${{ inputs.environment == 'production' && 'ApturoLedgerProduction' || 'ApturoLedgerStaging' }}
+      APP: ${{ inputs.app }}
+      APP_URL: https://${{ inputs.app }}${{ inputs.environment != 'production' && '-staging' || '' }}.${{ vars.APTURO_ZONE_NAME }}
+      STACK: ${{ format('Apturo{0}{1}', inputs.app == 'slalom' && 'Slalom' || 'Ledger', inputs.environment == 'production' && 'Production' || 'Staging') }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       # Production only ever runs what's been merged to main (and so has been on staging).
+      - name: Check which app
+        run: '[[ $APP == ledger || $APP == slalom ]] || { echo "::error::app must be ledger or slalom"; exit 1; }'
+
       - name: Check the release is on main
         if: inputs.environment == 'production'
         run: |
@@ -70,18 +79,18 @@ jobs:
           role-to-assume: arn:aws:iam::${{ secrets.APTURO_ACCOUNT }}:role/apturo-ledger-deploy-${{ inputs.environment }}
           aws-region: ${{ vars.APTURO_REGION }}
 
-      - name: Build and push the ledger image
+      - name: Build and push the image
         env:
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           registry="$APTURO_ACCOUNT.dkr.ecr.$APTURO_REGION.amazonaws.com"
-          image="$registry/apturo-ledger:$TAG"
+          image="$registry/apturo-$APP:$TAG"
           aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
           # Tags never change once pushed: a rerun reuses the image.
           if docker manifest inspect "$image" > /dev/null 2>&1; then
-            echo "apturo-ledger:$TAG is already in the repository."
+            echo "apturo-$APP:$TAG is already in the repository."
           else
-            docker build -f apps/ledger/Dockerfile -t "$image" .
+            docker build -f "apps/$APP/Dockerfile" -t "$image" .
             docker push "$image"
           fi
 
@@ -90,11 +99,12 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile --filter "@apturo-timing/infra..." --filter "@apturo-timing/ledger-console..."
-      - run: pnpm --filter "@apturo-timing/ledger-console..." --filter @apturo-timing/infra build
+      # Every stack is synthesized (only one deployed), so both apps' pages are built.
+      - run: pnpm install --frozen-lockfile --filter "@apturo-timing/infra..." --filter "@apturo-timing/ledger-console..." --filter "@apturo-timing/slalom-web..."
+      - run: pnpm --filter "@apturo-timing/ledger-console..." --filter "@apturo-timing/slalom-web..." --filter @apturo-timing/infra build
 
       - name: Wait until no race is running
-        run: node infra/scripts/deploy-check.mjs wait-quiet "$LEDGER_URL"
+        run: node infra/scripts/deploy-check.mjs wait-quiet "$APP_URL"
 
       # Credentials last an hour, and waiting may have taken longer.
       - uses: aws-actions/configure-aws-credentials@v6
@@ -104,8 +114,8 @@ jobs:
 
       - name: Deploy
         working-directory: infra
-        # Only this environment: ApturoLedgerShared (used by both) is deployed by hand.
+        # Only this app and environment: ApturoLedgerShared (used by all) is deployed by hand.
         run: pnpm exec cdk deploy "$STACK" --exclusively --require-approval never --no-notices -c imageTag=${{ steps.tag.outputs.tag }}
 
       - name: Smoke test
-        run: node infra/scripts/deploy-check.mjs smoke "$LEDGER_URL" ${{ steps.tag.outputs.tag }}
+        run: node infra/scripts/deploy-check.mjs smoke "$APP_URL" ${{ steps.tag.outputs.tag }}

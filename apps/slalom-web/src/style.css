@@ -172,3 +172,10 @@ dialog h2 { margin: 0 0 10px; font: 600 20px var(--font-display); }
 .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--ap-ink-muted); align-items: center; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .sw { display: inline-block; width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--ap-line-200); }
+
+/* Starting a hosted app that went to sleep. */
+.waking { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--ap-bg-000, #0d1117) 88%, transparent); }
+.starting { max-width: 560px; display: flex; flex-direction: column; gap: 12px; }
+.starting .err { color: var(--ap-danger); }
+.spin { display: inline-block; width: 18px; height: 18px; margin-right: 8px; vertical-align: -2px; border: 2px solid var(--ap-line-200); border-top-color: var(--ap-blue); border-radius: 50%; animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

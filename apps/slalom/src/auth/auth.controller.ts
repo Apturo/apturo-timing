@@ -41,7 +41,7 @@ export class AuthController {
       res.setHeader('set-cookie', b.cookie).setHeader('cache-control', 'no-store').redirect(302, b.url);
     } catch (e) {
       // A hosted ledger asleep (nobody's used it for a while): wake it and try again shortly.
-      void this.ledger.client.wake().catch(() => undefined);
+      this.ledger.wake();
       const again = `/auth/sign-in${typeof next === 'string' ? `?next=${encodeURIComponent(next)}` : ''}`;
       page(res, 503, 'Starting the sign-in', `<p>${esc(e instanceof SignInProblem ? e.message : 'The ledger isn\'t answering yet. If nobody has used it for a while it takes about a minute to start.')}</p>
 <p>This page tries again by itself. <a style="color:#7aa2ff" href="${esc(again)}">Try now</a></p>`, again);

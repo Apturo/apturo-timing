@@ -6,6 +6,8 @@ import { loadSettings } from '../lib/config.js';
 import { CONSOLE_CSP } from '../lib/console-headers.js';
 import { LedgerStack } from '../lib/ledger-stack.js';
 import { SharedStack } from '../lib/shared-stack.js';
+import { SLALOM_CSP } from '../lib/slalom-headers.js';
+import { SlalomStack } from '../lib/slalom-stack.js';
 
 const env = {
   APTURO_ACCOUNT: '123456789012', APTURO_REGION: 'us-west-2', APTURO_VPC_ID: 'vpc-12345',
@@ -35,7 +37,12 @@ function synth(s = settings) {
   const shared = new SharedStack(app, 'Shared', s);
   const staging = new LedgerStack(app, 'Staging', { shared, ledger: s.envs[0]!, settings: s, imageTag: 'abc123' });
   const production = new LedgerStack(app, 'Production', { shared, ledger: s.envs[1]!, settings: s, imageTag: 'abc123' });
-  return { shared: Template.fromStack(shared), staging: Template.fromStack(staging), production: Template.fromStack(production) };
+  const slalomStaging = new SlalomStack(app, 'SlalomStaging', { shared, environment: s.envs[0]!, settings: s, imageTag: 'abc123' });
+  const slalomProduction = new SlalomStack(app, 'SlalomProduction', { shared, environment: s.envs[1]!, settings: s, imageTag: 'abc123' });
+  return {
+    shared: Template.fromStack(shared), staging: Template.fromStack(staging), production: Template.fromStack(production),
+    slalomStaging: Template.fromStack(slalomStaging), slalomProduction: Template.fromStack(slalomProduction),
+  };
 }
 
 describe('the hosted ledger', () => {
@@ -67,8 +74,9 @@ describe('the hosted ledger', () => {
           { Name: 'DATABASE_POOL_MAX', Value: '4' },
           { Name: 'LEDGER_RELEASE', Value: 'abc123' },
           { Name: 'PROMOTION', Value: 'apturo' },
+          { Name: 'READ_TOKEN_APP_URL', Value: 'https://slalom-staging.example.org' },
         ]),
-        Secrets: [Match.objectLike({ Name: 'DATABASE_URL' })],
+        Secrets: [Match.objectLike({ Name: 'DATABASE_URL' }), Match.objectLike({ Name: 'LEDGER_READ_TOKEN' })],
       })],
     });
   });
@@ -163,5 +171,74 @@ describe('the hosted ledger', () => {
     const resources = JSON.stringify(ses.Resource);
     expect(resources).toContain(':identity/*');
     expect(resources).toContain(':configuration-set/*');
+  });
+});
+
+describe('the hosted slalom app', () => {
+  const t = synth();
+  const containerEnv = (tpl: Template) => {
+    const td = Object.values(tpl.findResources('AWS::ECS::TaskDefinition')).find((r) => !(r as { Properties: { Family: string } }).Properties.Family.endsWith('-backup')) as
+      { Properties: { ContainerDefinitions: { Environment: { Name: string; Value: string }[]; Secrets: { Name: string; ValueFrom: unknown }[] }[] } };
+    const c = td.Properties.ContainerDefinitions[0]!;
+    return { env: Object.fromEntries(c.Environment.map((e) => [e.Name, e.Value])), secrets: c.Secrets };
+  };
+
+  it("runs in network mode at its own address, reading this environment's ledger with the shared read token", () => {
+    const { env: e, secrets } = containerEnv(t.slalomStaging);
+    expect(e).toMatchObject({
+      SLALOM_MODE: 'network', SLALOM_PUBLIC_URL: 'https://slalom-staging.example.org', LEDGER_URL: 'https://ledger-staging.example.org',
+      SLALOM_WEB_DIR: 'none', TRUST_PROXY: '2', SLALOM_RELEASE: 'abc123',
+    });
+    expect(containerEnv(t.slalomProduction).env).toMatchObject({ SLALOM_PUBLIC_URL: 'https://slalom.example.org', LEDGER_URL: 'https://ledger.example.org' });
+    const token = (tpl: Template, name: string) => JSON.stringify(containerEnv(tpl).secrets.find((x) => x.Name === name)?.ValueFrom);
+    expect(token(t.slalomStaging, 'LEDGER_KEY')).toContain('parameter/apturo-ledger/staging/read-token');
+    expect(token(t.staging, 'LEDGER_READ_TOKEN')).toContain('parameter/apturo-ledger/staging/read-token');
+    expect(token(t.slalomStaging, 'DATABASE_URL')).toContain('parameter/apturo-slalom/staging/database-url');
+    expect(secrets.map((x) => x.Name).sort()).toEqual(['DATABASE_URL', 'LEDGER_KEY']);
+  });
+
+  it('sleeps and wakes like the ledger, in its own service', () => {
+    const svc = Object.values(t.slalomStaging.findResources('AWS::ECS::Service'))[0] as { Properties: Record<string, unknown> };
+    expect(svc.Properties.ServiceName).toBe('apturo-slalom-staging');
+    expect(svc.Properties.DesiredCount).toBeUndefined();
+    t.slalomStaging.hasResourceProperties('AWS::Lambda::Function', {
+      FunctionName: 'apturo-slalom-staging-sleeper', Environment: { Variables: Match.objectLike({ INFO_URL: 'https://slalom-staging.example.org/v1/info' }) },
+    });
+    t.slalomStaging.hasResourceProperties('AWS::Lambda::Function', { FunctionName: 'apturo-slalom-staging-waker' });
+  });
+
+  it("sends its API and sign-in to the app, /v1/wake to the waker, and the rest to the pages", () => {
+    const dist = Object.values(t.slalomStaging.findResources('AWS::CloudFront::Distribution'))[0] as { Properties: { DistributionConfig: { Aliases: string[]; CacheBehaviors: { PathPattern: string }[] } } };
+    const paths = dist.Properties.DistributionConfig.CacheBehaviors.map((b) => b.PathPattern);
+    expect(paths.indexOf('/v1/wake')).toBeLessThan(paths.indexOf('/v1/*'));
+    expect(paths.sort()).toEqual(['/auth/*', '/health', '/v1/*', '/v1/wake']);
+    expect(dist.Properties.DistributionConfig.Aliases).toEqual(['slalom-staging.example.org']);
+  });
+
+  it('has its own rule on the shared load balancer, image repository and way into the database', () => {
+    t.slalomStaging.hasResourceProperties('AWS::ElasticLoadBalancingV2::ListenerRule', {
+      Priority: 30, Conditions: [Match.objectLike({ Field: 'host-header', HostHeaderConfig: { Values: ['slalom-staging.example.org'] } })],
+    });
+    t.slalomProduction.hasResourceProperties('AWS::ElasticLoadBalancingV2::ListenerRule', { Priority: 40 });
+    t.shared.hasResourceProperties('AWS::ECR::Repository', { RepositoryName: 'apturo-slalom', ImageTagMutability: 'IMMUTABLE' });
+    const ingress = Object.values(t.shared.findResources('AWS::EC2::SecurityGroupIngress')).map((r) => (r as { Properties: Record<string, unknown> }).Properties);
+    expect(ingress.filter((i) => i.GroupId === 'sg-db').map((i) => i.Description).sort()).toEqual(['Apturo ledger', 'Apturo slalom app']);
+  });
+
+  it('backs up its database nightly, with its own alarms', () => {
+    t.slalomProduction.hasResourceProperties('AWS::ECS::TaskDefinition', {
+      Family: 'apturo-slalom-production-backup',
+      ContainerDefinitions: [Match.objectLike({ Environment: Match.arrayWith([{ Name: 'APP', Value: 'slalom' }, { Name: 'METRIC_NAMESPACE', Value: 'ApturoSlalom' }]) })],
+    });
+    const names = Object.values(t.slalomProduction.findResources('AWS::CloudWatch::Alarm')).map((a) => (a as { Properties: { AlarmName: string } }).Properties.AlarmName).sort();
+    expect(names).toEqual(['apturo-slalom-production-backup-missing', 'apturo-slalom-production-sleep-failing',
+      'apturo-slalom-production-unhealthy', 'apturo-slalom-production-wake-failing']);
+    t.slalomProduction.hasResourceProperties('AWS::CloudWatch::Alarm', { AlarmName: 'apturo-slalom-production-backup-missing', Namespace: 'ApturoSlalom' });
+  });
+
+  it("sends its pages the same Content Security Policy as the app's own", () => {
+    const src = readFileSync(new URL('../../apps/slalom/src/common/security-headers.ts', import.meta.url), 'utf8');
+    const appCsp = [...src.matchAll(/^\s*"([^"]+)",?$/gm)].map((m) => m[1]).join('; ');
+    expect(SLALOM_CSP).toBe(appCsp);
   });
 });

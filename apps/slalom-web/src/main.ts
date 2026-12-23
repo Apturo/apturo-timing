@@ -31,12 +31,77 @@ let mode: 'local' | 'network' = 'local';
 let person: Me['person'] = null;
 /** "You", for your own marks: your account (network mode) or your name (local mode), as the app records it. */
 const meId = () => (mode === 'network' ? person?.id ?? '' : me);
-const api = () => new SlalomClient({ baseUrl: '', actor: mode === 'local' ? me : undefined });
+const api = () => new SlalomClient({ baseUrl: '', actor: mode === 'local' ? me : undefined, fetch: wakingFetch });
+/**
+ * For refreshes nobody asked for (a change arrived, so the sheet fetches again). They say so, so
+ * a run sheet left open doesn't keep a hosted app awake: Apturo's sleeps when nobody uses it.
+ */
+const bgApi = () => new SlalomClient({ baseUrl: '', actor: mode === 'local' ? me : undefined, fetch: backgroundFetch });
+
+// ---------- a hosted app that went to sleep ----------
+
+/**
+ * Apturo's hosted app stops when nobody has used it for a while; this page is served without
+ * it. Then its address answers 502–504 with no JSON (the load balancer, not the app).
+ */
+const asleepAnswer = (r: Response) => [502, 503, 504].includes(r.status) && !(r.headers.get('content-type') ?? '').includes('json');
+async function asleep(): Promise<boolean> {
+  try {
+    return asleepAnswer(await fetch('/v1/info', { headers: { 'x-apturo-background': '1' }, cache: 'no-store' }));
+  } catch { return true; }
+}
+let lastWake = 0;
+/** Ask it to start; at most once a minute. Self-hosted apps answer that they're awake. */
+function wakeApp(): void {
+  if (Date.now() - lastWake < 60_000) return;
+  lastWake = Date.now();
+  void fetch('/v1/wake', { method: 'POST' }).catch(() => undefined);
+}
+const startingHtml = (slow: boolean) => `<div class="starting panel"><h1 class="font-display text-2xl font-semibold"><span class="spin"></span> Starting Apturo Slalom</h1>
+  <p class="q">Nobody had used it for a while, so it went to sleep. It takes about a minute to start, then carries on with what you were doing.</p>
+  <p class="q">Timing doesn't stop: every time is kept and goes on its boat once it's up.</p>
+  ${slow ? '<p class="q err">This is taking longer than usual. Keep this page open; it carries on trying.</p>' : ''}</div>`;
+let waiting: Promise<void> | null = null;
+/** Wake the app, with "Starting" over the page until it answers. Everything that finds it asleep waits on the same wake. */
+function untilAwake(): Promise<void> {
+  waiting ??= (async () => {
+    const cover = document.createElement('div');
+    cover.className = 'waking';
+    cover.setAttribute('role', 'status');
+    document.body.append(cover);
+    const began = Date.now();
+    try {
+      lastWake = 0;
+      for (;;) {
+        cover.innerHTML = startingHtml(Date.now() - began > 180_000);
+        wakeApp();
+        await new Promise((res) => setTimeout(res, 3000));
+        if (!(await asleep())) return;
+      }
+    } finally {
+      cover.remove();
+      waiting = null;
+    }
+  })();
+  return waiting;
+}
+/** What people do: if the app has gone to sleep, wake it and send the request again once it's up. */
+const wakingFetch: typeof fetch = async (input, init) => {
+  const res = await fetch(input, init);
+  if (!asleepAnswer(res)) return res;
+  await untilAwake();
+  return fetch(input, init);
+};
+const backgroundFetch: typeof fetch = (input, init) => {
+  const headers = new Headers(init?.headers);
+  headers.set('x-apturo-background', '1');
+  return fetch(input, { ...init, headers });
+};
 
 interface Info { mode: 'local' | 'network'; ledger: { url: string; reachable: boolean; canRead: boolean; problem: string | null } }
 let info: Info | null = null;
 async function loadInfo() {
-  try { info = await (await fetch('/v1/info')).json() as Info; } catch { info = null; }
+  try { info = await (await wakingFetch('/v1/info')).json() as Info; } catch { info = null; }
 }
 
 let noteTimer: ReturnType<typeof setTimeout> | undefined;
@@ -203,15 +268,39 @@ async function openEvent(id: string, setId: string | null) {
   render();
   es = new EventSource(`/v1/events/${id}/changes`);
   let t: ReturnType<typeof setTimeout> | undefined;
-  es.addEventListener('changed', () => { clearTimeout(t); t = setTimeout(() => void load(), 120); });
+  es.addEventListener('changed', () => { clearTimeout(t); t = setTimeout(() => void load(true), 120); });
+  // A hosted app that went to sleep while the sheet was open: say so, and wake it on request
+  // (anything you do wakes it too). The browser keeps retrying the stream by itself otherwise.
+  es.onerror = () => {
+    void asleep().then((yes) => {
+      if (!yes || evId !== id || !es) return;
+      es.close();
+      es = null;
+      sleepBar(id);
+    });
+  };
 }
 
 let loading: Promise<void> | null = null;
-async function load(): Promise<void> {
+/** The run sheet's app is asleep: a bar over the sheet with Wake it. */
+function sleepBar(id: string) {
+  const b = document.createElement('div');
+  b.className = 'note bad';
+  b.setAttribute('role', 'status');
+  b.innerHTML = `<span class="dot"></span><div>Nobody has used this for a while, so it went to sleep and this sheet isn't updating.</div><button class="on">Wake it</button>`;
+  b.querySelector('button')!.onclick = async () => {
+    b.remove();
+    await untilAwake();
+    if (evId === id && location.hash.includes(id)) route();
+  };
+  document.body.append(b);
+}
+
+async function load(background = false): Promise<void> {
   if (loading) { await loading; }
   loading = (async () => {
     try {
-      const d = await api().event(evId);
+      const d = await (background ? bgApi() : api()).event(evId);
       diff(ev, d);
       ev = d;
       if (!viewSet || !d.sets.some((s) => s.id === viewSet)) viewSet = d.event.liveSetId ?? d.sets[0]?.id ?? null;
