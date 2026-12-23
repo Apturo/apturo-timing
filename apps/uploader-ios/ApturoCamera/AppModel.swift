@@ -3,6 +3,7 @@ import CameraKit
 import CoreMotion
 import Observation
 import UIKit
+import os
 
 /// The app's state: settings, the camera, the uploader and the list of times.
 @MainActor @Observable
@@ -16,6 +17,8 @@ final class AppModel {
       camera.setup = settings.setup
     }
   }
+  /// How this phone times, chosen on the opening screen each time the app starts (nil = not yet).
+  private(set) var mode: TimingMode?
   var status = UploaderStatus()
   var crossings: [CrossingRecord] = LocalFiles.pruned(LocalFiles.loadCrossings())
   /// Ids the ledger has stored.
@@ -41,6 +44,9 @@ final class AppModel {
   private var deviceNumber = UserDefaults.standard.integer(forKey: "deviceNumber")
   private let haptic = UIImpactFeedbackGenerator(style: .medium)
   private let beeper = Beeper()
+  private var tapGuard = TapGuard()
+  /// Tap only: the phone itself is the device, so the ledger hears it's connected without the camera.
+  private let tapOnly = OSAllocatedUnfairLock(initialState: false)
 
   init() {
     camera.setup = settings.setup
@@ -56,6 +62,22 @@ final class AppModel {
     if settings.connected { connect() }
   }
 
+  // MARK: - Mode
+
+  /// Camera + Tap or Tap only, from the opening screen. nil goes back to it.
+  func choose(_ m: TimingMode?) {
+    if m != .camera {
+      setRecording(false)
+      stopCamera()
+    }
+    mode = m
+    if let m { settings.lastMode = m }
+    tapOnly.withLock { $0 = m == .tap }
+    Orientation.allow(Orientation.mask(for: m))
+    // Tap only keeps the screen on, like the camera does: a backup timer mustn't find it locked.
+    if m == .tap { UIApplication.shared.isIdleTimerDisabled = true }
+  }
+
   // MARK: - Ledger
 
   /// Start (or restart) the uploader for the ledger in the settings.
@@ -63,8 +85,9 @@ final class AppModel {
     let old = uploader
     Task { await old?.stop() }
     guard let url = URL(string: settings.ledgerURL) else { return }
+    let tapping = (mode ?? settings.lastMode) == .tap
     let s = UploaderSettings(
-      ledgerURL: url, name: settings.name, device: "iPhone camera (\(deviceModel()))", software: Self.software)
+      ledgerURL: url, name: settings.name, device: (tapping ? "iPhone (" : "iPhone camera (") + deviceModel() + ")", software: Self.software)
     do {
       let up = try Uploader(
         settings: s, queueDir: LocalFiles.queue(for: settings.ledgerURL), keyStore: KeychainKeyStore(ledger: settings.ledgerURL),
@@ -72,8 +95,9 @@ final class AppModel {
         onDelivered: { [weak self] r in Task { @MainActor in self?.markDelivered(r) } })
       uploader = up
       let cam = camera
+      let tapOnly = tapOnly
       Task {
-        await up.setDeviceConnected { cam.isRunning }
+        await up.setDeviceConnected { tapOnly.withLock { $0 } || cam.isRunning }
         await up.start()
       }
     } catch {
@@ -110,6 +134,7 @@ final class AppModel {
     guard cameraAllowed == true else { return }
     cameraRate = await camera.configure(frameRate: effectiveRate)
     supportedRates = camera.supportedRates()
+    guard mode == .camera else { return }   // changed mode while the camera was getting ready
     camera.start()
     if recording { camera.lock() }
     startLevel()
@@ -119,7 +144,7 @@ final class AppModel {
   func stopCamera() {
     camera.stop()
     motion.stopDeviceMotionUpdates()
-    UIApplication.shared.isIdleTimerDisabled = false
+    UIApplication.shared.isIdleTimerDisabled = mode == .tap
     undim()
   }
 
@@ -188,10 +213,10 @@ final class AppModel {
     }
   }
 
-  /// The Tap button: a time recorded by hand, for a crossing the camera missed.
-  func tap() {
-    guard recording else { return }
-    let host = hostSeconds()
+  /// The Tap button, at the moment the finger touched it (host clock). With the camera it's for
+  /// a crossing the camera missed, and only counts while recording; in Tap only it always counts.
+  func tap(at host: Double = hostSeconds()) {
+    guard mode == .tap || recording, tapGuard.accept(host) else { return }
     Task { await record(id: UUID().uuidString.lowercased(), host: host, channel: CameraChannel.tap, flags: [CameraFlag.manual], raw: "tap", kind: .tap) }
   }
 

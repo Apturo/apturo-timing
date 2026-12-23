@@ -1,7 +1,7 @@
 import CameraKit
 import SwiftUI
 
-/// Small chips along the top: the ledger, the clock, the camera, heat and level.
+/// Small chips along the top: the ledger, the clock and, with the camera, the camera, heat and level.
 struct StatusBar: View {
   @Environment(AppModel.self) private var model
 
@@ -9,11 +9,13 @@ struct StatusBar: View {
     HStack(spacing: 8) {
       ledger
       clock
-      camera
-      if model.thermal == .serious || model.thermal == .critical {
-        Chip(text: model.thermal == .critical ? "Too hot" : "Hot: 60 fps", icon: "thermometer.high", tone: .warn)
+      if model.mode == .camera {
+        camera
+        if model.thermal == .serious || model.thermal == .critical {
+          Chip(text: model.thermal == .critical ? "Too hot" : "Hot: 60 fps", icon: "thermometer.high", tone: .warn)
+        }
       }
-      if !model.recording, let t = model.tilt {
+      if model.mode == .camera, !model.recording, let t = model.tilt {
         let off = abs(t)
         Chip(text: off < 1 ? "Level" : String(format: "Tilted %.0f°", off), icon: "level", tone: off < 1 ? .good : off < 3 ? .plain : .warn)
       }

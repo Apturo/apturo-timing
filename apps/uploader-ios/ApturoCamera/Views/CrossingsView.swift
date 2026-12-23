@@ -10,7 +10,7 @@ struct CrossingsView: View {
     NavigationStack {
       List {
         if model.crossings.isEmpty {
-          Text("No times yet. Press Record, and each crossing shows up here.")
+          Text(model.mode == .tap ? "No times yet. Each tap shows up here." : "No times yet. Press Record, and each crossing shows up here.")
             .foregroundStyle(.secondary)
         }
         ForEach(model.crossings) { r in
