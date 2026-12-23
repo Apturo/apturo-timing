@@ -15,7 +15,7 @@ export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 const CELLS = {
   event: { table: 'events', fields: { name: ['name', 'version'], date: ['date', 'version'], timeZone: ['time_zone', 'version'], live: ['live_set_id', 'live_version'] } },
   point: { table: 'timing_points', fields: { name: ['name', 'version'], role: ['role', 'version'], channels: ['channels', 'version'], position: ['position', 'version'] } },
-  class: { table: 'classes', fields: { name: ['name', 'version'], position: ['position', 'version'] } },
+  class: { table: 'classes', fields: { name: ['name', 'version'], position: ['position', 'version'], rule: ['rule', 'version'], limit: ['entry_limit', 'version'] } },
   set: { table: 'sets', fields: { name: ['name', 'version'], position: ['position', 'version'] } },
   run: {
     table: 'runs',
@@ -32,6 +32,12 @@ export const cellKey = (kind: CellKind, id: string, field?: string) => (field ? 
 export function fieldsOf(kind: CellKind): string[] { return Object.keys(CELLS[kind].fields); }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** Fields stored as JSON (a point's channels, a class's rule). */
+const JSON_FIELDS = new Set(['channels', 'rule']);
+const sqlValue = (field: string, value: unknown) => (JSON_FIELDS.has(field)
+  ? (value === null || value === undefined ? sql`NULL` : sql`${JSON.stringify(value)}::jsonb`)
+  : sql`${value as string | number | null}`);
 
 /**
  * Who is changing something. `action` groups the cells one person's change touched (a swap
@@ -89,7 +95,7 @@ export async function writeCell(
     const body: CellConflict = { message: conflictMessage(label, row.value, last), current: { value: row.value, version: row.version, by: last?.by ?? null, at: last?.at.toISOString() ?? null } };
     throw new ConflictException(body);
   }
-  const v = field === 'channels' ? sql`${JSON.stringify(value)}::jsonb` : sql`${value as string | number | null}`;
+  const v = sqlValue(field, value);
   const u = await tx.execute<{ version: number }>(
     sql`UPDATE ${table} SET ${sql.identifier(col)} = ${v}, ${sql.identifier(ver)} = ${sql.identifier(ver)} + 1 WHERE id = ${id} RETURNING ${sql.identifier(ver)} AS version`,
   );
@@ -153,7 +159,7 @@ export async function restoreField(tx: Tx, who: Who, kind: CellKind, id: string,
   );
   const row = r.rows[0];
   if (!row || row.version !== version) return false;
-  const v = field === 'channels' ? sql`${JSON.stringify(value)}::jsonb` : sql`${value as string | number | null}`;
+  const v = sqlValue(field, value);
   const u = await tx.execute<{ version: number }>(
     sql`UPDATE ${table} SET ${sql.identifier(col)} = ${v}, ${sql.identifier(ver)} = ${sql.identifier(ver)} + 1 WHERE id = ${id} RETURNING ${sql.identifier(ver)} AS version`,
   );

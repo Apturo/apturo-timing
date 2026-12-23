@@ -18,6 +18,8 @@ import { DbModule } from './db/db.module.js';
 import { HealthController } from './health.controller.js';
 import { InfoController } from './info.controller.js';
 import { WakeController } from './wake.controller.js';
+import { EventPagesController, PublicController } from './events/pages.controller.js';
+import { EventPages } from './events/pages.js';
 import { LedgerLink } from './ledger-link.js';
 import { PenaltiesController } from './penalties/penalties.controller.js';
 import { PenaltiesService } from './penalties/penalties.service.js';
@@ -35,10 +37,10 @@ export class SlalomModule {
       module: SlalomModule,
       global: true,
       imports: [DbModule],
-      controllers: [HealthController, InfoController, WakeController, AuthController, PeopleController, RaceController, TimesController, PenaltiesController],
+      controllers: [HealthController, InfoController, WakeController, AuthController, PeopleController, RaceController, TimesController, PenaltiesController, EventPagesController, PublicController],
       providers: [
         { provide: SLALOM_CONFIG, useValue: config }, LedgerLink, ChangeBus, TimesService, PenaltiesService, RaceService, Placer,
-        SessionsService, PeopleService, Activity, { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_INTERCEPTOR, useClass: AnnounceChanges },
+        SessionsService, PeopleService, EventPages, Activity, { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_INTERCEPTOR, useClass: AnnounceChanges },
       ],
       exports: [SLALOM_CONFIG],
     };

@@ -237,3 +237,19 @@ dialog h2 { margin: 0 0 10px; font: 600 20px var(--font-display); }
 .found { text-align: left; font-weight: 400; min-height: 40px; }
 button.danger { color: var(--ap-danger); border-color: var(--ap-danger-soft); }
 button.danger:hover { border-color: var(--ap-danger); }
+
+/* The public pages and the event page's settings */
+label.check { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 1.4; }
+label.check input { margin-top: 3px; }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+.prose p { margin: 0 0 .7em; line-height: 1.55; }
+.prose p:last-child { margin-bottom: 0; }
+table.plain { border-collapse: collapse; width: 100%; }
+table.plain th, table.plain td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--ap-line-100); font-size: 14px; vertical-align: top; }
+table.plain th { font: 600 11px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--ap-ink-muted); }
+table.plain .num { text-align: right; }
+.qr { background: #fff; border-radius: 10px; padding: 8px; max-width: 360px; margin: 0 auto; }
+.qr svg { display: block; width: 100%; height: auto; }
+main a:not(.panel):not(.tab):not(.btn) { color: var(--ap-blue); }
+main a:not(.panel):not(.tab):not(.btn):hover { text-decoration: underline; }
+textarea.words { min-height: 76px; font-family: var(--font-sans); font-size: 14px; }

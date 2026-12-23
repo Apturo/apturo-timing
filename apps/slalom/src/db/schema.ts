@@ -4,6 +4,8 @@ import { bigint, bigserial, boolean, date, doublePrecision, index, integer, json
 /** Everything the slalom app stores lives in its own schema, in its own database. */
 export const slalom = pgSchema('slalom');
 
+export interface ClassRuleJson { boat: string | null; category: 'women' | 'men' | 'mixed' | 'open' | null; minAge: number | null; maxAge: number | null; ageBy: 'year' | 'day' }
+
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 /** A cell's version: the optimistic lock. Every change to the cell adds one. */
 const v = (name: string) => integer(name).notNull().default(1);
@@ -41,7 +43,24 @@ export const events = slalom.table('events', {
   configId: text('config_id'),
   configName: text('config_name'),
   configVersion: integer('config_version'),
-});
+  // The event page (all under `version`, with the name, date and time zone: saved together from one form).
+  /** Its short address: /#/e/<slug>. Made when it's first published; the lead can change it. */
+  slug: text('slug'),
+  endDate: date('end_date', { mode: 'string' }),
+  venue: text('venue').notNull().default(''),
+  mapUrl: text('map_url').notNull().default(''),
+  description: text('description').notNull().default(''),
+  programme: text('programme').notNull().default(''),
+  fees: text('fees').notNull().default(''),
+  bring: text('bring').notNull().default(''),
+  contact: text('contact').notNull().default(''),
+  /** When it went on the public events list; null: a draft (or a training session nobody else needs to see). */
+  publishedAt: ts('published_at'),
+  /** When entries close; null: the event takes no entries online. Open from publishing until then. */
+  entriesCloseAt: ts('entries_close_at'),
+  /** A junior race, say: the public page shows how many have entered each class, and bibs, clubs and classes only, never names. */
+  hideNames: boolean('hide_names').notNull().default(false),
+}, (t) => [uniqueIndex('events_slug_idx').on(t.slug)]);
 
 /**
  * A timing point (a column on the run sheet): start, a split or finish, fed by ledger channels
@@ -65,6 +84,10 @@ export const classes = slalom.table('classes', {
   name: text('name').notNull(),
   position: doublePrecision('position').notNull(),
   version: v('version'),
+  /** Who can enter: { boat, category, minAge, maxAge, ageBy } (packages/slalom-rules). Null: anyone. */
+  rule: jsonb('rule').$type<ClassRuleJson>(),
+  /** The most entries it takes; null: no limit. */
+  entryLimit: integer('entry_limit'),
 }, (t) => [uniqueIndex('classes_event_name_idx').on(t.eventId, sql`lower(${t.name})`)]);
 
 /**

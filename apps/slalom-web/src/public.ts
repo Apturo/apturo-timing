@@ -1,0 +1,103 @@
+/**
+ * The public side: the events list and each event's page, for anyone, signed in or not. One link
+ * (and QR code) for an event's whole life: its details, then entries, the start list and results
+ * as they happen.
+ */
+import type { PublicEvent, PublicEventSummary } from '@apturo-timing/slalom-client';
+import qrcode from 'qrcode-generator';
+import { app, days, esc, pageUrl, prose, shell, when } from './shell.js';
+
+/** What the page shows about entries, in a few words. */
+function entriesLine(e: { entries: PublicEvent['entries'] }, timeZone: string | null = null): string {
+  if (e.entries.state === 'open') return `Entries close ${esc(when(e.entries.closesAt, timeZone))}`;
+  if (e.entries.state === 'closed') return 'Entries closed';
+  return '';
+}
+
+function card(e: PublicEventSummary): string {
+  const entries = entriesLine(e);
+  return `<a href="#/e/${esc(e.slug)}" class="panel flex flex-col gap-1 no-underline text-ink hover:border-line-strong">
+    <span class="font-display text-lg font-semibold">${esc(e.name)}</span>
+    <span class="text-sm text-muted">${esc(days(e.date, e.endDate))}${e.venue ? ` · ${esc(e.venue)}` : ''}</span>
+    ${entries ? `<span class="text-sm ${e.entries.state === 'open' ? 'text-success' : 'text-muted'}">${entries}</span>` : ''}
+  </a>`;
+}
+
+export async function eventsList(): Promise<void> {
+  app().innerHTML = shell.page('<p class="q">Loading…</p>');
+  try {
+    const l = await shell.api().publicEvents();
+    app().innerHTML = shell.page(`<h1 class="font-display text-3xl font-semibold">Events</h1>
+      <p class="q mt-1">Canoe slalom races timed and scored with Apturo. Open one to see its details${l.upcoming.some((e) => e.entries.state === 'open') ? ', enter it' : ''} and, on the day, its start list and results.</p>
+      <div class="mt-6 flex flex-col gap-2">${l.upcoming.map(card).join('') || '<p class="q">No events coming up.</p>'}</div>
+      ${l.past.length ? `<h2 class="mt-10 font-display text-xl font-semibold">Past events</h2><div class="mt-3 flex flex-col gap-2">${l.past.map(card).join('')}</div>` : ''}`);
+  } catch (e) {
+    app().innerHTML = shell.page(`<div class="panel flex flex-col gap-2"><h1 class="font-display text-2xl font-semibold">Events</h1><p>${esc(shell.errText(e))}</p></div>`);
+  }
+}
+
+export async function eventPage(slug: string): Promise<void> {
+  app().innerHTML = shell.page('<p class="q">Loading…</p>');
+  try {
+    render(await shell.api().publicEvent(slug));
+  } catch (e) {
+    app().innerHTML = shell.page(`<div class="panel flex flex-col gap-3"><h1 class="font-display text-2xl font-semibold">Event not found</h1><p>${esc(shell.errText(e))}</p><div><a href="#/events">All events</a></div></div>`);
+  }
+}
+
+/** An event's page before it's published, for its own people. */
+export async function previewPage(id: string): Promise<void> {
+  app().innerHTML = shell.page('<p class="q">Loading…</p>');
+  try {
+    render(await shell.api().preview(id));
+  } catch (e) {
+    if (shell.signedOut(e)) return;
+    app().innerHTML = shell.page(`<div class="panel flex flex-col gap-3"><h1 class="font-display text-2xl font-semibold">Can't show the page</h1><p>${esc(shell.errText(e))}</p></div>`);
+  }
+}
+
+const section = (title: string, text: string) => (text.trim() ? `<section class="flex flex-col gap-2"><h2 class="font-display text-xl font-semibold">${esc(title)}</h2><div class="prose">${prose(text)}</div></section>` : '');
+
+function render(e: PublicEvent): void {
+  const tz = e.timeZone;
+  const entries = e.entries.state === 'open'
+    ? `<div class="panel flex flex-col gap-2" style="border-color:var(--ap-success)"><h2 class="font-display text-xl font-semibold">Entries are open</h2><p>Entries close <b>${esc(when(e.entries.closesAt, tz))}</b>.</p><div id="enterSlot"></div></div>`
+    : e.entries.state === 'closed'
+      ? `<div class="panel flex flex-col gap-2"><h2 class="font-display text-xl font-semibold">Entries closed</h2><p>Entries closed ${esc(when(e.entries.closesAt, tz))}. Contact the organiser to enter late.</p></div>`
+      : '';
+  const classes = e.classes.length
+    ? `<section class="flex flex-col gap-2"><h2 class="font-display text-xl font-semibold">Classes</h2><table class="plain"><thead><tr><th>Class</th><th>Who can enter</th>${e.entries.state !== 'none' ? '<th class="num">Entered</th>' : ''}</tr></thead><tbody>${e.classes.map((c) => `<tr><td><b>${esc(c.name)}</b>${c.title !== c.name ? ` <span class="q">${esc(c.title)}</span>` : ''}</td><td>${esc(c.who)}${c.limit ? ` <span class="q">(up to ${c.limit})</span>` : ''}</td>${e.entries.state !== 'none' ? `<td class="num">${c.entered}</td>` : ''}</tr>`).join('')}</tbody></table></section>`
+    : '';
+  const yours = e.you
+    ? `<div class="panel flex flex-wrap items-center gap-3"><span class="text-sm">You're ${e.you.role ? `on this race as ${e.you.role === 'lead' ? 'a lead' : 'an official'}` : 'helping run races here'}.</span><a href="#/events/${e.id}">Open the run sheet</a>${e.you.role === 'lead' || shell.mode() === 'local' ? `<a href="#/events/${e.id}/page">Change this page</a>` : ''}</div>`
+    : '';
+  app().innerHTML = shell.page(`<article class="flex flex-col gap-6">
+    ${e.published ? '' : `<div class="panel text-sm" style="border-color:var(--ap-amber)"><b>A draft.</b> Only this race's people can see it. Publish it from <a href="#/events/${e.id}/page">the event page's settings</a> to put it on the events list.</div>`}
+    <header class="flex flex-col gap-1">
+      <a href="#/events" class="text-sm">← All events</a>
+      <h1 class="font-display text-3xl font-semibold">${esc(e.name)}</h1>
+      <p class="text-lg">${esc(days(e.date, e.endDate))}</p>
+      ${e.venue ? `<p class="text-muted">${esc(e.venue)}${e.mapUrl ? ` · <a href="${esc(e.mapUrl)}" target="_blank" rel="noopener noreferrer nofollow">Map</a>` : ''}</p>` : ''}
+    </header>
+    ${yours}
+    ${entries}
+    ${section('About', e.description)}
+    ${section('Programme', e.programme)}
+    ${classes}
+    ${section('Fees', e.fees)}
+    ${section('What to bring', e.bring)}
+    ${section('Contact', e.contact)}
+    ${e.slug && e.published ? `<footer class="flex flex-wrap items-center gap-3 border-t border-line pt-4 text-sm"><span class="q">This page:</span><span class="mono">${esc(pageUrl(e.slug))}</span><button id="pageQr">QR code</button><button id="pageCopy">Copy link</button></footer>` : ''}
+  </article>`);
+  document.getElementById('pageQr')?.addEventListener('click', () => showQr(e));
+  document.getElementById('pageCopy')?.addEventListener('click', () => void navigator.clipboard.writeText(pageUrl(e.slug!)).then(() => shell.note('Link copied.')));
+}
+
+/** The page's QR code, big enough to print or show at the course. */
+function showQr(e: PublicEvent): void {
+  const qr = qrcode(0, 'M');
+  qr.addData(pageUrl(e.slug!));
+  qr.make();
+  const svg = qr.createSvgTag({ cellSize: 8, margin: 4, scalable: true });
+  shell.dialog(e.name, `<div class="qr">${svg}</div><p class="q text-center">${esc(pageUrl(e.slug!))}</p>`, 'Done', async () => true);
+}
