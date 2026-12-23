@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Par
 import { ClaimRequest, PaddlerRequest, UpdatePaddlerRequest } from '@apturo-timing/slalom-client';
 import type { z } from 'zod';
 import type { SlalomRequest } from '../common/actor.js';
+import { LIMITS, RateLimit } from '../common/rate-limit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { SLALOM_CONFIG, type SlalomConfig } from '../config.js';
 import { PaddlersService } from './paddlers.service.js';
@@ -20,13 +21,16 @@ export class PaddlersController {
   list(@Req() req: SlalomRequest) { return this.paddlers.mine(this.who(req)); }
 
   @Post()
+  @RateLimit(LIMITS.paddlers)
   add(@Req() req: SlalomRequest, @Body(new ZodPipe(PaddlerRequest)) b: z.output<typeof PaddlerRequest>) { return this.paddlers.add(this.who(req), b); }
 
   @Post('claim')
   @HttpCode(200)
+  @RateLimit(LIMITS.claim)
   claim(@Req() req: SlalomRequest, @Body(new ZodPipe(ClaimRequest)) b: z.output<typeof ClaimRequest>) { return this.paddlers.claim(this.who(req), b.code); }
 
   @Put(':id')
+  @RateLimit(LIMITS.paddlers)
   update(@Req() req: SlalomRequest, @Param('id') id: string, @Body(new ZodPipe(UpdatePaddlerRequest)) b: z.output<typeof UpdatePaddlerRequest>) {
     return this.paddlers.update(this.who(req), id, b);
   }
@@ -37,5 +41,6 @@ export class PaddlersController {
 
   @Post(':id/transfer')
   @HttpCode(200)
+  @RateLimit(LIMITS.paddlers)
   transfer(@Req() req: SlalomRequest, @Param('id') id: string) { return this.paddlers.transferCode(this.who(req), id); }
 }

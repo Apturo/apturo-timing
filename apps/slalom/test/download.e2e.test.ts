@@ -63,9 +63,11 @@ describe('downloading an event to a laptop', () => {
     expect(d.event.name).toBe('Laptop Race');
     expect(d.classes.map((c) => [c.name, c.rule?.category])).toEqual([['K1W', 'women'], ['K1M', 'men'], ['C2X', 'mixed']]);
     const l = await shed.entries(localId);
-    expect(l.list.map((x) => [x.name, x.partner, x.enteredBy])).toEqual([
+    // Entries made together share a time, so compare without order (the page groups them by class).
+    expect(l.list.map((x) => [x.name, x.partner, x.enteredBy])).toEqual(expect.arrayContaining([
       ['Hine Ngata', null, 'Hine Ngata (online)'], ['Hine Ngata', 'Aroha Ngata', 'Hine Ngata (online)'], ['Wiremu Tane', null, 'Lena Lead (online)'],
-    ]);
+    ]));
+    expect(l.list).toHaveLength(3);
     expect(l.download).toMatchObject({ from: new URL(real).host, linkMadeAt: null });
     const again = await refused(shed.downloadEvent(real));
     expect(again.status).toBe(409);

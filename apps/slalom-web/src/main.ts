@@ -15,6 +15,7 @@ import { eventPageSettings } from './eventpage.js';
 import { entriesPage } from './entrieslist.js';
 import { paddlersPage } from './paddlers.js';
 import { startListPage } from './startlist.js';
+import { fixPrivacyLinks, privacyLink, privacyPage } from './privacy.js';
 import { eventPage, eventsList, previewPage } from './public.js';
 import { shell } from './shell.js';
 
@@ -164,10 +165,12 @@ function route() {
   const dlg = $<HTMLDialogElement>('dlg');
   if (dlg.open) dlg.close();
   es?.close(); es = null;
+  document.title = 'Apturo Slalom';
   const h = location.hash;
   // The public side needs no sign-in (and no name typed): the events list and event pages.
   const pub = /^#\/e\/([A-Za-z0-9-]{1,80})$/.exec(h);
   if (pub) { void eventPage(pub[1]!.toLowerCase()); return; }
+  if (h === '#/privacy') { void privacyPage(page); return; }
   if (h === '#/events' || (mode === 'network' && !person && (h === '' || h === '#/'))) { void eventsList(); return; }
   if (mode === 'network' && !person) { signInPage(); return; }
   if (mode === 'local' && !me) { nameForm(); return; }
@@ -196,7 +199,10 @@ const bar = (middle = '') => `<header class="flex flex-wrap items-center gap-4 b
     ? (person ? `<span class="text-sm text-muted">You: <b class="text-ink">${esc(person.name)}</b></span><button id="signOutB" class="tab">Sign out</button>` : '<button id="signInB" class="tab">Sign in</button>')
     : me ? `<button id="rename" class="tab" title="Your name is recorded against every change you make">You: <b>${esc(me)}</b></button>` : ''}
 </header>`;
-const page = (body: string, wide = false) => `${bar()}<main class="mx-auto ${wide ? 'max-w-5xl' : 'max-w-3xl'} px-6 py-8">${body}</main>`;
+const page = (body: string, wide = false) => {
+  queueMicrotask(() => fixPrivacyLinks());
+  return `${bar()}<main class="mx-auto ${wide ? 'max-w-5xl' : 'max-w-3xl'} px-6 py-8">${body}</main>${mode === 'network' ? `<footer class="mx-auto max-w-3xl px-6 pb-8 text-sm text-muted">${privacyLink()}</footer>` : ''}`;
+};
 
 function nameForm() {
   app.innerHTML = page(`<form id="nameF" class="panel flex flex-col gap-3">

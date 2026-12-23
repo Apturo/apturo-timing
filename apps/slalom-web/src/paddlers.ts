@@ -3,6 +3,7 @@
  * a date of birth so every event can suggest their classes. A child old enough for their own
  * account is moved there with a one-time code.
  */
+import { privacyLink } from './privacy.js';
 import { type MyPaddler, shownName } from '@apturo-timing/slalom-client';
 import { $, app, esc, shell } from './shell.js';
 
@@ -21,7 +22,7 @@ function form(p: Partial<MyPaddler>, first: boolean): string {
       <label class="check"><input type="radio" name="showAs" value="initial"${p.showAs === 'initial' ? ' checked' : ''}> First name and initial <span class="q" data-eg></span></label>
     </fieldset>
     <label class="check"><input type="checkbox" name="self"${p.self || first ? ' checked' : ''}> This is me</label>
-    <p class="q">The date of birth is only for suggesting classes (age groups go by the year you were born). Organisers never see it.</p>`;
+    <p class="q">The date of birth is only for suggesting classes (age groups go by the year you were born). Organisers never see it. ${privacyLink('Privacy')}</p>`;
 }
 
 function read(f: HTMLFormElement) {

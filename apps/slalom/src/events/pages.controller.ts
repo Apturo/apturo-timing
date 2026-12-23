@@ -1,3 +1,4 @@
+import { LIMITS, RateLimit } from '../common/rate-limit.js';
 import { Body, Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put, Req } from '@nestjs/common';
 import { EventPageRequest, PublishRequest } from '@apturo-timing/slalom-client';
 import type { z } from 'zod';
@@ -41,9 +42,11 @@ export class PublicController {
   constructor(private readonly pages: EventPages, private readonly sessions: SessionsService, @Inject(SLALOM_CONFIG) private readonly config: SlalomConfig) {}
 
   @Get('events')
+  @RateLimit(LIMITS.publicPages)
   list() { return this.pages.publicList(); }
 
   @Get('events/:slug')
+  @RateLimit(LIMITS.publicPages)
   async event(@Req() req: SlalomRequest, @Param('slug') slug: string) {
     const viewer = this.config.SLALOM_MODE === 'network' ? (await this.sessions.fromRequest(req))?.person ?? null : null;
     return this.pages.publicEvent(String(slug).slice(0, 80), viewer);
