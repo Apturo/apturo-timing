@@ -68,6 +68,8 @@ The **entered list** on the public page shows names as each paddler chose (in fu
 
 **Organisers** (`#/events/<id>/entries`, for the event's people; changes by its leads) see everyone with how and when they entered and withdrawn entries, never a date of birth. Leads add someone with no account (a name and class; marked **late** after entries close; limits don't stop them), move an entry to another class, withdraw it or bring it back, each under the entry's version.
 
+**Emails** (network mode) go to the account that entered: when someone is entered (one email for the classes entered together), and when the organisers withdraw, move or bring back that entry. Entries organisers typed in have no account, so no email. Sending never makes the change fail; a failure is logged.
+
 API: `GET /v1/public/events/:slug/yours`, `POST /v1/public/events/:slug/entries`, `DELETE /v1/public/events/:slug/entries/:id`; `GET|POST /v1/events/:id/entries`, `PATCH /v1/events/:id/entries/:entry`.
 
 ### How changes work
@@ -100,6 +102,12 @@ node apps/slalom/dist/main.js
 | `SLALOM_PUBLIC_URL` | | Network mode, required: the app's own address, e.g. `https://slalom.example.org` (http only for localhost). It's the address given for the app under Connected apps in the ledger |
 | `SESSION_DAYS` | `14` | Network mode: how long a sign-in lasts on a browser |
 | `TRUST_PROXY` | `loopback` in network mode | Which proxies to believe about the client's address |
+| `MAIL_TRANSPORT` | `log` | Network mode: how emails to paddlers are sent: `log` (development: written to the log and saved in `MAIL_LOG_DIR`), `ses` (Amazon SES) or `smtp` |
+| `MAIL_FROM` | | Required for `ses` and `smtp`: the sender, e.g. `Club slalom <slalom@example.org>` |
+| `MAIL_LOG_DIR` | a temporary folder | Where `log` saves emails |
+| `AWS_SES_REGION` | | Required for `ses`. `AWS_SES_ACCESS_KEY_ID` and `AWS_SES_SECRET_ACCESS_KEY` are optional (otherwise the normal AWS credential chain, e.g. a server role) |
+| `SMTP_URL` | | Required for `smtp`, e.g. `smtps://user:password@smtp.example.org:465` |
+| `PROMOTION` | `none` | `apturo`: a quiet link to Apturo at the foot of emails (Apturo's hosting) |
 | `PORT` | `3200` | |
 | `HOST` | `0.0.0.0` in local mode, `127.0.0.1` in network mode | |
 | `SLALOM_MIGRATE` | `true` | Apply database migrations when starting |

@@ -1,3 +1,7 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PROMOTIONS, APTURO, apturoLink } from '@apturo-timing/ledger-client';
+import { MAIL_TRANSPORTS, type MailConfig } from '@apturo-timing/mail';
 import { z } from 'zod';
 
 /**
@@ -38,6 +42,23 @@ const Schema = z
     SESSION_DAYS: z.coerce.number().int().min(1).max(90).default(14),
     /** Network mode: which proxies to believe about the client's address (Express's trust proxy). */
     TRUST_PROXY: z.string().optional(),
+    /** apturo: a quiet link to Apturo at the foot of emails (Apturo's hosting). */
+    PROMOTION: z.enum(PROMOTIONS).default('none'),
+    /**
+     * How emails to paddlers (entered, withdrawn by the organisers, the start list) are sent:
+     * log (development: written to the log and saved in MAIL_LOG_DIR), ses (Amazon SES) or smtp
+     * (SMTP_URL). Only in network mode: a local app has no paddlers' addresses.
+     */
+    MAIL_TRANSPORT: z.enum(MAIL_TRANSPORTS).default('log'),
+    /** The sender, e.g. "Wellington Canoe Club <slalom@example.org>". Required for ses and smtp. */
+    MAIL_FROM: z.string().min(3).optional(),
+    MAIL_LOG_DIR: z.string().default(join(tmpdir(), 'apturo-slalom-mail')),
+    AWS_SES_REGION: z.string().optional(),
+    /** Optional: without them, the normal AWS credential chain is used (e.g. a server role). */
+    AWS_SES_ACCESS_KEY_ID: z.string().optional(),
+    AWS_SES_SECRET_ACCESS_KEY: z.string().optional(),
+    /** e.g. smtps://user:password@smtp.example.org:465 */
+    SMTP_URL: z.url().optional(),
   })
   .refine((c) => c.SLALOM_MODE === 'local' || c.SLALOM_PUBLIC_URL, {
     message: 'SLALOM_PUBLIC_URL is required when SLALOM_MODE=network (e.g. https://slalom.example.org)', path: ['SLALOM_PUBLIC_URL'],
@@ -45,6 +66,11 @@ const Schema = z
   .refine((c) => !c.SLALOM_PUBLIC_URL || /^https:/.test(c.SLALOM_PUBLIC_URL) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(c.SLALOM_PUBLIC_URL), {
     message: 'SLALOM_PUBLIC_URL must use https (plain http only works for localhost)', path: ['SLALOM_PUBLIC_URL'],
   })
+  .refine((c) => c.MAIL_TRANSPORT === 'log' || c.MAIL_FROM, {
+    message: 'MAIL_FROM is required when MAIL_TRANSPORT is ses or smtp (e.g. "Club slalom <slalom@example.org>")', path: ['MAIL_FROM'],
+  })
+  .refine((c) => c.MAIL_TRANSPORT !== 'ses' || c.AWS_SES_REGION, { message: 'AWS_SES_REGION is required when MAIL_TRANSPORT=ses', path: ['AWS_SES_REGION'] })
+  .refine((c) => c.MAIL_TRANSPORT !== 'smtp' || c.SMTP_URL, { message: 'SMTP_URL is required when MAIL_TRANSPORT=smtp', path: ['SMTP_URL'] })
   .refine((c) => c.SLALOM_MODE === 'local' || c.LEDGER_KEY, {
     message: 'LEDGER_KEY is required when SLALOM_MODE=network: the app signs people in with it', path: ['LEDGER_KEY'],
   })
@@ -68,4 +94,15 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     throw new Error(`Invalid slalom app configuration:\n${lines.join('\n')}`);
   }
   return r.data;
+}
+
+export function mailConfig(c: SlalomConfig): MailConfig {
+  return {
+    transport: c.MAIL_TRANSPORT,
+    from: c.MAIL_FROM ?? 'Apturo Slalom <no-reply@localhost>',
+    logDir: c.MAIL_LOG_DIR,
+    ...(c.AWS_SES_REGION ? { ses: { region: c.AWS_SES_REGION, accessKeyId: c.AWS_SES_ACCESS_KEY_ID, secretAccessKey: c.AWS_SES_SECRET_ACCESS_KEY } } : {}),
+    ...(c.SMTP_URL ? { smtpUrl: c.SMTP_URL } : {}),
+    ...(c.PROMOTION === 'apturo' ? { promotion: { line: APTURO.line, url: apturoLink('email', 'slalom', 'slalom-kayaking') } } : {}),
+  };
 }

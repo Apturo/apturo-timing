@@ -150,3 +150,36 @@ describe('the organisers\' list', () => {
     expect(a.suggested).toEqual([next.classes['K1W U14']]);
   });
 });
+
+describe('emails', () => {
+  it('tells whoever entered, and tells them when the organisers change it', async () => {
+    const e = await eventWith('Email Race', `${year}-04-04`, ['K1W', 'C2X', 'K1 Open']);
+    net.slalom.mail.sent.length = 0;
+    ok(await mum.api('POST', `/v1/public/events/${e.slug}/entries`, { paddlerId: hine, classIds: [e.classes.K1W, e.classes.C2X], partnerId: aroha }));
+    const m = net.slalom.mail.last('hine@example.org')!;
+    expect(m.subject).toBe('Hine Ngata is entered: Email Race');
+    expect(m.text).toMatch(/Hine Ngata is entered in K1W and C2X \(with Aroha Ngata\) at Email Race, \w{3},? 4 April \d{4} at Mangahao\./);
+    expect(m.text).toMatch(/until entries close/);
+    expect(m.html).toContain(`/#/e/${e.slug}`);
+    // Entering the same classes again sends nothing.
+    ok(await mum.api('POST', `/v1/public/events/${e.slug}/entries`, { paddlerId: hine, classIds: [e.classes.K1W] }));
+    expect(net.slalom.mail.sent).toHaveLength(1);
+
+    const l = ok(await lead.api('GET', `/v1/events/${e.id}/entries`)).list;
+    const k1w = l.find((x: any) => x.classId === e.classes.K1W);
+    const moved = ok(await lead.api('PATCH', `/v1/events/${e.id}/entries/${k1w.id}`, { classId: e.classes['K1 Open'], version: k1w.version }));
+    expect(net.slalom.mail.last('hine@example.org')!.text).toMatch(/moved Hine Ngata from K1W to K1 Open at Email Race/);
+    const out = ok(await lead.api('PATCH', `/v1/events/${e.id}/entries/${k1w.id}`, { withdrawn: true, version: moved.version }));
+    expect(net.slalom.mail.last('hine@example.org')!.subject).toBe('Hine Ngata withdrawn: Email Race');
+    ok(await lead.api('PATCH', `/v1/events/${e.id}/entries/${k1w.id}`, { withdrawn: false, version: out.version }));
+    expect(net.slalom.mail.last('hine@example.org')!.subject).toBe('Hine Ngata is entered again: Email Race');
+    // Organisers' own entries (no account) send nothing; a failing mailer doesn't stop entering.
+    const n = net.slalom.mail.sent.length;
+    ok(await lead.api('POST', `/v1/events/${e.id}/entries`, { name: 'No Account', classId: e.classes.K1W }), 201);
+    expect(net.slalom.mail.sent).toHaveLength(n);
+    net.slalom.mail.failWith = new Error('SES is down');
+    try {
+      ok(await dad.api('POST', `/v1/public/events/${e.slug}/entries`, { paddlerId: tama, classIds: [e.classes['K1 Open']] }));
+    } finally { net.slalom.mail.failWith = null; }
+  });
+});

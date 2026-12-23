@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { CfnOutput, Stack, type StackProps } from 'aws-cdk-lib';
 import * as ecs from 'aws-cdk-lib/aws-ecs';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import type { Construct } from 'constructs';
 import { type LedgerEnv, repoPath, type Settings } from './config.js';
@@ -43,7 +44,7 @@ export class SlalomStack extends Stack {
     });
     const prefix = `apturo-slalom-${e.name}`;
     const logGroupName = `/apturo-slalom/${e.name}`;
-    const { logGroup, service, targetGroup } = appService(this, {
+    const { logGroup, task, service, targetGroup } = appService(this, {
       shared, prefix, logGroupName, container: 'slalom', port: 3200,
       repo: shared.slalomRepo, imageTag: props.imageTag, securityGroup: shared.slalomSg, host, priority: e.slalom.priority,
       environment: {
@@ -58,12 +59,23 @@ export class SlalomStack extends Stack {
         DATABASE_POOL_MAX: '3',
         // The deploy workflow checks /v1/info reports this before calling a deploy done.
         SLALOM_RELEASE: props.imageTag,
+        // Emails to paddlers (entered, changed by the organisers), with a quiet link to Apturo.
+        PROMOTION: 'apturo',
+        MAIL_TRANSPORT: 'ses',
+        MAIL_FROM: s.mailFrom,
+        AWS_SES_REGION: s.region,
       },
       secrets: {
         DATABASE_URL: ecs.Secret.fromSsmParameter(databaseUrl),
         LEDGER_KEY: ecs.Secret.fromSsmParameter(readToken),
       },
     });
+
+    task.addToTaskRolePolicy(new iam.PolicyStatement({
+      actions: ['ses:SendEmail', 'ses:SendRawEmail'],
+      // As the ledger's: SES also checks the sending identity's default configuration set.
+      resources: [`arn:aws:ses:${this.region}:${this.account}:identity/*`, `arn:aws:ses:${this.region}:${this.account}:configuration-set/*`],
+    }));
 
     const { waker, wakerUrl, sleeper } = wakeAndSleep(this, { shared, prefix, service, host, what: 'slalom app' });
     const { backups, task: backupTask } = nightlyBackup(this, {
