@@ -95,7 +95,8 @@ The image has the run sheet page in it (`SLALOM_WEB_DIR=/app/web`). Apturo's hos
 | `GET /v1/events/:id` | Everything for the run sheet: `{ event, points, classes, sets (with gates and sections), runs (each set in start order), historySeq }` |
 | `PATCH /v1/events/:id` | `{ field: name \| date \| timeZone, value, version }` |
 | `POST /v1/events/:id/live` | `{ setId \| null, version }`: make a set live, or stop |
-| `POST /v1/events/:id/points`, `PATCH /v1/points/:id`, `DELETE /v1/points/:id?version=` | Timing points: `{ name, role: start \| split \| finish, channels: [{ uploaderId, channel }] }`, channels in priority order. A new one goes in course order (a split before the finish). Removing one is refused while a boat has a time there |
+| `POST /v1/events/:id/points`, `PATCH /v1/points/:id`, `DELETE /v1/points/:id?version=` | Timing points: `{ name, role: start \| split \| finish, channels: [{ uploaderId, channel }] }`, channels in priority order. A new one goes in course order (a split before the first finish). A channel belongs to one timing point of a race (409 otherwise). Removing one is refused while a boat has a time there |
+| `GET /v1/events/:id/points/fired` | When each of the race's timing point channels last fired in the last three hours (`[{ uploaderId, channel, lastAt }]`, tests left out), for Setup's check that every channel works |
 | `POST /v1/events/:id/classes`, `PATCH /v1/classes/:id`, `DELETE /v1/classes/:id?version=` | Classes (K1W, C1M…). A class with runs in it can't be removed |
 | `POST /v1/events/:id/sets` | `{ name, course?: { gates: n \| [{ number, kind }], sections: [{ first, last }] }, copyFrom?: { setId, order: start \| reverse, bibs: keep \| fresh, firstBib } }`. Sections split the course in order and cover every gate |
 | `PATCH /v1/sets/:id`, `PUT /v1/sets/:id/course`, `DELETE /v1/sets/:id?version=` | A set's name and place; its course (`{ gates, sections, version }`); remove it (not while it's live) |
@@ -116,6 +117,7 @@ The image has the run sheet page in it (`SLALOM_WEB_DIR=/app/web`). Apturo's hos
 | `POST /v1/events/:id/undo` | Take back your own last change in the event |
 | `POST /v1/marks` | `{ runId, gate, value: 0 \| 2 \| 50 \| null, version, device?: shed \| phone }`: your mark (null takes it back). Your own mark's version: 0 if you haven't marked it |
 | `GET /v1/info/uploaders` | The ledger's uploaders this app can read, for choosing a timing point's channels, with the sites each is used at; signed in, each also says whether it's `yours` (you keep it in the ledger) |
+| `GET /v1/info/uploaders/:id/channels` | The channels an uploader has sent on lately (from the ledger) |
 | `GET /v1/info/sites` | The ledger's sites and their saved setups, for making a race from one |
 | `GET /v1/info/fired?after=` | Fire to identify: which uploaders and channels fired after seq `after` in the last two minutes (`{ fired: [{ seq, uploaderId, channel, receivedAt }], lastSeq }`), never their times, test impulses left out. Without `after`, just `lastSeq` to start from. Kept in memory |
 | `GET /v1/me` | `{ mode, person: { id, name, email, operator } \| null }` |

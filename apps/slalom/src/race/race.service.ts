@@ -12,7 +12,7 @@ import {
 import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { DB, type Db } from '../db/db.module.js';
-import { classes, events, gates, paddlers, runs, runTimes, sections, sets, timingPoints } from '../db/schema.js';
+import { classes, events, gates, impulses, paddlers, runs, runTimes, sections, sets, timingPoints } from '../db/schema.js';
 import { LedgerLink } from '../ledger-link.js';
 import { PenaltiesService } from '../penalties/penalties.service.js';
 import { ChangeBus } from '../times/bus.js';
@@ -238,16 +238,51 @@ export class RaceService {
 
   // ---------- timing points ----------
 
+  /** A channel belongs to one timing point of a race: refuse one another point already has. */
+  private async refuseTaken(tx: Tx, eventId: string, channels: { uploaderId: string; channel: string }[], except?: string): Promise<void> {
+    const seen = new Set<string>();
+    for (const c of channels) {
+      const k = `${c.uploaderId}|${c.channel}`;
+      if (seen.has(k)) throw new BadRequestException(`${c.channel} is listed twice`);
+      seen.add(k);
+    }
+    const others = (await tx.select().from(timingPoints).where(eq(timingPoints.eventId, eventId))).filter((p) => p.id !== except);
+    for (const c of channels) {
+      const p = others.find((o) => o.channels.some((x) => x.uploaderId === c.uploaderId && x.channel === c.channel));
+      if (p) throw new ConflictException({ message: `${c.channel} is already ${p.name}'s. Take it off ${p.name} first.` });
+    }
+  }
+
+  /**
+   * When each of a race's timing point channels last fired (in the last three hours, test impulses
+   * left out), for the setup's check that every one works.
+   */
+  async pointsFired(eventId: string): Promise<{ uploaderId: string; channel: string; lastAt: string }[]> {
+    await this.eventRow(this.db, eventId);
+    const pts = await this.db.select().from(timingPoints).where(eq(timingPoints.eventId, eventId));
+    const chans = pts.flatMap((p) => p.channels);
+    if (!chans.length) return [];
+    const ups = [...new Set(chans.map((c) => c.uploaderId))];
+    const rows = await this.db.select({ uploaderId: impulses.uploaderId, channel: impulses.channel, at: sql<string>`max(${impulses.receivedAt})` })
+      .from(impulses)
+      .where(and(inArray(impulses.uploaderId, ups), sql`${impulses.receivedAt} > now() - interval '3 hours'`, sql`not ('test' = any(${impulses.flags}))`))
+      .groupBy(impulses.uploaderId, impulses.channel);
+    return rows.filter((r) => chans.some((c) => c.uploaderId === r.uploaderId && c.channel === r.channel))
+      .map((r) => ({ uploaderId: r.uploaderId, channel: r.channel, lastAt: new Date(r.at).toISOString() }));
+  }
+
   async addPoint(eventId: string, actor: string, req: z.output<typeof CreatePointRequest>): Promise<TimingPoint> {
     await this.eventRow(this.db, eventId);
     return this.db.transaction(async (tx) => {
+      await this.refuseTaken(tx, eventId, req.channels);
       // In course order: a new start goes after the starts, a split after the splits (before the finish), a finish at the end.
       const order = { start: 0, split: 1, finish: 2 } as const;
       const have = await tx.select({ role: timingPoints.role, position: timingPoints.position }).from(timingPoints)
         .where(eq(timingPoints.eventId, eventId)).orderBy(asc(timingPoints.position));
-      const before = have.filter((x) => order[x.role] <= order[req.role]).at(-1);
-      const after = have.find((x) => x.position > (before?.position ?? -Infinity) && order[x.role] > order[req.role]);
-      const position = before && after ? (before.position + after.position) / 2 : after ? after.position - 1 : (have.at(-1)?.position ?? 0) + 1;
+      // Just before the first point that comes later on the course (a split before the first finish), else at the end.
+      const after = have.find((x) => order[x.role] > order[req.role]);
+      const before = after ? have.filter((x) => x.position < after.position).at(-1) : have.at(-1);
+      const position = before && after ? (before.position + after.position) / 2 : after ? after.position - 1 : (before?.position ?? 0) + 1;
       const [p] = await tx.insert(timingPoints).values({ eventId, name: req.name, role: req.role, channels: req.channels, position }).returning();
       await record(tx, { eventId, actor, reason: 'added' }, cellKey('point', p!.id), null, { name: req.name, role: req.role, channels: req.channels }, 1);
       return toPoint(p!);
@@ -267,7 +302,10 @@ export class RaceService {
         : c.field === 'channels' ? check(z.array(ChannelRef).max(8), c.value)
           : c.field === 'position' ? check(z.number(), c.value)
             : (() => { throw new BadRequestException('A timing point\'s name, role, channels or position can be changed'); })();
-    await this.db.transaction((tx) => writeCell(tx, { eventId: p.eventId, actor }, 'point', id, c.field, value, c.version, `${p.name}'s ${c.field}`));
+    await this.db.transaction(async (tx) => {
+      if (c.field === 'channels') await this.refuseTaken(tx, p.eventId, value as { uploaderId: string; channel: string }[], id);
+      await writeCell(tx, { eventId: p.eventId, actor }, 'point', id, c.field, value, c.version, `${p.name}'s ${c.field}`);
+    });
     return toPoint(await this.pointRow(id));
   }
 

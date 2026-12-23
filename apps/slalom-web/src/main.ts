@@ -6,7 +6,7 @@
  * fetches it again whenever the app says something changed.
  */
 import './style.css';
-import type { FiredResponse, ReadableSite, ReadableUploader } from '@apturo-timing/ledger-client';
+import type { FiredResponse, ReadableSite, ReadableUploader, UploaderChannels } from '@apturo-timing/ledger-client';
 import {
   type EventDetail, type EventPeople, type EventSummary, type GateResult, type Me, type Marker, type PenaltyMark, type PenaltyValue, type RecoverList, type Run,
   type RunResult, type RunSet, type RunTime, SlalomClient, SlalomError, type TimingPoint,
@@ -434,6 +434,10 @@ function render() {
   const v = view();
   const e = ev.event;
   const led = info?.ledger;
+  // Keep typing undisturbed when the page is redrawn (live changes arrive at any moment).
+  const focus = document.activeElement as HTMLInputElement | null;
+  const focusId = focus?.id && app.contains(focus) && /^(INPUT|TEXTAREA)$/.test(focus.tagName) ? focus.id : null;
+  const caret = focusId ? [focus!.selectionStart, focus!.selectionEnd] as const : null;
   const ledger = led ? `<span class="flex items-center gap-2 text-sm text-muted" title="${esc(led.problem ?? led.url)}"><span class="dot" style="background:${led.canRead ? 'var(--ap-success)' : 'var(--ap-danger)'}"></span>${led.canRead ? 'Ledger connected' : 'Ledger not connected'}</span>` : '';
   app.innerHTML = `${bar(`<span class="text-sm text-muted">${esc(e.name)}${e.date ? ` · ${esc(e.date)}` : ''}</span>${ledger}<button id="setupB" class="tab${showSetup ? ' cur' : ''}">Setup</button><button id="undoB" title="Take back your own last change (Ctrl+Z)">Undo</button>`)}
   <div class="mx-auto flex max-w-[1680px] flex-col gap-4 px-6 py-5">
@@ -442,6 +446,11 @@ function render() {
     ${showSetup ? setup(v) : ''}
   </div>`;
   window.scrollTo(0, y);
+  if (focusId) {
+    const b = document.getElementById(focusId) as HTMLInputElement | null;
+    b?.focus({ preventScroll: true });
+    if (b && caret && caret[0] !== null) try { b.setSelectionRange(caret[0], caret[1]); } catch { /* not a text box */ }
+  }
   const w2 = document.querySelector<HTMLElement>('.sheet');
   if (w2) w2.scrollLeft = sx;
   tick();
@@ -582,12 +591,8 @@ function setup(v: View | null): string {
   if (sites === null) void loadSites();
   const course = v ? `<form id="courseF" class="flex flex-col gap-2"><h3 class="font-semibold">${esc(v.set.name)}'s course</h3><div class="flex flex-wrap gap-3"><label class="f">Gates<input id="cGates" type="number" min="0" max="40" value="${v.set.gates.length}" style="width:90px"></label><label class="f grow">Sections<input id="cSecs" placeholder="1-4, 5-8, 9-12 (optional)" value="${esc(v.set.sections.map((s) => `${s.first}-${s.last}`).join(', '))}"></label></div><p class="q">Sections are the gates each judge can see. Leave blank for one.</p><div><button>Save course</button></div></form>` : '';
   const paste = v ? `<form id="pasteF" class="flex flex-col gap-2"><h3 class="font-semibold">Add to ${esc(v.set.name)}'s start list</h3><p class="q">Paste from Excel with a header row: <b>Bib, Name, Club, Class, Start</b> (and Run for a label such as Rerun). Bibs are optional: boats without one are numbered after the highest bib. Lines already in the list are skipped. A paddler racing two classes is two lines.</p><textarea id="pasteT" placeholder="Bib	Name	Club	Class	Start&#10;11	Aroha Ngata	Hutt	K1W	10:12"></textarea><div><button class="on">Add</button></div></form>` : '';
-  return `<section class="panel flex flex-col gap-5" aria-label="Setup">
-    ${timingSetup()}
-    ${course}${paste}
-    ${ev.classes.length ? `<div class="text-sm"><span class="q">Classes:</span> ${ev.classes.map((c) => `<span class="cl">${esc(c.name)}</span>`).join(' ')}</div>` : ''}
-    ${mode === 'network' ? peopleHtml() : ''}
-  </section>`;
+  const rest = `${course}${paste}${ev.classes.length ? `<div class="text-sm"><span class="q">Classes:</span> ${ev.classes.map((c) => `<span class="cl">${esc(c.name)}</span>`).join(' ')}</div>` : ''}${mode === 'network' ? peopleHtml() : ''}`;
+  return `${timingSetup()}${rest.trim() ? `<section class="panel flex flex-col gap-5" aria-label="Setup">${rest}</section>` : ''}`;
 }
 
 // ---------- people (network mode) ----------
@@ -675,111 +680,365 @@ async function loadSites(andRender = true) {
 }
 
 type PointRole = 'start' | 'split' | 'finish';
+type Chan = { uploaderId: string; channel: string };
+const ROLE_NAME: Record<PointRole, string> = { start: 'Start', split: 'Split', finish: 'Finish' };
 /**
  * What each channel of a timing point is, in priority order, whatever the device: main (a beam, a
- * phone's line…), backup (a second beam…) and manual (a push button, a tap…).
+ * phone's line…), backup (a second sensor), manual (a push button, a tap…).
  */
-const SLOTS: Record<PointRole, string[]> = { start: ['Main', 'Backup', 'Manual'], split: ['Main'], finish: ['Main', 'Backup', 'Manual'] };
-const SLOT_HINT = ['A beam, a phone\'s line or any sensor: the time used first', 'A second sensor, used if the main one misses', 'A push button or a tap, used if both miss'];
-const ROLE_NAME: Record<PointRole, string> = { start: 'Start', split: 'Split', finish: 'Finish' };
-interface Draft { name: string; role: PointRole; slots: { uploaderId: string; channel: string }[] }
-const freshDraft = (role: PointRole = 'start'): Draft => ({ name: '', role, slots: SLOTS[role].map(() => ({ uploaderId: '', channel: '' })) });
-/** The timing point being added by hand: kept here, as the page is redrawn whenever the race changes. */
-let draft = freshDraft();
-/** Text to find an uploader that isn't yours or used at this site. */
-let findUp = '';
-/** Waiting for a channel to fire, to fill in this slot. */
-let listening: { slot: number; after: string; until: number } | null = null;
+const KIND_LABEL = ['Main', 'Backup', 'Manual'];
+const KIND_HINT = ['A beam, a phone\'s line or any sensor: the time used first', 'A second sensor, used if the main one misses', 'A push button or a tap, used if both miss'];
+const MAX_CHANNELS = 3;
+/** A channel ticks off if it fired this recently. */
+const CHECK_MS = 3 * 3600_000;
+/** Listening for a channel to fire stops after this long with nothing new. */
+const LISTEN_MS = 120_000;
 
+/** The timing point being added or edited in the side panel (null: nothing chosen yet). */
+interface Draft { pointId: string | null; role: PointRole; name: string; channels: Chan[] }
+let td: Draft | null = null;
+/** Listening for fires (to fill the draft) until this time. */
+let armedUntil = 0;
+/** When each uploader's channel last fired: `${uploaderId}|${channel}` → ISO time. */
+const lastFired = new Map<string, string>();
+/** The race and seq the fired poll is following. */
+let firedFor = '';
+let firedSeq: string | null = null;
+let firedTimer: number | undefined;
+/** Channels each uploader has sent on lately, from the ledger (missing: not asked yet). */
+const chanCache = new Map<string, string[]>();
+/** Uploaders found with "Find another uploader", shown as cards too. */
+const extraUps = new Set<string>();
+let finding = false;
+let findText = '';
+/** The uploader card whose "Other…" box is open. */
+let otherFor: string | null = null;
+
+const ck = (c: Chan) => `${c.uploaderId}|${c.channel}`;
 const upName = (id: string) => uploaders?.find((u) => u.id === id)?.name ?? `${id.slice(0, 8)}…`;
+const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+const pointOf = (c: Chan) => ev?.points.find((p) => p.channels.some((x) => ck(x) === ck(c)));
+const freshFire = (c: Chan) => { const t = lastFired.get(ck(c)); return !!t && Date.now() - Date.parse(t) < CHECK_MS; };
+const clockOf = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour12: false, ...(ev?.event.timeZone ? { timeZone: ev.event.timeZone } : {}) });
 
-/** An uploader list with yours first, then those used at this race's site, then the rest (newest first, found by name). */
-function upOptions(selected: string): string {
+function defaultName(role: PointRole, except: string | null = null): string {
+  const same = (ev?.points ?? []).filter((p) => p.role === role && p.id !== except).length;
+  return role === 'split' ? `Split ${same + 1}` : same ? `${ROLE_NAME[role]} ${same + 1}` : ROLE_NAME[role];
+}
+/** What to add next: a start, then a finish, then splits. */
+const nextRole = (): PointRole => (!ev?.points.some((p) => p.role === 'start') ? 'start' : !ev.points.some((p) => p.role === 'finish') ? 'finish' : 'split');
+function startAdd(role: PointRole) {
+  const keep = td && !td.pointId ? td.channels : [];
+  const named = td && !td.pointId && td.name !== defaultName(td.role) ? td.name : defaultName(role);
+  td = { pointId: null, role, name: named, channels: keep };
+  arm();
+}
+function arm() { armedUntil = Date.now() + LISTEN_MS; }
+const armed = () => !!td && Date.now() < armedUntil;
+
+/** The uploaders shown as cards (and listened to): this race's, yours, the site's, found ones; in local mode, any online. */
+function cardUploaders(): ReadableUploader[] {
   const all = uploaders ?? [];
+  const inRace = new Set((ev?.points ?? []).flatMap((p) => p.channels.map((c) => c.uploaderId)));
+  for (const c of td?.channels ?? []) inRace.add(c.uploaderId);
   const siteId = ev?.event.siteId;
-  const yours = all.filter((u) => u.yours);
-  const here = all.filter((u) => !u.yours && siteId && u.siteIds.includes(siteId));
-  const f = findUp.trim().toLowerCase();
-  const others = all.filter((u) => !yours.includes(u) && !here.includes(u))
-    .filter((u) => u.id === selected || !f || `${u.name} ${u.device ?? ''} ${u.description ?? ''}`.toLowerCase().includes(f))
-    .sort((a, b) => (b.lastImpulseAt ?? '').localeCompare(a.lastImpulseAt ?? ''))
-    .slice(0, 40);
-  const opt = (u: ReadableUploader) => `<option value="${u.id}"${u.id === selected ? ' selected' : ''}>${esc(u.name)}${u.device ? ` (${esc(u.device)})` : ''}</option>`;
-  const group = (label: string, list: ReadableUploader[]) => (list.length ? `<optgroup label="${esc(label)}">${list.map(opt).join('')}</optgroup>` : '');
-  return `<option value=""${selected ? '' : ' selected'}>Choose an uploader</option>${group('Yours', yours)}${group(`Used at ${ev?.event.siteName ?? 'this site'}`, here)}${group(yours.length || here.length ? 'Other uploaders' : 'Uploaders', others)}`;
+  const show = all.filter((u) => u.kind !== 'manual' && (inRace.has(u.id) || u.yours || extraUps.has(u.id) || (siteId && u.siteIds.includes(siteId)) || (mode !== 'network' && u.online)));
+  const rank = (u: ReadableUploader) => (inRace.has(u.id) ? 0 : u.yours ? 1 : extraUps.has(u.id) ? 2 : 3);
+  return show.sort((a, b) => rank(a) - rank(b) || natural(a.name, b.name));
+}
+
+function channelsOf(u: ReadableUploader): string[] {
+  if (!chanCache.has(u.id)) { chanCache.set(u.id, []); void loadChannels(u.id); }
+  const set = new Set(chanCache.get(u.id));
+  for (const p of ev?.points ?? []) for (const c of p.channels) if (c.uploaderId === u.id) set.add(c.channel);
+  for (const s of sites ?? []) for (const cfg of s.configs) for (const col of cfg.columns) for (const c of col.channels) if (c.uploaderId === u.id) set.add(c.channel);
+  for (const c of td?.channels ?? []) if (c.uploaderId === u.id) set.add(c.channel);
+  for (const k of lastFired.keys()) { const [id, ch] = k.split('|'); if (id === u.id && ch) set.add(ch); }
+  set.delete('TEST');
+  return [...set].sort(natural);
+}
+async function loadChannels(id: string) {
+  try {
+    const r = await fetch(`/v1/info/uploaders/${id}/channels`);
+    if (r.ok) chanCache.set(id, ((await r.json()) as UploaderChannels).channels.map((c) => c.channel));
+  } catch { /* offered once it fires */ }
+  renderTiming();
+}
+
+/** Follow what fires while Setup is open: ticks the race's channels, and fills the draft while listening. */
+function followFired() {
+  if (firedFor !== evId) {
+    firedFor = evId; firedSeq = null; lastFired.clear(); td = null; armedUntil = 0; extraUps.clear(); chanCache.clear(); finding = false; otherFor = null;
+    const id = evId;
+    void fetch(`/v1/events/${id}/points/fired`).then((r) => (r.ok ? r.json() : [])).then((list: { uploaderId: string; channel: string; lastAt: string }[]) => {
+      if (firedFor !== id) return;
+      for (const f of list) if (!lastFired.has(ck(f))) lastFired.set(ck(f), f.lastAt);
+      renderTiming();
+    }).catch(() => undefined);
+  }
+  if (firedTimer !== undefined) return;
+  const tick = async () => {
+    firedTimer = undefined;
+    // Closed: start afresh next time, rather than catching up on what fired meanwhile.
+    if (!showSetup || !ev || firedFor !== evId) { firedSeq = null; return; }
+    try {
+      const r = await (await backgroundFetch(`/v1/info/fired${firedSeq ? `?after=${firedSeq}` : ''}`)).json() as FiredResponse;
+      if (firedSeq !== null && r.fired.length) onFired(r.fired);
+      firedSeq = r.lastSeq;
+    } catch { /* try again next time */ }
+    if (td && armedUntil && Date.now() >= armedUntil) { armedUntil = 0; renderTiming(); }
+    firedTimer = window.setTimeout(() => void tick(), document.hidden ? 5000 : 1200);
+  };
+  firedTimer = window.setTimeout(() => void tick(), 300);
+}
+
+function onFired(fired: FiredResponse['fired']) {
+  let changed = false;
+  const shown = new Set(cardUploaders().map((u) => u.id));
+  const added: string[] = [];
+  for (const f of fired) {
+    if (f.channel === 'TEST') continue;
+    lastFired.set(ck(f), f.receivedAt);
+    if (shown.has(f.uploaderId)) changed = true;
+    const used = pointOf(f);
+    if (used && used.id !== td?.pointId) continue;
+    if (!armed() || !shown.has(f.uploaderId) || !td) continue;
+    if (td.channels.some((c) => ck(c) === ck(f)) || td.channels.length >= MAX_CHANNELS) continue;
+    td.channels.push({ uploaderId: f.uploaderId, channel: f.channel });
+    added.push(`${KIND_LABEL[td.channels.length - 1]}: ${upName(f.uploaderId)} ${f.channel}`);
+    arm();
+  }
+  if (added.length) note(`Got it. ${added.join('; ')}.`);
+  if (changed) renderTiming();
+}
+
+/** Redraw just the timing section, keeping the focus and the caret where they were. */
+function renderTiming() {
+  const el = document.getElementById('timing');
+  if (!el || !ev) return;
+  const a = document.activeElement as HTMLInputElement | null;
+  const id = a?.id && el.contains(a) ? a.id : null;
+  const caret = id ? [a!.selectionStart, a!.selectionEnd] as const : null;
+  el.outerHTML = timingSetup();
+  if (id) {
+    const b = document.getElementById(id) as HTMLInputElement | null;
+    b?.focus();
+    if (b && caret && caret[0] !== null) try { b.setSelectionRange(caret[0], caret[1]); } catch { /* not a text box */ }
+  }
+}
+
+function tchip(c: Chan, i: number, opts: { fired?: boolean; remove?: boolean } = {}): string {
+  const k = Math.min(i, 2);
+  const fired = opts.fired ?? freshFire(c);
+  return `<span class="tchip${fired ? '' : ' wait'}" title="${esc(KIND_HINT[k]!)}. ${esc(upName(c.uploaderId))}">${KIND_LABEL[k]} <b class="mono">${esc(c.channel)}</b>${opts.remove ? '' : fired ? '<span class="ok" aria-label="fired">✓</span>' : '<span class="nf">not fired yet</span>'}${opts.remove ? `<button type="button" class="x" data-td-rm="${esc(ck(c))}" aria-label="Take ${esc(c.channel)} off">×</button>` : ''}</span>`;
 }
 
 function timingSetup(): string {
   if (!ev) return '';
+  followFired();
   const e = ev.event;
-  const where = e.siteName
-    ? `<p class="q">At <b class="text-ink">${esc(e.siteName)}</b>${e.configName ? `, timing from its setup <b class="text-ink">${esc(e.configName)}</b> (version ${e.configVersion})` : ''}.</p>`
-    : '';
-  const points = ev.points.length
-    ? `<ul class="flex flex-col gap-1">${ev.points.map((p) => `<li class="flex flex-wrap items-center gap-3 text-sm"><b>${esc(p.name)}</b><span class="q">${p.role}</span><span>${p.channels.map((c, i) => `<span title="${esc(SLOTS[p.role]?.[i] ?? 'Channel')}">${esc(upName(c.uploaderId))} ${esc(c.channel)}</span>`).join(' › ') || '<span class="q">no channels</span>'}</span><button class="tab" data-pt-rm="${p.id}" title="Not while a boat has a time here">Remove</button></li>`).join('')}</ul>`
-    : '<p class="q">No timing points yet: a start and a finish (and any splits), each with its channels in priority order.</p>';
+  const pts = ev.points;
+  const sub = e.siteName
+    ? `${esc(e.siteName)}${e.configName ? `, using its “${esc(e.configName)}” setup (version ${e.configVersion})` : ''}`
+    : pts.length ? 'Set up by hand' : '';
+  const all = pts.flatMap((p) => p.channels.map((c) => ({ c, p })));
+  const done = all.filter((x) => freshFire(x.c));
+  const left = all.filter((x) => !freshFire(x.c));
+  const bar = !all.length ? '' : left.length
+    ? `<div class="tbar"><b class="mono">${done.length}/${all.length}</b><span>channels have fired. Still to check: ${left.map((x) => `${esc(x.p.name)} ${esc(x.c.channel)}`).join(', ')}. Make each one fire and it ticks off here.</span></div>`
+    : `<div class="tbar ok"><b class="mono">${all.length}/${all.length}</b><span>Every channel has fired in the last three hours.</span></div>`;
+  const rows = pts.map((p) => {
+    const last = p.channels.map((c) => lastFired.get(ck(c))).filter((t): t is string => !!t).sort().at(-1);
+    const ups = [...new Set(p.channels.map((c) => upName(c.uploaderId)))].map(esc).join(' + ');
+    const editing = td?.pointId === p.id;
+    const roleTag = p.role === 'split' || !p.name.toLowerCase().startsWith(p.role) ? `<span class="q">${ROLE_NAME[p.role]}</span>` : '';
+    return `<li class="trow${editing ? ' editing' : ''}"><span class="tmark ${p.role === 'split' ? 'ci' : 'sq'}" aria-hidden="true"></span>
+      <div class="tname"><b>${esc(p.name)}</b>${roleTag}</div>
+      <div class="tchs"><div class="flex flex-wrap gap-2">${p.channels.map((c, i) => tchip(c, i)).join('') || '<span class="q">No channels yet</span>'}</div>
+        ${p.channels.length ? `<div class="q">${ups}${last ? ` · last fired ${clockOf(last)}` : ''}</div>` : ''}</div>
+      <button type="button" class="tedit${editing ? ' on' : ''}" data-td-edit="${p.id}">${editing ? 'Editing' : 'Edit'}</button></li>`;
+  }).join('');
   const setups = (sites ?? []).filter((s) => s.configs.length);
-  const fromSite = ev.points.length ? '' : sites === null ? '<p class="q">Looking for sites in the ledger…</p>' : setups.length
-    ? `<form id="siteF" class="flex flex-wrap items-end gap-3"><label class="f grow">Use a site's setup<select id="siteSel">${setups.map((s) => `<optgroup label="${esc(s.name)}">${s.configs.map((c) => `<option value="${s.id}|${c.id}"${e.siteId === s.id && e.configId === c.id ? ' selected' : ''}>${esc(s.name)} · ${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select></label><button class="on">Use it</button></form>
-      <p class="q">Brings the start, splits and finish with their uploaders and channels, as saved for the site in the ledger. Or add them by hand below.</p>`
-    : '<p class="q">No site in the ledger has a saved setup yet (Sites, in the ledger\'s console). Add the timing points by hand below.</p>';
-  const slots = SLOTS[draft.role];
-  const hand = `<form id="pointF" class="flex flex-col gap-3 border-t border-line pt-3">
-    <h4 class="font-semibold">Add a timing point</h4>
-    <div class="flex flex-wrap items-end gap-3"><label class="f">What<select id="pRole">${(['start', 'split', 'finish'] as PointRole[]).map((r) => `<option value="${r}"${draft.role === r ? ' selected' : ''}>${ROLE_NAME[r]}</option>`).join('')}</select></label><label class="f">Name<input id="pName" maxlength="40" placeholder="${ROLE_NAME[draft.role]}" value="${esc(draft.name)}" style="width:150px"></label><label class="f grow">Find another uploader<input id="pFind" placeholder="Its name or device, if it isn't listed" value="${esc(findUp)}"></label></div>
-    ${slots.map((label, i) => {
-      const sl = draft.slots[i]!;
-      const fire = listening?.slot === i
-        ? `<span class="flex items-center gap-2 text-sm"><span class="spin"></span>Now make it fire…</span><button type="button" data-fire-stop>Cancel</button>`
-        : `<button type="button" data-fire="${i}" title="Then make it fire (break the beam, press the button, cross the phone's line…): the app finds which uploader and channel it is">Fire to set</button>`;
-      return `<div class="flex flex-wrap items-end gap-3"><span class="w-28 pb-2 text-sm" title="${esc(SLOT_HINT[i] ?? '')}">${label}${i ? ' <span class="q">(if any)</span>' : ''}</span><label class="f">Uploader<select data-slot-up="${i}">${upOptions(sl.uploaderId)}</select></label><label class="f">Channel<input data-slot-ch="${i}" maxlength="8" placeholder="C${i}" value="${esc(sl.channel)}" style="width:80px"></label>${fire}</div>`;
-    }).join('')}
-    <p class="q"><b>Main</b> is the time used first (a beam, a phone's line…), <b>Backup</b> a second sensor if the main one misses, <b>Manual</b> a push button or a tap if both miss. <b>Fire to set:</b> press it, then make that channel fire: break the beam, press the button, cross the phone's line or tap. The app sees which uploader and channel fired. When a main sensor and its backup fire together, both are filled in; swap them if they're the wrong way round.</p>
-    ${uploaders !== null && !uploaders.length ? '<p class="q">This app can\'t read any uploaders yet. Check the ledger link: in network mode it needs a read-only key from the ledger\'s Connected apps.</p>' : ''}
-    <div><button class="on">Add ${esc(draft.name.trim() || ROLE_NAME[draft.role])}</button></div>
-  </form>`;
-  return `<div class="flex flex-col gap-3"><h3 class="font-semibold">Timing points</h3>${where}${points}${fromSite}${hand}</div>`;
+  const fromSite = pts.length ? '' : sites === null ? '<p class="q">Looking for sites in the ledger…</p>' : setups.length
+    ? `<form id="siteF" class="panel flex flex-col gap-3"><b>Use a site's setup</b><div class="flex flex-wrap items-end gap-3"><select id="siteSel" class="grow" aria-label="Site's setup">${setups.map((s) => `<optgroup label="${esc(s.name)}">${s.configs.map((c) => `<option value="${s.id}|${c.id}"${e.siteId === s.id && e.configId === c.id ? ' selected' : ''}>${esc(s.name)} · ${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select><button class="on">Use it</button></div><p class="q">Brings the start, splits and finish with their uploaders and channels, as saved for the site in the ledger. Or add them one at a time.</p></form>`
+    : '<p class="q">No site in the ledger has a saved setup yet (Sites, in the ledger\'s console). Add the timing points one at a time.</p>';
+  const list = pts.length
+    ? `${bar}<ol class="tlist">${rows}</ol><p class="q">In the order boats reach them. If the main channel misses a boat, the backup's time is used, then the manual one.</p>`
+    : `<p class="q">No timing points yet: a start and a finish, and any splits between them.</p>${fromSite}`;
+  return `<section id="timing" class="tgrid" aria-label="Timing points">
+    <div class="flex min-w-0 flex-col gap-4">
+      <div><h2 class="font-display text-[28px] font-bold leading-tight">Timing points</h2>${sub ? `<p class="text-muted">${sub}</p>` : ''}</div>
+      ${list}
+    </div>
+    <aside class="flex min-w-0 flex-col gap-4">${panel()}${cards()}</aside>
+  </section>`;
 }
 
-function stopListening() { listening = null; }
+function panel(): string {
+  const editing = td?.pointId ? ev?.points.find((p) => p.id === td!.pointId) : undefined;
+  if (td?.pointId && !editing) td = null;
+  const has = (r: PointRole) => !!ev?.points.some((p) => p.role === r && p.id !== td?.pointId);
+  const tabs = (['start', 'split', 'finish'] as PointRole[]).map((r) => {
+    const set = !editing && r !== 'split' && has(r);
+    return `<button type="button" class="seg${td?.role === r ? ' cur' : ''}" data-td-role="${r}"${set ? ' title="This race has one already: add another only if you need it"' : ''}>${ROLE_NAME[r]}${set ? ' <span class="set">(set)</span>' : ''}</button>`;
+  }).join('');
+  const head = `<div class="flex items-center justify-between gap-3"><h3 class="font-display text-xl font-bold">${editing ? `Edit ${esc(editing.name)}` : 'Add a timing point'}</h3>${td ? '<button type="button" data-td-cancel>Cancel</button>' : ''}</div>`;
+  if (!td) {
+    return `<div class="panel tpanel flex flex-col gap-3">${head}<div class="segs">${tabs}</div><p class="q">Choose what to add, then make its channel fire (break the beam, press the button, cross the phone's line…), or pick a free channel below.</p></div>`;
+  }
+  const full = td.channels.length >= MAX_CHANNELS;
+  const listen = full ? ''
+    : armed()
+      ? `<div class="tlisten"><span class="pulse" aria-hidden="true"></span><b>${td.channels.length ? `Now its ${KIND_LABEL[td.channels.length]!.toLowerCase()} channel, if it has one` : 'Make it fire'}</b><span class="q">Break the beam, press the button or cross the phone's line. Listening to every uploader below. If a backup fires with it, both are filled in.</span></div>`
+      : `<div class="tlisten off"><b>Not listening</b><span class="q">Nothing is picked up until you ask.</span><button type="button" data-td-listen>Listen for a channel</button></div>`;
+  const chans = td.channels.length
+    ? `<div class="flex flex-wrap gap-2">${td.channels.map((c, i) => tchip(c, i, { remove: true })).join('')}</div><p class="q">${[...new Set(td.channels.map((c) => upName(c.uploaderId)))].map(esc).join(' + ')}. Main first; to change the order, take channels off and add them again.</p>`
+    : '';
+  const changed = !!editing && (td.name.trim() !== editing.name || td.role !== editing.role || JSON.stringify(td.channels) !== JSON.stringify(editing.channels));
+  const at = editing ? ev!.points.findIndex((p) => p.id === editing.id) : -1;
+  const actions = editing
+    ? `<div class="flex flex-wrap gap-2"><button class="on"${changed ? '' : ' disabled'}>Save</button><button type="button" data-td-move="-1"${at > 0 ? '' : ' disabled'} title="Boats reach it sooner">↑ Earlier</button><button type="button" data-td-move="1"${at < ev!.points.length - 1 ? '' : ' disabled'} title="Boats reach it later">↓ Later</button><span class="flex-1"></span><button type="button" class="danger" data-td-remove title="Not while a boat has a time here">Remove</button></div>`
+    : `<div><button class="on"${td.channels.length ? '' : ' disabled'}>Add ${esc(td.name.trim() || defaultName(td.role))}</button></div>`;
+  return `<form id="tdF" class="panel tpanel flex flex-col gap-3">${head}<div class="segs">${tabs}</div>${listen}${chans}
+    <label class="f">Name<input id="tdName" maxlength="40" value="${esc(td.name)}" placeholder="${esc(defaultName(td.role, td.pointId))}" autocomplete="off"></label>${actions}</form>`;
+}
 
-/** Fire to set: wait (up to two minutes) for a channel to fire, and fill in the slot from what fired. */
-async function listenFor(slot: number) {
-  let after: string;
-  try { after = ((await (await fetch('/v1/info/fired')).json()) as FiredResponse).lastSeq; } catch { note('Can\'t listen for the uploaders right now. Try again in a moment.', true); return; }
-  const me = { slot, after, until: Date.now() + 120_000 };
-  listening = me;
-  render();
-  let firstAt = 0;
-  for (;;) {
-    await new Promise((ok) => setTimeout(ok, 700));
-    if (listening !== me) return;
-    if (Date.now() > me.until) { listening = null; note('Nothing fired in two minutes. Check the device is on and its uploader is running.', true); render(); return; }
-    let r: FiredResponse;
-    try { r = await (await fetch(`/v1/info/fired?after=${me.after}`)).json() as FiredResponse; } catch { continue; }
-    if (!r.fired.length) continue;
-    // A main sensor and its backup (two beams in one housing) fire together: wait a moment to catch both.
-    if (!firstAt) { firstAt = Date.now(); continue; }
-    if (Date.now() - firstAt < 1200) continue;
-    listening = null;
-    const taken = (u: string, c: string) => draft.slots.some((s, i) => i !== slot && s.uploaderId === u && s.channel === c);
-    const seen = new Set<string>();
-    const got = r.fired.filter((f) => !taken(f.uploaderId, f.channel) && !seen.has(`${f.uploaderId}|${f.channel}`) && seen.add(`${f.uploaderId}|${f.channel}`));
-    if (!got.length) { note('That channel is already in this timing point. Fire the next one.', true); render(); return; }
-    if (got.some((f) => !uploaders?.some((u) => u.id === f.uploaderId))) await loadUploaders();
-    const filled: string[] = [];
-    let i = slot;
-    for (const f of got) {
-      while (i < draft.slots.length && i !== slot && draft.slots[i]!.channel) i++;
-      if (i >= draft.slots.length) break;
-      draft.slots[i] = { uploaderId: f.uploaderId, channel: f.channel };
-      filled.push(`${SLOTS[draft.role][i]}: ${upName(f.uploaderId)} ${f.channel}`);
-      i++;
-    }
-    note(`Got it. ${filled.join('; ')}.`);
-    render();
+function cards(): string {
+  const ups = cardUploaders();
+  const cell = (u: ReadableUploader, ch: string) => {
+    const c = { uploaderId: u.id, channel: ch };
+    const mine = td?.channels.some((x) => ck(x) === ck(c));
+    const p = pointOf(c);
+    const elsewhere = p && p.id !== td?.pointId;
+    const label = mine ? (td?.pointId ? esc(td.name.trim() || 'This one') : 'Adding') : p ? esc(p.name) : 'Free';
+    return `<button type="button" class="chc ${mine ? 'sel' : elsewhere ? 'used' : p ? 'used' : 'free'}" data-td-pick="${esc(ck(c))}"${elsewhere ? ` disabled title="${esc(p!.name)}'s"` : ''}><span class="mono">${esc(ch)}</span><span class="truncate">${label}</span></button>`;
+  };
+  const card = (u: ReadableUploader) => {
+    const chs = channelsOf(u);
+    const other = otherFor === u.id
+      ? `<form class="chc other" data-td-other="${u.id}"><input id="tdOther" maxlength="8" placeholder="C9" aria-label="Channel" autocomplete="off"></form>`
+      : `<button type="button" class="chc add" data-td-otherb="${u.id}"><span class="mono">+</span><span>Other…</span></button>`;
+    return `<div class="panel flex flex-col gap-3"><div class="flex items-center justify-between gap-2"><b class="truncate" title="${esc(u.device ?? '')}">${esc(u.name)}</b><span class="flex items-center gap-2 text-sm ${u.online ? 'text-success' : 'text-subtle'}"><span class="dot" style="background:${u.online ? 'var(--ap-success)' : 'var(--ap-ink-subtle)'}"></span>${u.online ? 'Online' : 'Offline'}</span></div>
+      ${chs.length ? '' : '<p class="q">No channels sent yet. Make it fire, or type one.</p>'}
+      <div class="grid grid-cols-3 gap-2">${chs.map((ch) => cell(u, ch)).join('')}${other}</div></div>`;
+  };
+  const f = findText.trim().toLowerCase();
+  const shown = new Set(ups.map((u) => u.id));
+  const found = finding ? (uploaders ?? []).filter((u) => u.kind !== 'manual' && !shown.has(u.id) && (!f || `${u.name} ${u.device ?? ''} ${u.description ?? ''}`.toLowerCase().includes(f)))
+    .sort((a, b) => (b.lastImpulseAt ?? '').localeCompare(a.lastImpulseAt ?? '')).slice(0, 12) : [];
+  const find = finding
+    ? `<div class="panel flex flex-col gap-2"><input id="tdFind" placeholder="Name or device" value="${esc(findText)}" aria-label="Find an uploader" autocomplete="off"><div id="tdFound" class="flex flex-col gap-2">${foundList(found)}</div><button type="button" data-td-find>Close</button></div>`
+    : '<button type="button" class="w-full" data-td-find>Find another uploader</button>';
+  const none = uploaders !== null && !uploaders.length ? '<p class="q">This app can\'t read any uploaders yet. Check the ledger link: in network mode it needs a read-only key from the ledger\'s Connected apps.</p>' : '';
+  return `${ups.length ? '<h3 class="font-display text-xl font-bold">Or pick a free channel</h3>' : ''}${ups.map(card).join('')}${none}${find}`;
+}
+const foundList = (found: ReadableUploader[]) => found.map((u) => `<button type="button" class="found" data-td-found="${u.id}"><b>${esc(u.name)}</b>${u.device ? ` <span class="q">${esc(u.device)}</span>` : ''}${u.online ? ' <span class="text-sm text-success">● online</span>' : ''}</button>`).join('') || '<p class="q">None found.</p>';
+
+async function saveDraft() {
+  if (!td || !ev) return;
+  const d = td;
+  const name = d.name.trim() || defaultName(d.role, d.pointId);
+  if (!d.pointId) {
+    const ok = await act([], (c) => c.addPoint(evId, { name, role: d.role, channels: d.channels }), `${name} added.`);
+    if (ok) { td = null; armedUntil = 0; render(); }
     return;
   }
+  const p = ev.points.find((x) => x.id === d.pointId);
+  if (!p) return;
+  const ok = await act([], async (c) => {
+    let v = p.version;
+    if (name !== p.name) v = (await c.changePoint(p.id, { field: 'name', value: name, version: v })).version;
+    if (d.role !== p.role) v = (await c.changePoint(p.id, { field: 'role', value: d.role, version: v })).version;
+    if (JSON.stringify(d.channels) !== JSON.stringify(p.channels)) await c.changePoint(p.id, { field: 'channels', value: d.channels, version: v });
+  }, `${name} saved.`);
+  if (ok) { td = null; armedUntil = 0; render(); }
+}
+
+/** Clicks in the timing section. True if it was one. */
+function timingClick(btn: HTMLElement): boolean {
+  const d = btn.dataset;
+  if (d.tdRole) {
+    const role = d.tdRole as PointRole;
+    if (td?.pointId) { td.role = role; arm(); } else startAdd(role);
+  } else if (btn.hasAttribute('data-td-cancel')) { td = null; armedUntil = 0; }
+  else if (btn.hasAttribute('data-td-listen')) arm();
+  else if (d.tdEdit) {
+    const p = ev?.points.find((x) => x.id === d.tdEdit);
+    if (!p) return true;
+    td = td?.pointId === p.id ? null : { pointId: p.id, role: p.role, name: p.name, channels: p.channels.map((c) => ({ ...c })) };
+    if (td) arm(); else armedUntil = 0;
+  } else if (d.tdRm && td) { td.channels = td.channels.filter((c) => ck(c) !== d.tdRm); arm(); }
+  else if (d.tdPick) {
+    const [uploaderId, channel] = d.tdPick.split('|') as [string, string];
+    if (!td) startAdd(nextRole());
+    const t = td!;
+    if (t.channels.some((c) => c.uploaderId === uploaderId && c.channel === channel)) t.channels = t.channels.filter((c) => !(c.uploaderId === uploaderId && c.channel === channel));
+    else if (t.channels.length >= MAX_CHANNELS) { note('A timing point has at most three channels: main, backup and manual. Take one off first.', true); return true; }
+    else t.channels.push({ uploaderId, channel });
+    arm();
+  } else if (d.tdOtherb) { otherFor = d.tdOtherb; renderTiming(); document.getElementById('tdOther')?.focus(); return true; }
+  else if (btn.hasAttribute('data-td-find')) { finding = !finding; findText = ''; renderTiming(); if (finding) document.getElementById('tdFind')?.focus(); return true; }
+  else if (d.tdFound) { extraUps.add(d.tdFound); finding = false; findText = ''; }
+  else if (d.tdMove && td?.pointId && ev) {
+    // Between its new neighbours, in the order boats reach them.
+    const pts = ev.points;
+    const i = pts.findIndex((p) => p.id === td!.pointId);
+    const j = i + Number(d.tdMove);
+    const p = pts[i];
+    if (!p || j < 0 || j >= pts.length) return true;
+    const a = pts[j]!, b = pts[j + Number(d.tdMove)];
+    const position = b ? (a.position + b.position) / 2 : a.position + Number(d.tdMove);
+    void act([], (c) => c.changePoint(p.id, { field: 'position', value: position, version: p.version }), `${p.name} moved ${Number(d.tdMove) < 0 ? 'earlier' : 'later'}.`).then(() => renderTiming());
+    return true;
+  } else if (btn.hasAttribute('data-td-remove')) {
+    const p = td?.pointId ? ev?.points.find((x) => x.id === td!.pointId) : undefined;
+    if (p) void act([], (c) => c.removePoint(p.id, p.version), `${p.name} removed.`).then((ok) => { if (ok) { td = null; render(); } });
+    return true;
+  } else return false;
+  renderTiming();
+  return true;
+}
+
+/** Typing in the timing section. True if it was there. */
+function timingInput(t: HTMLInputElement): boolean {
+  if (t.id === 'tdName' && td) {
+    td.name = t.value;
+    // Only the Add button's label changes: keep typing undisturbed.
+    const b = document.querySelector<HTMLButtonElement>('#tdF button.on');
+    if (b && !td.pointId) b.textContent = `Add ${t.value.trim() || defaultName(td.role)}`;
+    if (b && td.pointId) { const p = ev?.points.find((x) => x.id === td!.pointId); b.disabled = !!p && t.value.trim() === p.name && td.role === p.role && JSON.stringify(td.channels) === JSON.stringify(p.channels); }
+    return true;
+  }
+  if (t.id === 'tdFind') {
+    findText = t.value;
+    const f = findText.trim().toLowerCase();
+    const shown = new Set(cardUploaders().map((u) => u.id));
+    const found = (uploaders ?? []).filter((u) => u.kind !== 'manual' && !shown.has(u.id) && (!f || `${u.name} ${u.device ?? ''} ${u.description ?? ''}`.toLowerCase().includes(f)))
+      .sort((a, b) => (b.lastImpulseAt ?? '').localeCompare(a.lastImpulseAt ?? '')).slice(0, 12);
+    const box = document.getElementById('tdFound');
+    if (box) box.innerHTML = foundList(found);
+    return true;
+  }
+  return false;
+}
+
+/** Forms in the timing section. True if it was one. */
+function timingSubmit(f: HTMLFormElement): boolean {
+  if (f.id === 'tdF') { void saveDraft(); return true; }
+  if (f.dataset.tdOther) {
+    const ch = ($('tdOther') as HTMLInputElement).value.trim().toUpperCase();
+    const uploaderId = f.dataset.tdOther;
+    otherFor = null;
+    if (ch && /^[A-Z0-9_-]{1,8}$/.test(ch)) {
+      chanCache.set(uploaderId, [...(chanCache.get(uploaderId) ?? []), ch]);
+      if (!td) startAdd(nextRole());
+      if (td!.channels.length < MAX_CHANNELS && !td!.channels.some((c) => c.uploaderId === uploaderId && c.channel === ch) && !pointOf({ uploaderId, channel: ch })) td!.channels.push({ uploaderId, channel: ch });
+      arm();
+    } else if (ch) note('A channel is up to 8 letters and numbers, such as C4.', true);
+    renderTiming();
+    return true;
+  }
+  return false;
 }
 
 // ---------- menus, the gate popover and dialogs ----------
@@ -948,37 +1207,12 @@ const runOf = (el: HTMLElement) => {
   return v && r ? { v, r } : null;
 };
 
-// The timing point being added by hand: keep what's typed, as the page is redrawn on every change.
-app.addEventListener('input', (e) => {
-  const t = e.target as HTMLInputElement;
-  if (t.id === 'pName') draft.name = t.value;
-  else if (t.dataset.slotCh) draft.slots[Number(t.dataset.slotCh)]!.channel = t.value.trim().toUpperCase();
-  else if (t.id === 'pFind') {
-    findUp = t.value;
-    // Just the lists, so typing carries on in the box.
-    document.querySelectorAll<HTMLSelectElement>('[data-slot-up]').forEach((sel) => { sel.innerHTML = upOptions(draft.slots[Number(sel.dataset.slotUp)]!.uploaderId); });
-  }
-});
-app.addEventListener('change', (e) => {
-  const t = e.target as HTMLSelectElement;
-  if (t.id === 'pRole') {
-    const role = t.value as PointRole;
-    draft = { ...draft, role, slots: SLOTS[role].map((_, i) => draft.slots[i] ?? { uploaderId: '', channel: '' }) };
-    listening = null;
-    render();
-  } else if (t.dataset.slotUp) draft.slots[Number(t.dataset.slotUp)]!.uploaderId = t.value;
-});
+app.addEventListener('input', (e) => { timingInput(e.target as HTMLInputElement); });
 
 app.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   const btn = t.closest<HTMLElement>('button');
-  if (btn?.dataset.fire) { void listenFor(Number(btn.dataset.fire)); return; }
-  if (btn?.hasAttribute('data-fire-stop')) { stopListening(); render(); return; }
-  if (btn?.dataset.ptRm) {
-    const p = ev?.points.find((x) => x.id === btn.dataset.ptRm);
-    if (p) void act([], (c) => c.removePoint(p.id, p.version), `${p.name} removed.`);
-    return;
-  }
+  if (btn && btn.closest('#timing') && timingClick(btn)) return;
   if (btn?.id === 'undoB') { void undo(); return; }
   if (btn?.id === 'setupB') { showSetup = !showSetup; if (!showSetup) freshLink = null; else crewFor = ''; render(); return; }
   if (btn?.dataset.crew) { void crewAction(btn); return; }
@@ -1048,19 +1282,13 @@ app.addEventListener('submit', (e) => {
   e.preventDefault();
   const f = e.target as HTMLFormElement;
   const v = view();
+  if (timingSubmit(f)) return;
   if (f.id === 'keyF' && v && sel) {
     const typed = ($('keyI') as HTMLInputElement).value.trim();
     if (!typed) return;
     const s = sel;
     const isTod = /^\d{1,2}:\d{2}:\d{2}(\.\d+)?$/.test(typed);
     void act([`t:${s.runId}:${s.pointId}`], (c) => c.keyIn({ ...cellRef(v, s.runId, s.pointId), ...(isTod ? { time: typed } : { runTime: typed }) }), 'Keyed in.').then((ok) => { if (ok) { sel = null; render(); } });
-  } else if (f.id === 'pointF') {
-    const half = draft.slots.findIndex((s) => !!s.uploaderId !== !!s.channel);
-    if (half >= 0) { note(`${SLOTS[draft.role][half]}: choose its uploader and its channel (or Fire to set).`, true); return; }
-    const channels = draft.slots.filter((s) => s.uploaderId && s.channel);
-    const name = draft.name.trim() || ROLE_NAME[draft.role];
-    listening = null;
-    void act([], (c) => c.addPoint(evId, { name, role: draft.role, channels }), `${name} added.`).then((ok) => { if (ok) { draft = freshDraft(draft.role === 'start' ? 'finish' : draft.role); render(); } });
   } else if (f.id === 'siteF') {
     const [siteId, configId] = ($('siteSel') as HTMLSelectElement).value.split('|');
     if (siteId && configId) void act([], (c) => c.useConfig(evId, { siteId, configId }), 'Timing points added from the site\'s setup.');

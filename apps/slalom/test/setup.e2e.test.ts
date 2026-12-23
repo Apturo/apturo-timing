@@ -89,10 +89,46 @@ describe('adding a timing point by hand', () => {
     await ann.addPoint(d.event.id, { name: 'Backup finish', role: 'finish', channels: [] });
     await ann.addPoint(d.event.id, { name: 'Second start', role: 'start', channels: [] });
     expect((await ann.event(d.event.id)).points.map((p) => p.name)).toEqual(['Start', 'Second start', 'Gate 9', 'Gate 12', 'Finish', 'Backup finish']);
+    // Even when a split already sits after the finish (moved there by hand), a new one goes before the finish.
+    const late = await ann.createEvent({ name: 'Late split' });
+    const fin = await ann.addPoint(late.event.id, { name: 'Finish', role: 'finish', channels: [] });
+    const g = await ann.addPoint(late.event.id, { name: 'Gate 20', role: 'split', channels: [] });
+    await ann.changePoint(g.id, { field: 'position', value: fin.position + 1, version: g.version });
+    await ann.addPoint(late.event.id, { name: 'Gate 4', role: 'split', channels: [] });
+    expect((await ann.event(late.event.id)).points.map((p) => p.name)).toEqual(['Gate 4', 'Finish', 'Gate 20']);
     const bare = await ann.createEvent({ name: 'Finish first' });
     await ann.addPoint(bare.event.id, { name: 'Finish', role: 'finish', channels: [] });
     await ann.addPoint(bare.event.id, { name: 'Start', role: 'start', channels: [] });
     expect((await ann.event(bare.event.id)).points.map((p) => p.name)).toEqual(['Start', 'Finish']);
+  });
+});
+
+describe('checking the channels', () => {
+  it("says when each timing point channel last fired, and what channels an uploader has sent on", async () => {
+    const d = await ann.createEvent({ name: 'Check test', fromConfig: { siteId: site.id, configId: wired.id } });
+    const r = await shed.timy.postImpulses({ impulses: [
+      { id: randomUUID(), channel: 'C5', deviceTime: '11:00:00.0000', flags: [] },
+      { id: randomUUID(), channel: 'C9', deviceTime: '11:00:01.0000', flags: [] },
+    ] });
+    const placer = s.app.get(Placer);
+    for (let i = 0; i < 200 && placer.lastSeq < BigInt(r.results.at(-1)!.seq!); i++) await new Promise((ok) => setTimeout(ok, 25));
+    const fired = await get(`/v1/events/${d.event.id}/points/fired`);
+    expect(fired).toContainEqual({ uploaderId: shed.id, channel: 'C5', lastAt: expect.any(String) });
+    expect(fired.some((f: any) => f.channel === 'C9')).toBe(false); // not one of the race's channels
+    const ch = await get(`/v1/info/uploaders/${shed.id}/channels`);
+    expect(ch.channels.map((c: any) => c.channel)).toEqual(expect.arrayContaining(['C5', 'C9']));
+    expect((await fetch(`${s.url}/v1/info/uploaders/${randomUUID()}/channels`, { headers: { 'x-actor': 'Ann' } })).status).toBe(404);
+  });
+
+  it("refuses a channel another timing point of the race already has", async () => {
+    const d = await ann.createEvent({ name: 'Taken test', fromConfig: { siteId: site.id, configId: wired.id } });
+    const e = await refused(ann.addPoint(d.event.id, { name: 'Gate 3', role: 'split', channels: [{ uploaderId: shed.id, channel: 'C5' }] }));
+    expect(e.status).toBe(409);
+    expect(e.message).toMatch(/C5 is already Finish's/);
+    const gate = d.points.find((p) => p.name === 'Gate 9')!;
+    expect((await refused(ann.changePoint(gate.id, { field: 'channels', value: [{ uploaderId: shed.id, channel: 'C0' }], version: gate.version }))).status).toBe(409);
+    const ok = await ann.changePoint(gate.id, { field: 'channels', value: [{ uploaderId: shed.id, channel: 'C3' }, { uploaderId: shed.id, channel: 'C4' }], version: gate.version });
+    expect(ok.channels.map((c) => c.channel)).toEqual(['C3', 'C4']);
   });
 });
 

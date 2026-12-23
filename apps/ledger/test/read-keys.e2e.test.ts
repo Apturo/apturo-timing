@@ -136,6 +136,21 @@ describe('read-only keys (Connect a slalom app)', () => {
     expect((await reader(readToken).readableUploaders()).map((u) => [u.name, u.siteIds])).toEqual([['Finish Timy', [site.id]], ['Shed Timy', [site.id]]]);
   });
 
+  it('say which uploaders are online, and which channels an uploader has sent on (newest first, no tests)', async () => {
+    expect((await reader(readToken).readableUploaders()).find((u) => u.id === shed.id)!.online).toBe(false);
+    await shed.client.checkIn({ deviceConnected: true });
+    expect((await reader(readToken).readableUploaders()).find((u) => u.id === shed.id)!.online).toBe(true);
+    await shed.client.postImpulses({ impulses: [impulse({ channel: 'C3' }), impulse({ channel: 'TEST', flags: ['test'] })] });
+    const ch = await reader(readToken).uploaderChannels(shed.id);
+    expect(ch.channels[0]!.channel).toBe('C3');
+    expect(ch.channels.map((c) => c.channel).sort()).toEqual(['C0', 'C1', 'C2', 'C3']);
+    expect(ch.channels.some((c) => c.channel === 'TEST')).toBe(false);
+    // A key for the shed only can't ask about the finish.
+    const shedOnly = await newKey({ name: 'Shed channels', uploaderIds: [shed.id] });
+    expect((await fetch(`${t.url}/v1/read/uploaders/${finish.id}/channels`, { headers: { authorization: `Bearer ${shedOnly}` } })).status).toBe(404);
+    expect((await reader(shedOnly).uploaderChannels(shed.id)).channels.length).toBeGreaterThan(0);
+  });
+
   it("mark the uploaders a person keeps, when asked about that person", async () => {
     const mine = await bea.call('POST', '/v1/uploaders', { name: "Bea's Timy" });
     expect(mine.status).toBe(201);

@@ -1,4 +1,5 @@
-import { BadGatewayException, BadRequestException, Controller, Get, Inject, Query, Req } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Controller, Get, Inject, NotFoundException, Param, ParseUUIDPipe, Query, Req } from '@nestjs/common';
+import { LedgerError } from '@apturo-timing/ledger-client';
 import { eq } from 'drizzle-orm';
 import { Public } from './auth/access.js';
 import { Activity } from './common/activity.js';
@@ -42,6 +43,18 @@ export class InfoController {
     } catch {
       this.ledger.wake();
       throw new BadGatewayException('Can\'t list the ledger\'s uploaders right now. Check the ledger link under the event\'s Setup.');
+    }
+  }
+
+  /** The channels an uploader has sent on lately (the ledger doesn't know what a device has). */
+  @Get('uploaders/:id/channels')
+  async channels(@Param('id', ParseUUIDPipe) id: string) {
+    try {
+      return await this.ledger.client.uploaderChannels(id);
+    } catch (e) {
+      if (e instanceof LedgerError && e.status === 404) throw new NotFoundException('No such uploader');
+      this.ledger.wake();
+      throw new BadGatewayException('Can\'t read the ledger right now. If it was asleep it\'s starting: try again in a minute.');
     }
   }
 
