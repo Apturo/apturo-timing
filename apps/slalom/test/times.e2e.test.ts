@@ -128,7 +128,7 @@ describe('the placer', () => {
     let d = await r.get();
     const mk = d.markers.find((m) => m.pointId === r.start.id)!;
     const p = await ann.marker(r.setId, r.start.id, { paused: true, version: mk.version });
-    expect(p).toMatchObject({ paused: true, runId: null });
+    expect(p).toMatchObject({ paused: true, runId: runOf(d, '11').id });
     await r.fire(['C0', '09:59:30.00']);
     await ann.marker(r.setId, r.start.id, { paused: false, version: p.version });
     await r.fire(['C0', '10:00:00.10']);

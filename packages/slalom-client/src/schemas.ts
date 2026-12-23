@@ -98,7 +98,8 @@ export const RunTime = z.object({
 export type RunTime = z.infer<typeof RunTime>;
 
 /**
- * A set's marker at a timing point: the run the next time will land on (null: none waiting),
+ * A set's marker at a timing point: the run the next time will land on (null: none waiting; while
+ * paused, where it would land: clicking that cell resumes),
  * whether a person moved it there, and whether the point is paused.
  */
 export const Marker = z.object({
@@ -114,6 +115,49 @@ export type Marker = z.infer<typeof Marker>;
 /** A run's elapsed time (start to finish) in seconds, exact, e.g. 95.432; `hand` if a keyed-in time is in it. */
 export const Elapsed = z.object({ runId: z.string(), seconds: z.string(), hand: z.boolean() });
 
+export const PenaltyValue = z.union([z.literal(0), z.literal(2), z.literal(50)]);
+export type PenaltyValue = z.infer<typeof PenaltyValue>;
+
+/** One person's mark on a gate for a run (null: they took it back). */
+export const PenaltyMark = z.object({
+  runId: z.string(),
+  gate: z.int(),
+  judge: z.string(),
+  value: PenaltyValue.nullable(),
+  /** Where it was entered: `shed` (the timing shed) or `phone`. */
+  device: z.string(),
+  version: z.int(),
+  at: z.string(),
+});
+export type PenaltyMark = z.infer<typeof PenaltyMark>;
+
+/** A gate's penalty for a run, from everyone's marks: the majority, the lower value on a tie. */
+export const GateResult = z.object({
+  runId: z.string(),
+  gate: z.int(),
+  value: PenaltyValue.nullable(),
+  votes: z.object({ 0: z.int(), 2: z.int(), 50: z.int() }),
+  split: z.boolean(),
+  tie: z.boolean(),
+});
+export type GateResult = z.infer<typeof GateResult>;
+
+/**
+ * A run's result, worked out when read: Pen, Total (elapsed + Pen, exact), rank in its class within
+ * the set, and the gates still to be judged once the boat has gone past them (`waitingOn`: their
+ * sections). `provisional`: some gate isn't marked yet.
+ */
+export const RunResult = z.object({
+  runId: z.string(),
+  pen: z.int(),
+  total: z.string().nullable(),
+  rank: z.int().nullable(),
+  provisional: z.boolean(),
+  outstanding: z.array(z.int()),
+  waitingOn: z.array(z.int()),
+});
+export type RunResult = z.infer<typeof RunResult>;
+
 /** Everything about an event the run sheet needs. `historySeq`: the newest change included. */
 export const EventDetail = z.object({
   event: EventSummary,
@@ -126,6 +170,11 @@ export const EventDetail = z.object({
   times: z.array(RunTime),
   markers: z.array(Marker),
   elapsed: z.array(Elapsed),
+  /** Every mark (the timing shed sees them all; judges' phones don't). */
+  marks: z.array(PenaltyMark),
+  /** Gates with at least one mark. */
+  gates: z.array(GateResult),
+  results: z.array(RunResult),
   historySeq: HistorySeq,
 });
 export type EventDetail = z.infer<typeof EventDetail>;
@@ -257,6 +306,16 @@ export const KeyInRequest = TimeCell.extend({
   runTime: z.string().trim().min(1).max(20).optional(),
 }).refine((k) => (k.time === undefined) !== (k.runTime === undefined), 'Send a time of day or a run time');
 export type KeyInRequest = z.input<typeof KeyInRequest>;
+
+/** Mark a gate for a run as yourself (0, 2 or 50; null takes your mark back), with your mark's version (0 if none). */
+export const MarkRequest = z.object({
+  runId: z.uuid(),
+  gate: z.int().min(1).max(40),
+  value: PenaltyValue.nullable(),
+  version: z.int().min(0),
+  device: z.enum(['shed', 'phone']).default('shed'),
+});
+export type MarkRequest = z.input<typeof MarkRequest>;
 
 /** The cells a time change touched, and the newest change after it. */
 export const TimesResponse = z.object({ times: z.array(RunTime), historySeq: HistorySeq });

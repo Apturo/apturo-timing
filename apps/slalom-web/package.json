@@ -1,0 +1,26 @@
+{
+  "name": "@apturo-timing/slalom-web",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "The slalom app's web page: the timing shed's run sheet.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@apturo-timing/ledger-client": "workspace:*",
+    "@apturo-timing/slalom-client": "workspace:*",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.2"
+  }
+}

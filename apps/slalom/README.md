@@ -4,7 +4,7 @@ Canoe slalom race control: events, classes, start lists, times, penalties from j
 
 It's its own app with its own database, and a plain client of the ledger's API: it reads impulses with a read-only key and stores everything else itself. The ledger can be Apturo's online one while this app runs on a laptop at the course, or both can run in the same place. See [the plan](../../docs/slalom-plan.md) and [the screen brief](../../docs/slalom-ui-brief.md).
 
-**Being built.** Phase 1 of the [build order](../../docs/slalom-plan.md#phase-1-build-order): step 3 (the app's skeleton and its link to the ledger), step 4 (events, timing points, classes, sets with gates and sections, and start lists) and step 5 (the placer and fixing times) are done, as an API with no screens yet. The run sheet comes next.
+**Being built.** Phase 1 of the [build order](../../docs/slalom-plan.md#phase-1-build-order): step 3 (the app's skeleton and its link to the ledger), step 4 (events, timing points, classes, sets with gates and sections, and start lists) and step 5 (the placer and fixing times) and step 6 (penalties, results and the timing shed's run sheet, in [`apps/slalom-web`](../slalom-web/README.md)) are done. Sign in with Apturo comes next.
 
 ### Times: the placer
 
@@ -18,6 +18,14 @@ Each impulse is handled once, in ledger order, by the **placer**, the only thing
 - Times of day sit on the event's **running clock** (from the first impulse and when it was received), so events can run past midnight.
 
 People fix times with single-cell changes, each checked against the version they saw: **False time** (void; the cell stays open for the real time), **×** (empty the cell and keep automatic times out), **move** (drag to another boat; swaps if it has a time), **Recover time** (any crossing at the point, or another channel of one; swaps with another boat, or voids the time that was there), and **key in** (a time of day or a run time; replaces the time there). **Undo** takes back your own last change (every cell it touched), if nobody has changed those cells since. Elapsed times are worked out when read, exactly, and say `hand` when a keyed-in time is in them.
+
+### Penalties and results
+
+Each person's mark on a gate (0, 2 or 50) is **their own cell** (`penalty_marks`, run × gate × judge), so any number of judges, and the timing shed, can mark the same gate without waiting for or conflicting with each other. Everything else is worked out when read, with the rules in [`packages/slalom-rules`](../../packages/slalom-rules):
+
+- **A gate's penalty** is what most people marked; on a tie the lower value counts and the gate is flagged.
+- **Pen** adds up the gates (unmarked gates count as 0 until marked); **Total** is Elapsed plus Pen, exact; **rank** is within each class, per run; DNS, DNF and DSQ have none.
+- **Outstanding gates:** once a boat has gone past a section (it has finished, or a later section has marked it), that section's unmarked gates are outstanding, and its total is provisional until they're marked.
 
 ### How changes work
 
@@ -82,9 +90,11 @@ node apps/slalom/dist/main.js
 | `POST /v1/times/recover` | `{ runId, pointId, version, crossingId, seq? }` |
 | `POST /v1/times/key-in` | `{ runId, pointId, version, time: "10:14:05.31" }` or `{ …, runTime: "1:35.31" }` |
 | `POST /v1/events/:id/undo` | Take back your own last change in the event |
+| `POST /v1/marks` | `{ runId, gate, value: 0 \| 2 \| 50 \| null, version, device?: shed \| phone }`: your mark (null takes it back). Your own mark's version: 0 if you haven't marked it |
+| `GET /v1/info/uploaders` | The ledger's uploaders this app can read, for choosing a timing point's channels |
 | `GET /v1/events/:id/changes` | Server-sent events: `changed` with the newest `historySeq` whenever the event changes, so screens fetch it again |
 
-`GET /v1/events/:id` also returns `times` (every time cell, with its version, colour (`kind`) and how it got there), `markers` (where the next time at each point will land in each set) and `elapsed`. A time cell that has never had a time has version 0.
+`GET /v1/events/:id` also returns `marks`, `gates` (each marked gate's penalty and votes), `results` (Pen, Total, rank, outstanding gates), `times` (every time cell, with its version, colour (`kind`) and how it got there), `markers` (where the next time at each point will land in each set) and `elapsed`. A time cell that has never had a time has version 0.
 
 Changes need your name (the `x-actor` header, URL-encoded) in local mode. In network mode the API waits for Sign in with Apturo (a later step).
 

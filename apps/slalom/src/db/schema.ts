@@ -226,3 +226,20 @@ export const markers = slalom.table('markers', {
   paused: boolean('paused').notNull().default(false),
   version: v('version'),
 }, (t) => [primaryKey({ columns: [t.setId, t.pointId] })]);
+
+/**
+ * A judge's mark on a gate for a run: 0, 2 or 50 (null: they took it back). Each judge's mark is
+ * their own cell, so judges never conflict with each other, however many mark the same gate; the
+ * gate's penalty is the majority, worked out when read. `device`: where it was entered (`shed`
+ * for the timing shed, `phone` for a judge's phone).
+ */
+export const penaltyMarks = slalom.table('penalty_marks', {
+  runId: uuid('run_id').notNull().references(() => runs.id, { onDelete: 'cascade' }),
+  gate: integer('gate').notNull(),
+  judge: text('judge').notNull(),
+  eventId: uuid('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
+  value: integer('value'),
+  device: text('device').notNull().default(''),
+  version: v('version'),
+  at: ts('at').notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.runId, t.gate, t.judge] }), index('penalty_marks_event_idx').on(t.eventId)]);
