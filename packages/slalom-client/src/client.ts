@@ -1,6 +1,7 @@
 import {
   type AddRunsRequest, AddRunsResponse, type CellChange, ChangesResponse, type Course, type CreateClassRequest, type CreateEventRequest,
-  type CreatePointRequest, type CreateSetRequest, EventDetail, EventSummary, type Gate, Run, RunSet, SlalomClass, TimingPoint,
+  type CreatePointRequest, type CreateSetRequest, EventDetail, EventSummary, type Gate, type KeyInRequest, Marker, type MarkerRequest, RecoverList,
+  Run, RunSet, SlalomClass, type TimeCell, TimesResponse, TimingPoint, UndoResponse,
 } from './schemas.js';
 import type { z } from 'zod';
 
@@ -81,4 +82,23 @@ export class SlalomClient {
   async delay(setId: string, req: { fromRunId: string; by: string; seen: string }): Promise<ChangesResponse> {
     return ChangesResponse.parse(await this.request('POST', `/v1/sets/${setId}/delay`, req));
   }
+
+  // ---------- times ----------
+
+  /** Move a set's marker for a point to a run (the next time there lands on it), or pause/resume the point. */
+  async marker(setId: string, pointId: string, req: MarkerRequest): Promise<Marker> {
+    return Marker.parse(await this.request('POST', `/v1/sets/${setId}/markers/${pointId}`, req));
+  }
+  /** False time: void the time in this cell; the cell stays open for the real one. */
+  async falseTime(cell: TimeCell): Promise<TimesResponse> { return TimesResponse.parse(await this.request('POST', '/v1/times/void', cell)); }
+  /** ×: empty the cell and keep automatic times out of it. Nothing else moves. */
+  async clearTime(cell: TimeCell): Promise<TimesResponse> { return TimesResponse.parse(await this.request('POST', '/v1/times/clear', cell)); }
+  /** Drag a time to another run's cell; swaps if that cell has a time. */
+  async moveTime(from: TimeCell, to: TimeCell): Promise<TimesResponse> { return TimesResponse.parse(await this.request('POST', '/v1/times/move', { from, to })); }
+  /** Every crossing at the cell's point, for Recover time. */
+  async crossings(runId: string, pointId: string): Promise<RecoverList> { return RecoverList.parse(await this.request('GET', `/v1/runs/${runId}/times/${pointId}/crossings`)); }
+  async recover(cell: TimeCell & { crossingId: string; seq?: string }): Promise<TimesResponse> { return TimesResponse.parse(await this.request('POST', '/v1/times/recover', cell)); }
+  async keyIn(req: KeyInRequest): Promise<TimesResponse> { return TimesResponse.parse(await this.request('POST', '/v1/times/key-in', req)); }
+  /** Take back your own last change in the event. */
+  async undo(eventId: string): Promise<UndoResponse> { return UndoResponse.parse(await this.request('POST', `/v1/events/${eventId}/undo`, {})); }
 }

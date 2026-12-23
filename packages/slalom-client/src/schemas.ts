@@ -73,6 +73,47 @@ export const Run = z.object({
 });
 export type Run = z.infer<typeof Run>;
 
+export const TimeKind = z.enum(['primary', 'backup', 'button', 'hand']);
+export type TimeKind = z.infer<typeof TimeKind>;
+/** How a time got into its cell: the placer (auto), moved or swapped, picked in Recover time, or keyed in. */
+export const TimeHow = z.enum(['auto', 'moved', 'recovered', 'keyed']);
+
+/**
+ * A run's time at a timing point: a cell with a version (0: it has never had one). `time` is the
+ * time of day as the device showed it; `at` its place on the event's running clock (microseconds,
+ * carrying on past midnight). `kind` gives the cell's colour; `cleared`: × was pressed, so no
+ * automatic time lands in it.
+ */
+export const RunTime = z.object({
+  runId: z.string(),
+  pointId: z.string(),
+  crossingId: z.string().nullable(),
+  time: z.string().nullable(),
+  at: z.string().nullable(),
+  kind: TimeKind.nullable(),
+  how: TimeHow.nullable(),
+  cleared: z.boolean(),
+  version: z.int(),
+});
+export type RunTime = z.infer<typeof RunTime>;
+
+/**
+ * A set's marker at a timing point: the run the next time will land on (null: none waiting),
+ * whether a person moved it there, and whether the point is paused.
+ */
+export const Marker = z.object({
+  setId: z.string(),
+  pointId: z.string(),
+  runId: z.string().nullable(),
+  moved: z.boolean(),
+  paused: z.boolean(),
+  version: z.int(),
+});
+export type Marker = z.infer<typeof Marker>;
+
+/** A run's elapsed time (start to finish) in seconds, exact, e.g. 95.432; `hand` if a keyed-in time is in it. */
+export const Elapsed = z.object({ runId: z.string(), seconds: z.string(), hand: z.boolean() });
+
 /** Everything about an event the run sheet needs. `historySeq`: the newest change included. */
 export const EventDetail = z.object({
   event: EventSummary,
@@ -81,6 +122,10 @@ export const EventDetail = z.object({
   sets: z.array(RunSet),
   /** Every set's runs, each set in start order. */
   runs: z.array(Run),
+  /** Cells with a time, or cleared, or changed at some point. */
+  times: z.array(RunTime),
+  markers: z.array(Marker),
+  elapsed: z.array(Elapsed),
   historySeq: HistorySeq,
 });
 export type EventDetail = z.infer<typeof EventDetail>;
@@ -184,6 +229,64 @@ export const DelayRequest = z.object({
   by: z.string().trim().min(1).max(9),
   seen: HistorySeq,
 });
+
+// ---------- times ----------
+
+const Seq = z.string().regex(/^\d{1,19}$/);
+
+/** Where the next time at a point goes in a set (`runId`), or pause/resume the point. */
+export const MarkerRequest = z.object({
+  runId: z.uuid().nullable().optional(),
+  paused: z.boolean().optional(),
+  /** The marker's version you saw (0: never moved). */
+  version: z.int().min(0),
+}).refine((m) => m.runId !== undefined || m.paused !== undefined, 'Send runId or paused');
+export type MarkerRequest = z.input<typeof MarkerRequest>;
+
+/** A time cell and the version you saw (0 if it never had a time). */
+export const TimeCell = z.object({ runId: z.uuid(), pointId: z.uuid(), version: z.int().min(0) });
+export type TimeCell = z.infer<typeof TimeCell>;
+
+/** Drag a time to another run's cell at the same point; if that cell has a time, the two swap. */
+export const MoveTimeRequest = z.object({ from: TimeCell, to: TimeCell });
+/** Put a crossing in this cell (optionally using one of its channels, by seq). */
+export const RecoverRequest = TimeCell.extend({ crossingId: z.uuid(), seq: Seq.optional() });
+/** Key in a backup time: a time of day (10:14:05.31) or a run time (95.31 or 1:35.31). */
+export const KeyInRequest = TimeCell.extend({
+  time: z.string().trim().min(1).max(20).optional(),
+  runTime: z.string().trim().min(1).max(20).optional(),
+}).refine((k) => (k.time === undefined) !== (k.runTime === undefined), 'Send a time of day or a run time');
+export type KeyInRequest = z.input<typeof KeyInRequest>;
+
+/** The cells a time change touched, and the newest change after it. */
+export const TimesResponse = z.object({ times: z.array(RunTime), historySeq: HistorySeq });
+export type TimesResponse = z.infer<typeof TimesResponse>;
+
+/** One channel's impulse in a crossing, for Recover time. */
+export const CrossingChannel = z.object({ seq: z.string(), uploaderId: z.string(), channel: z.string(), time: z.string(), kind: TimeKind, used: z.boolean() });
+/** A crossing at a point, for Recover time: where it is now (a run, or why on none). */
+export const RecoverCrossing = z.object({
+  id: z.string(),
+  time: z.string(),
+  at: z.string(),
+  kind: TimeKind,
+  voided: z.boolean(),
+  runId: z.string().nullable(),
+  bib: z.string().nullable(),
+  /** Why it's on no run: voided, stopped, paused, no boat waiting, cleared, replaced, cleared on device. */
+  unplaced: z.string().nullable(),
+  /** Falls between the neighbouring boats' times at this point. */
+  between: z.boolean(),
+  channels: z.array(CrossingChannel),
+  /** Keyed in: what was typed, and by whom. */
+  typed: z.string().nullable(),
+  keyedBy: z.string().nullable(),
+});
+export const RecoverList = z.object({ cell: RunTime.nullable(), crossings: z.array(RecoverCrossing) });
+export type RecoverList = z.infer<typeof RecoverList>;
+
+export const UndoResponse = z.object({ undone: z.int(), historySeq: HistorySeq });
+export type UndoResponse = z.infer<typeof UndoResponse>;
 
 /** What changed (bulk changes). */
 export const ChangesResponse = z.object({ changed: z.int(), historySeq: HistorySeq });

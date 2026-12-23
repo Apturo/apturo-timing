@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
   delayFrom, fillBibs, nextBib, parseBibList, parseClock, parseEntryList, parseMinutes, renumber, type Row, scheduleFrom,
@@ -11,6 +12,8 @@ import { asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { DB, type Db } from '../db/db.module.js';
 import { classes, events, gates, paddlers, runs, sections, sets, timingPoints } from '../db/schema.js';
+import { ChangeBus } from '../times/bus.js';
+import { TimesService } from '../times/times.service.js';
 import { cellKey, forceCell, historySeq, record, refuseStale, type Tx, type Who, writeCell } from './cells.js';
 
 type EventRow = typeof events.$inferSelect;
@@ -66,7 +69,7 @@ function course(c: z.output<typeof Course>): { gates: Gate[]; sections: Section[
 
 @Injectable()
 export class RaceService {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(@Inject(DB) private readonly db: Db, private readonly times: TimesService, private readonly bus: ChangeBus) {}
 
   // ---------- reading ----------
 
@@ -121,7 +124,8 @@ export class RaceService {
     // Runs grouped by set in the sets' order, each in start order.
     const order = new Map(ss.map((s, i) => [s.id, i]));
     rs.sort((a, b) => (order.get(a.setId) ?? 0) - (order.get(b.setId) ?? 0));
-    return { event: toEvent(e), points: points.map(toPoint), classes: cls.map(toClass), sets: ss, runs: rs, historySeq: seq };
+    const t = await this.times.forEvent(id, ss.map((s) => s.id));
+    return { event: toEvent(e), points: points.map(toPoint), classes: cls.map(toClass), sets: ss, runs: rs, ...t, historySeq: seq };
   }
 
   // ---------- events ----------
@@ -167,6 +171,7 @@ export class RaceService {
       if (!s || s.eventId !== id) throw new NotFoundException('No such set in this event');
     }
     await this.db.transaction((tx) => writeCell(tx, { eventId: id, actor }, 'event', id, 'live', setId, version, 'which set is live'));
+    this.bus.changed(id);
     return toEvent(await this.eventRow(this.db, id));
   }
 
@@ -427,7 +432,7 @@ export class RaceService {
   /** Change one field of a run. Name and club are the paddler's, so they change on all their runs. */
   async changeRun(id: string, actor: string, c: CellChange): Promise<Run> {
     const r = await this.runRow(this.db, id);
-    const who: Who = { eventId: r.eventId, actor };
+    const who: Who = { eventId: r.eventId, actor, action: randomUUID() };
     const [p] = await this.db.select({ name: paddlers.name }).from(paddlers).where(eq(paddlers.id, r.paddlerId));
     // Named by bib, except the bib itself (and the name), which are named by the person.
     const label = (f: string) => (f === 'bib' || f === 'name' ? `${p?.name ?? `bib ${r.bib}`}'s ${f}` : `bib ${r.bib}'s ${f}`);
@@ -451,6 +456,7 @@ export class RaceService {
         default: throw new BadRequestException('A run\'s name, club, bib, class, sched, label, status or note can be changed here; its place with …/move');
       }
     });
+    this.bus.changed(r.eventId);
     return this.run(this.db, id);
   }
 
@@ -468,8 +474,9 @@ export class RaceService {
         for (const [k, x] of others.entries()) await tx.update(runs).set({ position: (k + 1) * 2 }).where(eq(runs.id, x.id));
         pos = i * 2 + 1;
       }
-      await writeCell(tx, { eventId: r.eventId, actor }, 'run', id, 'order', pos, version, `bib ${r.bib}'s place in the start order`);
+      await writeCell(tx, { eventId: r.eventId, actor, action: randomUUID() }, 'run', id, 'order', pos, version, `bib ${r.bib}'s place in the start order`);
     });
+    this.bus.changed(r.eventId);
     return this.run(this.db, id);
   }
 
@@ -480,10 +487,12 @@ export class RaceService {
       const [row] = await tx.select().from(runs).where(eq(runs.id, id)).for('update');
       if (!row) return;
       const who: Who = { eventId: r.eventId, actor, reason: 'removed' };
+      if (await this.times.hasTimes(tx, id)) throw new ConflictException({ message: `Bib ${r.bib} has times, so it can't be removed. Mark it DNS or DNF instead, or move its times first.` });
       await refuseStale(tx, who, ['bib', 'class', 'sched', 'label', 'status', 'note', 'order'].map((f) => cellKey('run', id, f)), seen);
       await tx.delete(runs).where(eq(runs.id, id));
       await record(tx, who, cellKey('run', id), { bib: r.bib, paddlerId: r.paddlerId }, null, null);
     });
+    this.bus.changed(r.eventId);
   }
 
   /** The runs of a set, locked, with the index of `fromRunId`. */
@@ -499,12 +508,13 @@ export class RaceService {
     changes: (rows: RunRow[], from: number) => { runId: string; to: string }[]): Promise<ChangesResponse> {
     const r = await this.db.transaction(async (tx) => {
       const { rows, from, eventId } = await this.lockedSet(tx, setId, fromRunId);
-      const who: Who = { eventId, actor };
+      const who: Who = { eventId, actor, action: randomUUID() };
       const ch = changes(rows, from);
       await refuseStale(tx, who, ch.map((c) => cellKey('run', c.runId, field)), seen);
       for (const c of ch) await forceCell(tx, who, 'run', c.runId, field, c.to);
       return { changed: ch.length, eventId };
     });
+    this.bus.changed(r.eventId);
     return { changed: r.changed, historySeq: await historySeq(this.db, r.eventId) };
   }
 
@@ -521,16 +531,18 @@ export class RaceService {
     const first = parseClock(req.first), every = parseMinutes(req.interval);
     if (first === null) throw new BadRequestException('The first start looks like 10:00 or 10:00:30');
     if (every === null || every <= 0n) throw new BadRequestException('The interval looks like 1:00 (a minute) or 0:45');
+    const started = await this.times.started(setId);
     return this.bulk(setId, actor, req.seen, req.fromRunId, 'sched', (rows, from) =>
-      scheduleFrom(rows.map(asRow), from, first, every, () => false).map((c) => ({ runId: c.rowId, to: c.to })));
+      scheduleFrom(rows.map(asRow), from, first, every, (r) => started.has(r.id)).map((c) => ({ runId: c.rowId, to: c.to })));
   }
 
   /** Delay from here: push every start from a run on back (or forward) by a time. */
   async delay(setId: string, actor: string, req: { fromRunId: string; by: string; seen: string }): Promise<ChangesResponse> {
     const by = parseMinutes(req.by);
     if (by === null || by === 0n) throw new BadRequestException('The delay looks like 2:00 (two minutes), or -1:00 to bring starts forward');
+    const started = await this.times.started(setId);
     return this.bulk(setId, actor, req.seen, req.fromRunId, 'sched', (rows, from) =>
-      delayFrom(rows.map(asRow), from, by, () => false).map((c) => ({ runId: c.rowId, to: c.to })));
+      delayFrom(rows.map(asRow), from, by, (r) => started.has(r.id)).map((c) => ({ runId: c.rowId, to: c.to })));
   }
 }
 
