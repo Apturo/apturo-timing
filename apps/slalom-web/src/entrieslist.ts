@@ -23,6 +23,7 @@ export async function entriesPage(eventId: string): Promise<void> {
     <td class="num">${x.withdrawnAt ? '' : i + 1}</td>
     <td class="whitespace-nowrap"><b>${esc(x.name)}</b>${x.partner ? ` &amp; ${esc(x.partner)}` : ''}${x.late ? ' <span class="chip late">late</span>' : ''}</td>
     <td>${esc(x.club)}</td>
+    <td class="whitespace-nowrap">${x.run ? `bib <b>${esc(x.run.bib)}</b>${x.run.sched ? ` · ${esc(x.run.sched.slice(0, 5))}` : ''}` : l.startList && !x.withdrawnAt ? `<button data-place="${x.id}" title="After the last start of its class, with the next bib: nobody else moves">Add to start list</button>` : ''}</td>
     <td class="q">${how(x)}, ${esc(when(x.enteredAt, tz))}${x.withdrawnAt ? `<br>withdrawn by ${esc(x.withdrawnBy)}, ${esc(when(x.withdrawnAt, tz))}` : ''}</td>
     <td class="whitespace-nowrap text-right">${x.withdrawnAt ? `<button data-back="${x.id}">Bring back</button>` : `<button data-move="${x.id}">Move…</button> <button data-out="${x.id}">Withdraw</button>`}</td></tr>`;
   const classBlock = (c: EventDetail['classes'][number]) => {
@@ -35,6 +36,12 @@ export async function entriesPage(eventId: string): Promise<void> {
     <div><a href="#/events/${eventId}" class="text-sm">← Run sheet</a>
       <h1 class="font-display text-2xl font-semibold">Entries: ${esc(d.event.name)}</h1>
       <p class="q">${state} ${active.length} ${active.length === 1 ? 'entry' : 'entries'}${d.page?.slug && d.page.publishedAt ? ` · <a href="#/e/${esc(d.page.slug)}">the public page</a>` : ''}${d.page ? ` · <a href="#/events/${eventId}/page">event page settings</a>` : ''}</p></div>
+    ${active.length ? (l.startList
+      ? `<div class="panel flex flex-wrap items-center gap-3"><span><b>Start list:</b> <a href="#/events/${eventId}/sets/${l.startList.setId}">${esc(l.startList.setName)}</a> on the run sheet.
+          ${l.startList.publishedAt ? 'It\'s on the event page.' : 'Not on the event page yet.'}</span>
+          <button id="slPub" class="${l.startList.publishedAt ? '' : 'on'}">${l.startList.publishedAt ? 'Take it off the event page' : 'Put it on the event page'}</button>
+          ${l.startList.publishedAt ? '' : '<span class="q w-full">Everyone who entered with an account is emailed their bibs and start times the first time.</span>'}</div>`
+      : `<div class="panel flex flex-wrap items-center gap-3"><span>Once entries are in, make the start list from them.</span><a class="btn on" href="#/events/${eventId}/start-list">Make the start list…</a></div>`) : ''}
     ${d.classes.length ? `<form id="addE" class="panel flex flex-wrap items-end gap-3">
       <label>Name<input name="name" required maxlength="60" autocomplete="off"></label>
       <label>Club<input name="club" maxlength="60" autocomplete="off"></label>
@@ -69,6 +76,19 @@ export async function entriesPage(eventId: string): Promise<void> {
     void entriesPage(eventId);
   };
   const find = (id: string | undefined) => l.list.find((x) => x.id === id)!;
+  document.getElementById('slPub')?.addEventListener('click', async () => {
+    try { await shell.api().publishStartList(eventId, !l.startList!.publishedAt); shell.note(l.startList!.publishedAt ? 'Taken off the event page.' : 'The start list is on the event page.'); }
+    catch (e) { if (shell.signedOut(e)) return; shell.note(shell.errText(e), true); }
+    void entriesPage(eventId);
+  });
+  for (const b of app().querySelectorAll<HTMLButtonElement>('[data-place]')) b.onclick = async () => {
+    const x = find(b.dataset.place);
+    try {
+      const p = await shell.api().placeLate(eventId, x.id);
+      shell.note(`${x.name}: bib ${p.bib}${p.sched ? `, ${p.sched.slice(0, 5)}` : ''}.${p.clash ? ' That start time isn\'t before the next class starts: change it on the run sheet.' : ''}`, p.clash);
+    } catch (e) { if (shell.signedOut(e)) return; shell.note(shell.errText(e), true); }
+    void entriesPage(eventId);
+  };
   for (const b of app().querySelectorAll<HTMLButtonElement>('[data-out]')) b.onclick = () => { const x = find(b.dataset.out); void change(x, { withdrawn: true }, `${x.name} withdrawn.`); };
   for (const b of app().querySelectorAll<HTMLButtonElement>('[data-back]')) b.onclick = () => { const x = find(b.dataset.back); void change(x, { withdrawn: false }, `${x.name} is back in.`); };
   for (const b of app().querySelectorAll<HTMLButtonElement>('[data-move]')) b.onclick = () => {

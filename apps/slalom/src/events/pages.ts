@@ -10,6 +10,7 @@ import { classes, eventPeople, events } from '../db/schema.js';
 import { cellKey, lastChange, record, type Tx } from '../race/cells.js';
 import { endOfDayIn } from './dates.js';
 import { EntriesService, entriesState } from '../entries/entries.service.js';
+import { StartLists } from '../entries/startlist.service.js';
 
 type EventRow = typeof events.$inferSelect;
 type ClassRow = typeof classes.$inferSelect;
@@ -57,7 +58,7 @@ const ANYONE: ClassRule = { boat: null, category: null, minAge: null, maxAge: nu
  */
 @Injectable()
 export class EventPages {
-  constructor(@Inject(DB) private readonly db: Db, @Inject(SLALOM_CONFIG) private readonly config: SlalomConfig, private readonly entriesService: EntriesService) {}
+  constructor(@Inject(DB) private readonly db: Db, @Inject(SLALOM_CONFIG) private readonly config: SlalomConfig, private readonly entriesService: EntriesService, private readonly startLists: StartLists) {}
 
   private async row(db: Db | Tx, id: string, lock = false): Promise<EventRow> {
     const q = db.select().from(events).where(eq(events.id, id));
@@ -171,6 +172,7 @@ export class EventPages {
         entered: entered.get(c.id)?.length ?? 0, list: e.hideNames ? null : entered.get(c.id) ?? [],
       })),
       you,
+      startList: await this.startLists.publicStartList(e),
     };
   }
 

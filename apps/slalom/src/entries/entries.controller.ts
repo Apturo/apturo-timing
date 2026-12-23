@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Req, UnauthorizedException } from '@nestjs/common';
-import { AddEntryRequest, ChangeEntryRequest, EnterRequest } from '@apturo-timing/slalom-client';
+import { AddEntryRequest, ChangeEntryRequest, EnterRequest, StartListRequest } from '@apturo-timing/slalom-client';
+import { z as zod } from 'zod';
 import type { z } from 'zod';
 import { EventOf, LeadOnly, Public } from '../auth/access.js';
 import { SessionsService } from '../auth/sessions.service.js';
@@ -7,6 +8,7 @@ import { actorOf, type SlalomRequest } from '../common/actor.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { SLALOM_CONFIG, type SlalomConfig } from '../config.js';
 import { EntriesService } from './entries.service.js';
+import { StartLists } from './startlist.service.js';
 
 /** Entering on an event's public page: signed in with an Apturo account (network mode). */
 @Controller('v1/public/events/:slug')
@@ -55,5 +57,35 @@ export class EntriesController {
   @LeadOnly('event', 'params.id')
   change(@Req() req: SlalomRequest, @Param('id', ParseUUIDPipe) id: string, @Param('entry') entry: string, @Body(new ZodPipe(ChangeEntryRequest)) b: z.output<typeof ChangeEntryRequest>) {
     return this.entries.change(id, actorOf(this.config, req), entry, b);
+  }
+}
+
+const Publish = zod.object({ published: zod.boolean() });
+
+/** The start list made from the entries (the event's leads). */
+@Controller('v1/events/:id')
+export class StartListController {
+  constructor(@Inject(SLALOM_CONFIG) private readonly config: SlalomConfig, private readonly lists: StartLists) {}
+
+  @Post('start-list/preview')
+  @HttpCode(200)
+  @LeadOnly('event', 'params.id')
+  preview(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(StartListRequest)) b: z.output<typeof StartListRequest>) { return this.lists.preview(id, b); }
+
+  @Post('start-list')
+  @LeadOnly('event', 'params.id')
+  make(@Req() req: SlalomRequest, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(StartListRequest)) b: z.output<typeof StartListRequest>) {
+    return this.lists.make(id, actorOf(this.config, req), b);
+  }
+
+  @Post('start-list/publish')
+  @HttpCode(204)
+  @LeadOnly('event', 'params.id')
+  async publish(@Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(Publish)) b: zod.output<typeof Publish>) { await this.lists.publish(id, b.published); }
+
+  @Post('entries/:entry/place')
+  @LeadOnly('event', 'params.id')
+  place(@Req() req: SlalomRequest, @Param('id', ParseUUIDPipe) id: string, @Param('entry') entry: string) {
+    return this.lists.placeLate(id, actorOf(this.config, req), entry);
   }
 }

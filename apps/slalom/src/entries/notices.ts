@@ -70,6 +70,16 @@ export class Notices {
     ]);
   }
 
+  /** The start list is on the event page: each of your paddlers' bibs, classes and start times. */
+  async startList(personId: string, e: EventRow, starts: { name: string; bib: string; className: string; sched: string }[]): Promise<void> {
+    if (!starts.length) return;
+    await this.send(personId, e, `Start list: ${e.name}`, 'The start list is out', [
+      `The start list for ${this.where(e)} is on the event page.`,
+      ...starts.map((x) => `${x.name}: bib ${x.bib}, ${x.className}${x.sched ? `, starts ${x.sched.slice(0, 5)}` : ''}`),
+      'Start times can still change: check the event page on the day.',
+    ]);
+  }
+
   /** The organisers withdrew, moved or brought back an entry someone made with their account. */
   async changedByOrganisers(personId: string | null, e: EventRow, paddler: string, what: 'withdrawn' | 'back' | 'moved', x: EntryLine, from?: string): Promise<void> {
     const text = what === 'withdrawn' ? `The organisers have withdrawn ${paddler} from ${line(x)} at ${this.where(e)}.`
