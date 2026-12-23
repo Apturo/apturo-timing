@@ -12,6 +12,16 @@ struct SettingsView: View {
     NavigationStack {
       Form {
         Section {
+          LabeledContent("Mode", value: model.mode == .tap ? "Tap only" : "Camera + Tap")
+          Button("Change mode…") {
+            dismiss()
+            model.choose(nil)
+          }
+        } footer: {
+          Text("Goes back to the opening screen. Times already recorded are kept and still sent.")
+        }
+
+        Section {
           LabeledContent("Ledger", value: model.settings.ledgerURL)
           LabeledContent("This phone", value: model.status.uploaderName ?? model.settings.name)
           LabeledContent("Ledger mode", value: model.status.ledgerMode == "local" ? "Local (no sign-in)" : model.status.ledgerMode == "network" ? "Network (sign-in)" : "Not known yet")
@@ -46,28 +56,16 @@ struct SettingsView: View {
           Text("The start and finish phones each sync with the ledger, so their times agree.")
         }
 
-        Section {
-          Picker("Frame rate", selection: $model.settings.frameRate) {
-            ForEach(model.supportedRates, id: \.self) { Text("\($0) a second").tag($0) }
+        if model.mode == .tap {
+          Section {
+            Toggle("Beep and buzz for each time", isOn: $model.settings.feedback)
+          } header: {
+            Text("Tap")
+          } footer: {
+            Text("The beep plays even with the silent switch on: the volume buttons set how loud it is.")
           }
-          .onChange(of: model.settings.frameRate) { model.applyFrameRate() }
-          Stepper(value: $model.settings.setup.refractory, in: 0.3...10, step: 0.1) {
-            LabeledContent("Ignore after a time", value: String(format: "%.1f s", model.settings.setup.refractory))
-          }
-          Toggle("Show the heads it sees", isOn: $model.settings.showDetections)
-          Toggle("Beep and buzz for each time", isOn: $model.settings.feedback)
-        } header: {
-          Text("Detection")
-        } footer: {
-          Text("The time is when the centre of a head reaches the line. The beep plays even with the silent switch on: the volume buttons set how loud it is. The camera films at \(model.cameraRate) frames a second now.")
-        }
-
-        Section {
-          Button("Delete all pictures", role: .destructive) { model.deleteAllPictures() }
-        } header: {
-          Text("Pictures")
-        } footer: {
-          Text("Pictures of each crossing stay on this phone, never go to the ledger, and are deleted after a day.")
+        } else {
+          cameraSections
         }
 
         Section {
@@ -94,6 +92,34 @@ struct SettingsView: View {
       } message: {
         Text("This phone forgets its key for \(model.settings.ledgerURL). Times not yet sent wait here until you connect to it again.")
       }
+    }
+  }
+
+  /// The camera's own settings, in Camera + Tap only.
+  @ViewBuilder private var cameraSections: some View {
+    @Bindable var model = model
+    Section {
+      Picker("Frame rate", selection: $model.settings.frameRate) {
+        ForEach(model.supportedRates, id: \.self) { Text("\($0) a second").tag($0) }
+      }
+      .onChange(of: model.settings.frameRate) { model.applyFrameRate() }
+      Stepper(value: $model.settings.setup.refractory, in: 0.3...10, step: 0.1) {
+        LabeledContent("Ignore after a time", value: String(format: "%.1f s", model.settings.setup.refractory))
+      }
+      Toggle("Show the heads it sees", isOn: $model.settings.showDetections)
+      Toggle("Beep and buzz for each time", isOn: $model.settings.feedback)
+    } header: {
+      Text("Detection")
+    } footer: {
+      Text("The time is when the centre of a head reaches the line. The beep plays even with the silent switch on: the volume buttons set how loud it is. The camera films at \(model.cameraRate) frames a second now.")
+    }
+
+    Section {
+      Button("Delete all pictures", role: .destructive) { model.deleteAllPictures() }
+    } header: {
+      Text("Pictures")
+    } footer: {
+      Text("Pictures of each crossing stay on this phone, never go to the ledger, and are deleted after a day.")
     }
   }
 }

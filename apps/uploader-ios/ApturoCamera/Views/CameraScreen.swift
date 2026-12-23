@@ -92,14 +92,7 @@ struct CameraScreen: View {
         .accessibilityLabel("Times")
       }
 
-      Button { model.tap() } label: {
-        Text("Tap").font(.title2.bold()).frame(width: 96, height: 96)
-      }
-      .buttonStyle(.borderedProminent)
-      .tint(.purple)
-      .clipShape(Circle())
-      .disabled(!model.recording)
-      .accessibilityHint("Records a time by hand while recording")
+      TapButton(size: 96, enabled: model.recording)
 
       Button { model.setRecording(!model.recording) } label: {
         Label(model.recording ? "Stop" : "Record", systemImage: model.recording ? "stop.fill" : "record.circle")
@@ -120,24 +113,14 @@ struct CameraScreen: View {
       if let last = model.crossings.first {
         VStack(alignment: .leading, spacing: 0) {
           Text(last.deviceTime).font(.system(size: 34, weight: .semibold, design: .monospaced))
-          Text(label(last)).font(.caption).foregroundStyle(.secondary)
+          Text(last.headline + (model.isDelivered(last) ? " · ledger has it ✓" : " · waiting to send"))
+            .font(.caption).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
         .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
       }
     }
     .allowsHitTesting(false) // The zone handles can sit underneath.
-  }
-
-  private func label(_ r: CrossingRecord) -> String {
-    let what = switch r.kind {
-    case .head: "Head crossed"
-    case .motion: "Something crossed"
-    case .tap: "Tapped"
-    case .test: "Test impulse"
-    case .simulated: "Simulated \(r.channel ?? "")"
-    }
-    return what + (model.isDelivered(r) ? " · ledger has it ✓" : " · waiting to send")
   }
 
   private var hint: some View {

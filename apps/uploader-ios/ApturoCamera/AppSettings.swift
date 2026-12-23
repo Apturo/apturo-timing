@@ -18,6 +18,8 @@ struct AppSettings: Codable, Equatable {
   var showDetections = true
   /// A click and a buzz for every time.
   var feedback = true
+  /// The mode chosen last time, marked on the opening screen; nil in settings saved by older versions.
+  var lastMode: TimingMode?
   /// The simulator's buttons; nil until changed (and in settings saved by older versions).
   var simulator: [SimButton]?
 

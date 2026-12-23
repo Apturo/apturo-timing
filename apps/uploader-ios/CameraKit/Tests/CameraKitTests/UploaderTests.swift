@@ -218,3 +218,27 @@ actor Delivered {
     #expect(back == b)
   }
 }
+
+@Suite struct TapTests {
+  @Test func usesTheTouchsOwnTime() {
+    #expect(pressTime(touchTimestamp: 100.020, now: 100.035) == 100.020)
+  }
+
+  @Test func fallsBackToNowForAMissingOrOddStamp() {
+    #expect(pressTime(touchTimestamp: nil, now: 100) == 100)
+    #expect(pressTime(touchTimestamp: 0, now: 100) == 100)
+    #expect(pressTime(touchTimestamp: 50, now: 100) == 100)
+  }
+
+  @Test func ignoresASecondTouchStraightAfter() {
+    var g = TapGuard()
+    let counted = [10.0, 10.1, 10.25, 11.0].map { g.accept($0) }
+    // Palm and finger make one time; the gap counts from the last tap that counted.
+    #expect(counted == [true, false, true, true])
+  }
+
+  @Test func modesReadBack() throws {
+    let back = try JSONDecoder().decode([TimingMode].self, from: JSONEncoder().encode(TimingMode.allCases))
+    #expect(back == [.camera, .tap])
+  }
+}

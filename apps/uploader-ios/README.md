@@ -1,12 +1,21 @@
 # Apturo Uploader for iPhone
 
-An iPhone app that times a race with the phone's camera. Stand one phone on the start line and one on the finish line, each looking along its line. Each phone records a time whenever a competitor's head crosses the line on its screen. It's for club races where nobody owns a Timy. The times are good to a few hundredths of a second.
+An iPhone app that times a race with the phone's camera, or as a push button you tap. Stand one phone on the start line and one on the finish line, each looking along its line. Each phone records a time whenever a competitor's head crosses the line on its screen. It's for club races where nobody owns a Timy. The times are good to a few hundredths of a second.
 
 The phone is an uploader like any other. Its times go to a ledger, onto the race sheet, and into Excel, the same as a Timy's. Pictures never leave the phone. The plan, and the reasons behind it, are in [docs/camera-uploader-plan.md](../../docs/camera-uploader-plan.md).
 
 Status: phase 1 is built, but it **hasn't been tried at a real race yet**. It needs iOS 18 or later, so an iPhone XR or newer.
 
-## Timing a race
+## Camera + Tap or Tap only
+
+The app opens on a screen with Apturo's mark that asks how the phone will time, every time it starts:
+
+- **Camera + Tap**, in landscape: the camera records a time when a head crosses the line, and you tap for any it misses (below).
+- **Tap only**, in portrait: no camera, just a big **Tap** button pressed the moment each competitor crosses, like a push button wired to a timer. It's good as a backup beside a camera or another device, or where there's nowhere to stand a phone. Every tap counts (there's no Record), on channel `C1` with the `manual` flag. The screen stays on, and the last few times show under the button with ✓ once the ledger has them.
+
+Either way the time is taken when the finger **touches** the button, from the touch's own timestamp, not when it lifts. A second touch within 0.2 s of a tap (a palm and a finger) is ignored. **Settings → Change mode…** goes back to the opening screen; the opening screen marks the mode used last time.
+
+## Timing a race with the camera
 
 1. **Connect.** Choose Apturo (`ledger.apturo.app`) or type a ledger's address, and give the phone a name such as *Finish phone*. On a ledger in network mode, the phone shows a pairing code. Sign in to the console on a computer or another phone, open **Uploaders** and type the code in. On a ledger in local mode, the phone is registered straight away.
 2. **Put the phone on the line.** Use a tripod or a post standing *on* the start or finish line, looking along it across the course, in landscape. If the phone stands behind the line, the time is out by different amounts for competitors on the near and far sides. The **Level** chip shows when the phone is straight.
