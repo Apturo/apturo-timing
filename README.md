@@ -45,6 +45,7 @@ Read [How Apturo Timing fits together](docs/overview.md) for the full picture.
 | [Apturo Uploader](apps/uploader-desktop) for macOS and Windows: set-up wizard, menu bar or tray icon | Working, unsigned test builds |
 | [Command-line uploader](apps/uploader) for Raspberry Pi and servers | Working |
 | [Apturo Uploader for iPhone](apps/uploader-ios): times a club race with phone cameras, or as a tap button, no Timy | Built, not yet tried at a race |
+| [Apturo Uploader for Android](apps/uploader-android): the same for Android phones | Built, tried in the emulator only |
 | [Timy simulator](tools/simulators) for working without hardware | Working |
 | Tested with real ALGE Timys | Next |
 | [Canoe slalom race control](apps/slalom), [penalty entry](apps/penalty-entry), [start clock and GAZ boards](apps/site-agent) | Planned |

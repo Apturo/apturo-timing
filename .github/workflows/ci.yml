@@ -132,3 +132,30 @@ jobs:
         run: >-
           xcodebuild build -project ApturoCamera.xcodeproj -scheme ApturoCamera
           -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -quiet
+
+  uploader-android:
+    # Apturo Uploader for Android (apps/uploader-android) is Kotlin: its core logic is tested on
+    # the JVM, and the app is built as an unsigned debug APK.
+    name: Android camera app
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/uploader-android
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      # The pose model is downloaded by the build and checked against its SHA-256, which is in
+      # the build file: keep it between runs so CI doesn't fetch it every time.
+      - uses: actions/cache@v6
+        with:
+          path: apps/uploader-android/app/src/main/assets/movenet_multipose.tflite
+          key: movenet-${{ hashFiles('apps/uploader-android/app/build.gradle.kts') }}
+      - name: Core tests
+        run: ./gradlew :core:test
+      - name: Build the app
+        run: ./gradlew :app:assembleDebug
