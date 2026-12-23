@@ -120,6 +120,9 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 .rs td.gc.first, .rs th.first { padding-left: 9px; border-left: 1px solid var(--ap-line-200); }
 .rs td.gc.last, .rs th.last { padding-right: 9px; }
 .rs th.gh { padding: 6px 1px; text-align: center; font: 600 11px var(--font-mono); color: var(--ap-ink); letter-spacing: 0; }
+/* A section's first and last gate: the same room in the heading as in the rows, so the numbers sit over their boxes. */
+.rs th.gh.first { padding-left: 9px; }
+.rs th.gh.last { padding-right: 9px; }
 .rs tbody th, .rs tbody td { background-clip: padding-box; }
 
 /* Penalty chips: 0 a quiet dot, 2 amber, 50 solid red, not judged an outline, outstanding violet, a split ring. */
