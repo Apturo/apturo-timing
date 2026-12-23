@@ -277,7 +277,7 @@ Everything that decided how results came out is kept with the event, in a **deci
 
 - The entered list is **public**: name, club and class, grouped by class with numbers. The Enter screen says so before anyone enters.
 - **Date of birth is never public.** Only the paddler (or parent) sees it; the event's organisers see the year of birth (all that age groups need) and the class; everyone else sees only the class.
-- Many paddlers are **children**, so an event can **hide names** (a junior race, say): the entered list then shows only how many have entered each class. The paddler (or parent) still sees their own entries, and the event's organisers see everyone. Names are shown unless the lead hides them. A paddler or parent can also choose to be shown by first name and initial at every event. Search engines are asked not to index entered lists.
+- Many paddlers are **children**, so an event can **hide names** (a junior race, say): the entered list then shows only how many have entered each class, and the event page's start list and results show bib, club and class only. The paddler (or parent) still sees their own entries, and the event's organisers see everyone. Names are shown unless the lead hides them. A paddler or parent can also choose to be shown by first name and initial at every event. Search engines are asked not to index entered lists.
 - Deleting an account deletes its paddlers' dates of birth. Names in published results stay, as the ledger does with officials' names. The privacy page must cover all of this before entries open to the public.
 
 ### Storage
@@ -389,7 +389,7 @@ Agreed in December 2026:
 18. **Entries have a closing date**, two weeks before the event by default, always shown to the public. Organisers can still add, change or withdraw people after it.
 19. **One Apturo account per person for everything** (entering, judging, coaching). Age is counted the ICF's way, by the year of birth, and the class list comes ready-made. Only paddlers and parents enter; entries are accepted straight away; clubs collect fees their own way.
 20. **A laptop can download an event** from the hosted app (details, classes, entries and start list, never dates of birth), download the latest entries again before the race, and send results back later.
-21. **The entered list shows names by default.** The lead can hide them for an event (a junior race), leaving only the numbers per class.
+21. **The entered list shows names by default.** The lead can hide them for an event (a junior race), leaving only the numbers per class. **Hidden names also cover the event page's published start list and results** (bib, club and class only); the timing shed, the judges and anything printed at the course still show names.
 
 ## Phase 1 build order
 
@@ -422,7 +422,3 @@ Events and entries, on top of phase 1. Each step is its own pull request. Entrie
 6. **Start list from the entries.** The dialog: class order (remembered from the event this one was copied from), order in each class (drawn, entry order, or by hand; rankings wait for the ranking column), bibs from a first number in start order, start times (first start, interval, gap between classes), and a warning when a paddler's two starts are too close. **Publish start list** puts it on the event page and emails the paddlers. A late entry after that is offered the end of its class and moves nobody else.
 7. **Download to a laptop.** The download link on the hosted event page, **Download an event** and **Get latest entries** on a local slalom app, as described above. Sending results back is part of phase 4's published results.
 8. **Privacy and opening entries.** The slalom app's privacy page (children, dates of birth, what's public, hidden names, deletion), the Enter screen's note, rate limits on the public pages and on entering, then entries turned on for Apturo's hosted app.
-
-## Open questions (entries)
-
-1. **Hidden names beyond the entered list.** When an event hides names, should its **published start list and results** on the event page hide them too (bib, club and class only)? Suggested: yes, the same setting covers all three on the public page; the timing shed, the judges and anything printed at the course still show names.
