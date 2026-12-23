@@ -33,7 +33,7 @@ import {
   atOf, boatsOnCourse, DAY_MICROS, eventGroup, type EventSummary, foldLog, type Invitation, todayIn, fromLedger, lastUndoable, type LiveConflict, liveSetId, StaleConflict, newRowsOnly, orderWarnings,
   ON_COURSE_WINDOW_MICROS, parseStartList, type PastedRow, nearestTo, probableTime, type Replay, delayFrom, moveRowActions, parseClock, parseMinutes, replay, type SchedChange, scheduleFrom, type Row, runLabels, setOf, type SheetColumn, type SheetImpulse,
   type SheetState, span, swapped, Timeline, type PersonalKey, type ReadKey,
-  endMarks, type EndMarks,
+  endMarks, type EndMarks, keyedTime,
   type BibChange, copyCompetitors, type CopyOrder, elapsed, fillBibs, nextBib, parseBibList, parseFirstBib, renumber,
 } from '@apturo-timing/race-sheet';
 
@@ -1906,37 +1906,16 @@ function falseTime(key: string) {
   void send({ type: 'void', seqs: seqsOf(g) }).then((ok) => ok && toast(`${g.time.text} voided as a false time. Nothing else moved; this boat's next ${g.column.name} time can land here.`));
 }
 
-/** Read a typed run time: 2:15.33, 135.33 or 1:02:15.3. */
-function runMicros(t: string): { micros: bigint; decimals: number } | null {
-  const m = /^(?:(\d+):)?(?:(\d+):)?(\d+)(?:\.(\d{1,6}))?$/.exec(t);
-  if (!m) return null;
-  const [h, mi] = m[2] !== undefined ? [Number(m[1]), Number(m[2])] : [0, Number(m[1] ?? 0)];
-  const fr = m[4] ?? '';
-  const micros = BigInt(((h * 60 + mi) * 60 + Number(m[3])) * 1_000_000) + BigInt((fr + '000000').slice(0, 6));
-  return { micros, decimals: fr.length };
-}
-
 async function keyIn() {
   if (!cellSel || !ev?.R) return;
   const R = ev.R, txt = keyText.trim(), r = rowOf(cellSel.row), c = colOf(cellSel.pt);
   if (!r || !c) return;
   const stT = R.start && R.cell(r.id, R.start.id), fiT = R.finish && R.cell(r.id, R.finish.id);
   const isStart = c === R.start;
-  let time: string;
-  const tod = /^\d{1,2}:\d{2}:\d{2}(\.\d+)?$/.test(txt) ? tryParseTimeOfDay(txt.replace(/^(\d):/, '0$1:')) : null;
-  let at: bigint;
-  if (tod) { time = tod.text; at = ev.timeline.at(tod.micros, Date.now()); }
-  else {
-    const run = runMicros(txt);
-    if (!run) { keyErr = 'Not a time I understand.'; render(); return; }
-    const other = isStart ? fiT : stT;
-    if (!other) { keyErr = isStart ? 'A run time needs a finish time on this row.' : 'A run time needs a start time on this row.'; render(); return; }
-    const d = Math.max(other.time.decimals, run.decimals);
-    at = isStart ? other.at - run.micros : other.at + run.micros;
-    time = formatTimeOfDay(((at % DAY_MICROS) + DAY_MICROS) % DAY_MICROS, Math.min(d, MAX_DECIMALS));
-  }
-  if (!isStart && stT && at <= stT.at) { keyErr = `${time} is before this boat's start (${stT.time.text}).`; render(); return; }
-  if (isStart && fiT && at >= fiT.at) { keyErr = `${time} is after this boat's finish (${fiT.time.text}).`; render(); return; }
+  const timeline = ev.timeline;
+  const k = keyedTime(txt, { isStart, start: stT, finish: fiT }, (m) => timeline.at(m, Date.now()));
+  if ('error' in k) { keyErr = k.error; render(); return; }
+  const { time, at } = k;
   if (ev.state.finished) { toast(FINISHED_MSG); return; }
   const target = { ...cellSel };
   cellSel = null; keyText = keyErr = '';

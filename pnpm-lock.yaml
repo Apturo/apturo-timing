@@ -279,6 +279,9 @@ importers:
 
   apps/slalom:
     dependencies:
+      '@apturo-timing/exact-time':
+        specifier: workspace:*
+        version: link:../../packages/exact-time
       '@apturo-timing/ledger-client':
         specifier: workspace:*
         version: link:../../packages/ledger-client

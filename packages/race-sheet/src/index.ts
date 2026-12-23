@@ -13,3 +13,4 @@ export * from './keep-times.js';
 export * from './bibs.js';
 export * from './stale.js';
 export * from './archive.js';
+export * from './keyed.js';

@@ -9,6 +9,10 @@ import { InfoController } from './info.controller.js';
 import { LedgerLink } from './ledger-link.js';
 import { RaceController } from './race/race.controller.js';
 import { RaceService } from './race/race.service.js';
+import { ChangeBus } from './times/bus.js';
+import { Placer } from './times/placer.js';
+import { TimesController } from './times/times.controller.js';
+import { TimesService } from './times/times.service.js';
 
 @Module({})
 export class SlalomModule {
@@ -17,8 +21,8 @@ export class SlalomModule {
       module: SlalomModule,
       global: true,
       imports: [DbModule],
-      controllers: [HealthController, InfoController, RaceController],
-      providers: [{ provide: SLALOM_CONFIG, useValue: config }, LedgerLink, RaceService],
+      controllers: [HealthController, InfoController, RaceController, TimesController],
+      providers: [{ provide: SLALOM_CONFIG, useValue: config }, LedgerLink, ChangeBus, TimesService, RaceService, Placer],
       exports: [SLALOM_CONFIG],
     };
   }

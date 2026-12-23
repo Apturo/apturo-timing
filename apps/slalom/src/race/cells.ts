@@ -32,22 +32,29 @@ export function fieldsOf(kind: CellKind): string[] { return Object.keys(CELLS[ki
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-export interface Who { eventId: string; actor: string; reason?: string }
+/**
+ * Who is changing something. `action` groups the cells one person's change touched (a swap
+ * changes two), which is what Undo takes back; without it the change can't be undone.
+ */
+export interface Who { eventId: string; actor: string; reason?: string; action?: string; undoes?: string }
 
 /** Record a change in cell_history. */
 export async function record(tx: Tx, who: Who, cell: string, old: unknown, value: unknown, version: number | null): Promise<void> {
-  await tx.insert(cellHistory).values({ eventId: who.eventId, cell, old: old ?? null, new: value ?? null, version, actor: who.actor, reason: who.reason ?? null });
+  await tx.insert(cellHistory).values({
+    eventId: who.eventId, cell, old: old ?? null, new: value ?? null, version, actor: who.actor, reason: who.reason ?? null,
+    action: who.action ?? null, undoes: who.undoes ?? null,
+  });
 }
 
 /** Who last changed a cell, and when. */
-async function lastChange(tx: Tx, cell: string): Promise<{ by: string; at: Date } | null> {
+export async function lastChange(tx: Tx, cell: string): Promise<{ by: string; at: Date } | null> {
   const r = await tx.execute<{ actor: string; at: Date }>(sql`SELECT actor, at FROM slalom.cell_history WHERE cell = ${cell} ORDER BY seq DESC LIMIT 1`);
   const row = r.rows[0];
   return row ? { by: row.actor, at: new Date(row.at) } : null;
 }
 
 /** "Sam set bib 12's start time to 10:14:00 a moment ago." */
-function conflictMessage(label: string, value: unknown, last: { by: string; at: Date } | null): string {
+export function conflictMessage(label: string, value: unknown, last: { by: string; at: Date } | null): string {
   const shown = value === null || value === '' ? 'blank' : typeof value === 'object' ? 'something else' : String(value);
   const when = !last ? '' : Date.now() - last.at.getTime() < 120_000 ? ' a moment ago' : ` at ${last.at.toISOString().slice(11, 16)} UTC`;
   return `${last?.by ?? 'Someone'} set ${label} to ${shown}${when}. It's showing now: check it and try again if you still want to change it.`;
@@ -129,3 +136,28 @@ export async function historySeq(db: Db | Tx, eventId: string): Promise<string> 
   const r = await db.execute<{ seq: string | null }>(sql`SELECT max(seq)::text AS seq FROM slalom.cell_history WHERE event_id = ${eventId}`);
   return r.rows[0]?.seq ?? '0';
 }
+
+/**
+ * Put a field back to `value` (Undo), if it's still at `version` (what the change being undone
+ * left it at). Returns false if someone has changed it since.
+ */
+export async function restoreField(tx: Tx, who: Who, kind: CellKind, id: string, field: string, value: unknown, version: number): Promise<boolean> {
+  const spec = CELLS[kind];
+  const cols = (spec.fields as Record<string, readonly [string, string]>)[field];
+  if (!cols) return false;
+  const [col, ver] = cols;
+  const table = sql`${sql.identifier('slalom')}.${sql.identifier(spec.table)}`;
+  const r = await tx.execute<{ value: unknown; version: number }>(
+    sql`SELECT ${sql.identifier(col)} AS value, ${sql.identifier(ver)} AS version FROM ${table} WHERE id = ${id} FOR UPDATE`,
+  );
+  const row = r.rows[0];
+  if (!row || row.version !== version) return false;
+  const v = field === 'channels' ? sql`${JSON.stringify(value)}::jsonb` : sql`${value as string | number | null}`;
+  const u = await tx.execute<{ version: number }>(
+    sql`UPDATE ${table} SET ${sql.identifier(col)} = ${v}, ${sql.identifier(ver)} = ${sql.identifier(ver)} + 1 WHERE id = ${id} RETURNING ${sql.identifier(ver)} AS version`,
+  );
+  await record(tx, who, cellKey(kind, id, field), row.value, value, u.rows[0]!.version);
+  return true;
+}
+
+export const isCellKind = (k: string): k is CellKind => k in CELLS;

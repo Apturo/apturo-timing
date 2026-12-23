@@ -4,7 +4,20 @@ Canoe slalom race control: events, classes, start lists, times, penalties from j
 
 It's its own app with its own database, and a plain client of the ledger's API: it reads impulses with a read-only key and stores everything else itself. The ledger can be Apturo's online one while this app runs on a laptop at the course, or both can run in the same place. See [the plan](../../docs/slalom-plan.md) and [the screen brief](../../docs/slalom-ui-brief.md).
 
-**Being built.** Phase 1 of the [build order](../../docs/slalom-plan.md#phase-1-build-order): step 3 (the app's skeleton and its link to the ledger) and step 4 (events, timing points, classes, sets with gates and sections, and start lists) are done, as an API with no screens yet. The placer (times from the ledger) and the run sheet come next.
+**Being built.** Phase 1 of the [build order](../../docs/slalom-plan.md#phase-1-build-order): step 3 (the app's skeleton and its link to the ledger), step 4 (events, timing points, classes, sets with gates and sections, and start lists) and step 5 (the placer and fixing times) are done, as an API with no screens yet. The run sheet comes next.
+
+### Times: the placer
+
+The app follows its ledger's impulses (`GET /v1/impulses/stream` with the read key), from the last one it handled (`ledger_cursors`), so a restart misses nothing and handles nothing twice. It keeps its own copy of the impulses its events use, so results never depend on the ledger keeping them.
+
+Each impulse is handled once, in ledger order, by the **placer**, the only thing that makes automatic placements:
+
+- It joins a **crossing** if one at the same timing point began within 1 s and doesn't have that channel yet (primary, backup beam and button). The cell takes the highest-priority channel that fired, and a button time is upgraded to the beam's if the beam's impulse arrives a moment later, unless a person changed the cell since.
+- A new crossing goes on the boat the **race sheet's placement rule** picks (`nextRow` from `packages/race-sheet`, the same code the ledger console uses): a start on the first boat after the last start, a split or finish on the earliest boat that started before it and has no time there. A marker a person moved wins, once. While no set is live, or the point is paused, times go on no boat but are kept for Recover time.
+- Times stay where they landed: reordering boats, DNS/DNF and other changes never move them.
+- Times of day sit on the event's **running clock** (from the first impulse and when it was received), so events can run past midnight.
+
+People fix times with single-cell changes, each checked against the version they saw: **False time** (void; the cell stays open for the real time), **×** (empty the cell and keep automatic times out), **move** (drag to another boat; swaps if it has a time), **Recover time** (any crossing at the point, or another channel of one; swaps with another boat, or voids the time that was there), and **key in** (a time of day or a run time; replaces the time there). **Undo** takes back your own last change (every cell it touched), if nobody has changed those cells since. Elapsed times are worked out when read, exactly, and say `hand` when a keyed-in time is in them.
 
 ### How changes work
 
@@ -60,7 +73,18 @@ node apps/slalom/dist/main.js
 | `DELETE /v1/runs/:id?seen=` | Remove a run |
 | `POST /v1/sets/:id/bibs` | Bibs…: `{ fromRunId, first, missing?, seen }` |
 | `POST /v1/sets/:id/start-times` | Start times…: `{ fromRunId, first: "10:00", interval: "1:00", seen }` |
-| `POST /v1/sets/:id/delay` | Delay from here: `{ fromRunId, by: "2:00" (or "-1:00"), seen }` |
+| `POST /v1/sets/:id/delay` | Delay from here: `{ fromRunId, by: "2:00" (or "-1:00"), seen }`. Like Start times…, it leaves boats that have started alone |
+| `POST /v1/sets/:id/markers/:pointId` | `{ runId?, paused?, version }`: the next time at this point goes on that run (once), or pause/resume the point |
+| `POST /v1/times/void` | False time: `{ runId, pointId, version }` |
+| `POST /v1/times/clear` | ×: `{ runId, pointId, version }` |
+| `POST /v1/times/move` | `{ from: { runId, pointId, version }, to: { … } }`: move, or swap if `to` has a time |
+| `GET /v1/runs/:id/times/:pointId/crossings` | Recover time: every crossing at the point in the run's set (and any that arrived while stopped), with its channels, where it is now, and whether it falls between the neighbouring boats' times |
+| `POST /v1/times/recover` | `{ runId, pointId, version, crossingId, seq? }` |
+| `POST /v1/times/key-in` | `{ runId, pointId, version, time: "10:14:05.31" }` or `{ …, runTime: "1:35.31" }` |
+| `POST /v1/events/:id/undo` | Take back your own last change in the event |
+| `GET /v1/events/:id/changes` | Server-sent events: `changed` with the newest `historySeq` whenever the event changes, so screens fetch it again |
+
+`GET /v1/events/:id` also returns `times` (every time cell, with its version, colour (`kind`) and how it got there), `markers` (where the next time at each point will land in each set) and `elapsed`. A time cell that has never had a time has version 0.
 
 Changes need your name (the `x-actor` header, URL-encoded) in local mode. In network mode the API waits for Sign in with Apturo (a later step).
 
