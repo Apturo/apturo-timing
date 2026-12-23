@@ -127,6 +127,14 @@ export class UploaderManager extends EventEmitter<{ changed: []; log: [string, s
     proc.postMessage(m);
   }
 
+  /** The simulator: a real impulse on `channel` through a running uploader. */
+  simulate(id: string, impulseId: string, channel: string): void {
+    const proc = this.entries.get(id)?.proc;
+    if (!proc) throw new Error('It isn\'t running. Resume it first.');
+    const m: ToEngine = { type: 'simulate', id: impulseId, channel };
+    proc.postMessage(m);
+  }
+
   /** One uploader's log, or everything with each line labelled by whose it is. */
   logLines(id: string | null, names: Map<string, string> = new Map()): string[] {
     if (id) return [...(this.logs.get(id) ?? [])];

@@ -35,7 +35,21 @@ export interface UploaderSettings {
   timyInit: string;
   /** Set the Timy's clock from this computer on connect. */
   syncClock: boolean;
+  /** The simulator's buttons, in order. */
+  simButtons: SimButton[];
 }
+
+/** One simulator button: pressing it sends a real impulse on `channel`. */
+export interface SimButton {
+  channel: string;
+  /** What the button says, e.g. Start; blank shows the channel. */
+  label: string;
+}
+
+/** The simulator's buttons until someone changes them. */
+export const DEFAULT_SIM_BUTTONS: SimButton[] = ['C0', 'C1', 'C2', 'C3'].map((channel) => ({ channel, label: '' }));
+/** A channel name the ledger takes (and not TEST, which is for test impulses). */
+export const isSimChannel = (c: string): boolean => /^[A-Za-z0-9_-]{1,16}$/.test(c) && c !== 'TEST';
 
 export type LedgerKind = 'apturo' | 'network';
 
@@ -191,6 +205,8 @@ export interface Bridge {
   onFeed(cb: (id: string, e: FeedEntry) => void): () => void;
   /** Send a test impulse to the ledger (channel TEST). Resolves with its id. */
   sendTest(id: string): Promise<string>;
+  /** The simulator: send a real impulse on this channel, timed now. Resolves with its id. */
+  simulate(id: string, channel: string): Promise<string>;
   openExternal(url: string): Promise<void>;
   showDataFolder(): Promise<void>;
   closeWindow(): Promise<void>;

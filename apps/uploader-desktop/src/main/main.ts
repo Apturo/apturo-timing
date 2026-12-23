@@ -13,13 +13,13 @@ import {
   powerMonitor, powerSaveBlocker, shell, Tray, screen,
 } from 'electron';
 import { parseTimyAddress } from '@apturo-timing/uploader';
-import { APTURO_PROMO, type AppView, type Bridge, type Health, type LedgerKind, type ProblemCode, type UploaderSettings, type UploaderView } from '../shared/types.js';
+import { APTURO_PROMO, type AppView, type Bridge, type Health, isSimChannel, type LedgerKind, type ProblemCode, type UploaderSettings, type UploaderView } from '../shared/types.js';
 import { checkLedger, ledgerUrlFrom, listPorts } from './checks.js';
 import { worst } from './health.js';
 import { statusIconPng } from './icons.js';
 import { UploaderManager } from './manager.js';
 import { TimyProbe } from './probe.js';
-import { newUploader, SettingsStore } from './settings-store.js';
+import { newUploader, SettingsStore, simButtons } from './settings-store.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PRODUCT = 'Apturo Uploader';
@@ -340,8 +340,17 @@ async function main(): Promise<void> {
       if (typeof patch.timy === 'string') { parseTimyAddress(patch.timy); next.timy = patch.timy; }
       if (typeof patch.timyInit === 'string') next.timyInit = patch.timyInit.slice(0, 500);
       if (typeof patch.syncClock === 'boolean') next.syncClock = patch.syncClock;
+      if (patch.simButtons !== undefined) {
+        if (!Array.isArray(patch.simButtons) || patch.simButtons.some((b) => !isSimChannel(String(b?.channel ?? '').trim()))) {
+          throw new Error('Each button needs a channel: letters and digits, such as C0.');
+        }
+        next.simButtons = simButtons(patch.simButtons.map((b) => ({ channel: String(b.channel).trim(), label: String(b.label ?? '') })));
+      }
       await store.update((st) => { Object.assign(st.uploaders.find((u) => u.id === id)!, next); });
-      if (manager.isRunning(id)) await manager.restart(next);
+      // The simulator's buttons are the window's business: no need to restart the uploader.
+      const { simButtons: _a, ...was } = s;
+      const { simButtons: _b, ...now } = next;
+      if (manager.isRunning(id) && JSON.stringify(was) !== JSON.stringify(now)) await manager.restart(next);
       refresh();
     },
 
@@ -425,6 +434,14 @@ async function main(): Promise<void> {
       const testId = randomUUID();
       manager.sendTest(s.id, testId);
       return testId;
+    },
+    simulate: async (id: string, channel: string) => {
+      const s = store.current.uploaders.find((u) => u.id === id);
+      if (!s?.ledgerUrl) throw new Error('Finish setting it up first.');
+      if (!isSimChannel(String(channel))) throw new Error('That isn\'t a channel.');
+      const impulseId = randomUUID();
+      manager.simulate(s.id, impulseId, String(channel));
+      return impulseId;
     },
     openExternal: async (url: string) => {
       if (!/^https?:\/\//.test(String(url))) throw new Error('Only web addresses can be opened.');

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { type ImpulseInput, LedgerClient, LedgerError, type PostStatus, TEST_CHANNEL, TEST_FLAG } from '@apturo-timing/ledger-client';
+import { Channel, type ImpulseInput, LedgerClient, LedgerError, type PostStatus, SIMULATED_FLAG, TEST_CHANNEL, TEST_FLAG } from '@apturo-timing/ledger-client';
 import { channelName, impulseFlags, type TimyLine } from '@apturo-timing/timy';
 import { parseTimyAddress, type UploaderConfig } from './config.js';
 import { DiskQueue } from './disk-queue.js';
@@ -71,6 +71,26 @@ export function testImpulse(now: Date, software: string, id: string = randomUUID
     raw: null,
     deviceReceivedAt: now.toISOString(),
     meta: { test: { from: software } },
+  };
+}
+
+/**
+ * An impulse from the simulator: a real time on a real channel, as if the device had fired it,
+ * flagged `simulated`. Timed by this computer's clock moved onto the Timy's (clockOffsetMs) when
+ * that's known, so it sits among the Timy's own times.
+ */
+export function simulatedImpulse(channel: string, now: Date, software: string, clockOffsetMs: number | null = null, id: string = randomUUID()): ImpulseInput {
+  if (!Channel.safeParse(channel).success || channel === TEST_CHANNEL) throw new Error(`"${channel}" can't be a channel: use letters and digits, such as C0`);
+  const t = new Date(now.getTime() + (clockOffsetMs ?? 0));
+  return {
+    id,
+    channel,
+    deviceTime: `${p2(t.getHours())}:${p2(t.getMinutes())}:${p2(t.getSeconds())}.${p2(t.getMilliseconds(), 3)}`,
+    deviceNumber: null,
+    flags: [SIMULATED_FLAG],
+    raw: null,
+    deviceReceivedAt: now.toISOString(),
+    meta: { simulated: { from: software } },
   };
 }
 
@@ -231,6 +251,21 @@ export class Uploader {
     this.stats.queued = this.queue.size;
     this.options.onFeed?.({ type: 'queued', impulse: imp });
     this.log(`Test impulse queued for the ledger (${imp.deviceTime})`);
+    return imp;
+  }
+
+  /**
+   * The simulator: queue a real impulse on `channel`, timed now, as if the Timy had fired it.
+   * It goes on race sheets like any other time.
+   */
+  async simulate(channel: string, id?: string): Promise<ImpulseInput> {
+    if (!this.running) throw new Error('The uploader isn\'t running');
+    const imp = simulatedImpulse(channel, new Date(), this.options.software ?? SOFTWARE, this.stats.timyConnected ? this.stats.clockOffsetMs : null, id);
+    await this.queue.append(imp);
+    this.stats.queued = this.queue.size;
+    this.stats.lastImpulse = { channel: imp.channel, time: imp.deviceTime, at: imp.deviceReceivedAt! };
+    this.options.onFeed?.({ type: 'queued', impulse: imp });
+    this.log(`Simulated ${imp.channel} at ${imp.deviceTime}`);
     return imp;
   }
 

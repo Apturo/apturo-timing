@@ -18,6 +18,13 @@ struct AppSettings: Codable, Equatable {
   var showDetections = true
   /// A click and a buzz for every time.
   var feedback = true
+  /// The simulator's buttons; nil until changed (and in settings saved by older versions).
+  var simulator: [SimButton]?
+
+  var simButtons: [SimButton] {
+    get { simulator ?? SimButton.defaults }
+    set { simulator = newValue }
+  }
 
   private static let key = "settings.v1"
 
@@ -79,7 +86,7 @@ struct KeychainKeyStore: KeyStore {
 /// One time recorded on this phone, for the list.
 struct CrossingRecord: Codable, Identifiable, Equatable {
   /// `motion` is only in lists kept from older versions.
-  enum Kind: String, Codable { case head, motion, tap, test }
+  enum Kind: String, Codable { case head, motion, tap, test, simulated }
 
   var id: String
   var kind: Kind
@@ -87,6 +94,8 @@ struct CrossingRecord: Codable, Identifiable, Equatable {
   var recordedAt: Date
   var raw: String?
   var synced: Bool
+  /// The channel, for simulated times (the others' channels follow from their kind).
+  var channel: String?
   /// Pictures from either side of the crossing, kept on the phone only.
   var frames: [Frame] = []
   /// Where the line was, to draw it on the pictures.

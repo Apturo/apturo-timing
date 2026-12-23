@@ -53,7 +53,7 @@ async function launch(): Promise<Page> {
   return app.firstWindow();
 }
 
-async function impulsesFor(name: string): Promise<{ deviceTime: string; channel: string }[]> {
+async function impulsesFor(name: string): Promise<{ deviceTime: string; channel: string; flags: string[] }[]> {
   const ups = await op().listUploaders();
   const u = ups.find((x) => x.name === name);
   return u ? (await op().listImpulses({ uploaderId: u.id, limit: 1000 })).impulses : [];
@@ -141,6 +141,33 @@ it.skipIf(!canRun)('sets up a Timy with the wizard, pairs, uploads, survives a c
   await page.waitForSelector('#feedrows tr.test >> text=in the ledger');
   await until(async () => (await impulsesFor('Start box')).some((i) => i.channel === 'TEST'));
 
+  // The simulator (from Settings): buttons C0 to C3 send real impulses, flagged simulated.
+  await page.click('nav >> text=Settings');
+  await page.click('[data-act=simulator]');
+  await page.waitForSelector('button.sim:not([disabled])');
+  expect(await page.$$eval('button.sim b', (bs) => bs.map((b) => b.textContent))).toEqual(['C0', 'C1', 'C2', 'C3']);
+  await page.click('button.sim[data-ch=C2]');
+  await page.waitForSelector('#feedrows tr:has-text("C2") >> text=in the ledger');
+  await until(async () => (await impulsesFor('Start box')).some((i) => i.channel === 'C2' && i.flags.includes('simulated')));
+  // Change the buttons: a Finish button on C7, fired with its number key.
+  await page.click('[data-sim=edit]');
+  await page.click('[data-sim=add]');
+  await page.fill('.simrow[data-i="4"] [data-f=channel]', 'C7');
+  await page.fill('.simrow[data-i="4"] [data-f=label]', 'Finish');
+  await page.click('[data-sim=save]');
+  await page.waitForSelector('button.sim[data-ch=C7] >> text=Finish');
+  await page.keyboard.press('5');
+  await until(async () => (await impulsesFor('Start box')).some((i) => i.channel === 'C7' && i.flags.includes('simulated')));
+  // A bad channel isn't saved.
+  await page.click('[data-sim=edit]');
+  await page.fill('.simrow[data-i="0"] [data-f=channel]', 'C 0');
+  await page.click('[data-sim=save]');
+  await page.waitForSelector('text=can\'t be a channel');
+  await page.click('[data-sim=cancel]');
+  const saved = JSON.parse(await fs.readFile(path.join(home, 'settings.json'), 'utf8')) as { uploaders: { simButtons: unknown[] }[] };
+  expect(saved.uploaders[0]!.simButtons).toHaveLength(5);
+  await page.click('nav >> text=Settings');
+
   // Kill the background uploader: it comes back by itself, and nothing is lost.
   const settings = JSON.parse(await fs.readFile(path.join(home, 'settings.json'), 'utf8')) as { uploaders: { id: string }[] };
   const id = settings.uploaders[0]!.id;
@@ -165,6 +192,6 @@ it.skipIf(!canRun)('sets up a Timy with the wizard, pairs, uploads, survives a c
   await page.waitForSelector('.card .dot.green');
   const fourth = sim.fire(2);
   await until(async () => (await impulsesFor('Start box')).some((i) => i.deviceTime === fourth.time));
-  expect((await impulsesFor('Start box')).filter((i) => i.channel !== 'TEST').length).toBe(5);
+  expect((await impulsesFor('Start box')).filter((i) => i.channel !== 'TEST').length).toBe(7);
   expect((await impulsesFor('Start box')).filter((i) => i.channel === 'TEST').length).toBe(2);
 }, 120_000);

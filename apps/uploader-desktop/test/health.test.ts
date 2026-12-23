@@ -4,7 +4,7 @@ import { type EngineStats, testDelayReason, type UploaderSettings } from '../src
 
 const settings: UploaderSettings = {
   id: 'u1', name: 'Shed Timy', timy: 'tcp://127.0.0.1:4100', ledgerUrl: 'http://shed:3100', ledgerKind: 'network',
-  paused: false, timyInit: '', syncClock: false,
+  paused: false, timyInit: '', syncClock: false, simButtons: [],
 };
 const now = Date.parse('2026-12-21T10:00:00Z');
 const stats = (over: Partial<EngineStats> = {}): EngineStats => ({

@@ -35,6 +35,7 @@ const bridge: Bridge = {
     return () => ipcRenderer.off('feed', fn);
   },
   sendTest: (id) => call('sendTest', id),
+  simulate: (id, channel) => call('simulate', id, channel),
   openExternal: (url) => call('openExternal', url),
   showDataFolder: () => call('showDataFolder'),
   closeWindow: () => call('closeWindow'),

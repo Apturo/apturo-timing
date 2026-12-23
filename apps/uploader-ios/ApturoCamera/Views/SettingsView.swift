@@ -71,6 +71,14 @@ struct SettingsView: View {
         }
 
         Section {
+          NavigationLink("Simulator") { SimulatorView() }
+        } header: {
+          Text("Trying it out")
+        } footer: {
+          Text("Buttons that send real times on channels C0, C1… as if this phone had recorded them, to try out a race sheet.")
+        }
+
+        Section {
           LabeledContent("Version", value: AppModel.software)
           Link("How it works", destination: URL(string: "https://github.com/Apturo/apturo-timing/blob/main/apps/uploader-ios/README.md")!)
         }

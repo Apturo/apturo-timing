@@ -63,6 +63,8 @@ port.on('message', (e: { data: ToEngine }) => {
     void stop();
   } else if (m.type === 'test') {
     void uploader?.sendTest(m.id).catch((err: Error) => log(`Couldn't send a test impulse: ${err.message}`));
+  } else if (m.type === 'simulate') {
+    void uploader?.simulate(m.channel, m.id).catch((err: Error) => log(`Couldn't simulate ${m.channel}: ${err.message}`));
   } else if (m.type === 'checkin') {
     void uploader?.checkIn().catch(() => { /* the uploader logs failures */ });
   }
