@@ -6,6 +6,7 @@
 - [Apturo Uploader](../apps/uploader-desktop/README.md): the Mac and Windows app beside each Timy
 - [The command-line uploader](../apps/uploader/README.md): for a Raspberry Pi or a server
 - [Apturo Uploader for iPhone](../apps/uploader-ios/README.md): time a club race with iPhones instead of a Timy
+- [Apturo Uploader for Android](../apps/uploader-android/README.md): the same for Android phones
 - [The ledger console](../apps/ledger-console/README.md): everything the race sheet and console can do
 - [AI assistants (MCP)](mcp.md): start lists and results from Claude and other assistants
 

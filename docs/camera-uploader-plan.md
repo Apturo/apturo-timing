@@ -1,6 +1,6 @@
 # Plan: a camera uploader for iPhone
 
-Status: agreed (2026-12-22), with the answers under [Decided](#decided). **Phase 1 built 2026-12-22** in [`apps/uploader-ios`](../apps/uploader-ios). It hasn't been tried at a real race yet.
+Status: agreed (2026-12-22), with the answers under [Decided](#decided). **Phase 1 built 2026-12-22** in [`apps/uploader-ios`](../apps/uploader-ios). It hasn't been tried at a real race yet. **The Android version was built 2026-12-23** in [`apps/uploader-android`](../apps/uploader-android): the same app in Kotlin, with MoveNet run by LiteRT finding the heads; tried in the emulator, not yet on a real phone.
 
 ## Why
 
@@ -106,7 +106,6 @@ Nothing changes. A phone is an uploader of kind `timer`, with the device note "i
 
 ## Later
 
-- Android.
 - A photo-finish strip on the phone (the line's pixels over time), to pick a missed time by eye and send it.
 - Two lines on one phone, for short courses where the start and finish are both in view.
 - A Raspberry Pi with a camera.

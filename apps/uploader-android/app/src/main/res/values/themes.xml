@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="ink">#13181E</color>
+  <color name="ic_launcher_background">#13181E</color>
+  <style name="Theme.Apturo" parent="android:Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@color/ink</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarColor">@android:color/transparent</item>
+  </style>
+</resources>

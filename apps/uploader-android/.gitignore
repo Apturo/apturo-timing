@@ -1,0 +1,12 @@
+.gradle/
+build/
+.kotlin/
+local.properties
+.idea/
+*.iml
+# Downloaded at build time (see app/build.gradle.kts), never committed.
+app/src/main/assets/movenet_multipose.tflite
+# Signing keys and their passwords
+keystore.properties
+*.jks
+*.keystore
