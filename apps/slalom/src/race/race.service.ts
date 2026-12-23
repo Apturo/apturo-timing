@@ -180,7 +180,7 @@ export class RaceService {
     }
     const site = list.find((s) => s.id === ref.siteId);
     const config = site?.configs.find((c) => c.id === ref.configId);
-    if (!site || !config) throw new NotFoundException('That site\'s setup isn\'t in the ledger, or uses Timys this app can\'t read');
+    if (!site || !config) throw new NotFoundException('That site\'s setup isn\'t in the ledger, or uses uploaders this app can\'t read');
     return { site, config };
   }
 
