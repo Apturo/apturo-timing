@@ -79,6 +79,12 @@ export const readKeys = ledger.table('read_keys', {
   createdAt: ts('created_at').notNull().defaultNow(),
   lastUsedAt: ts('last_used_at'),
   revokedAt: ts('revoked_at'),
+  /**
+   * The app's address, when it may also sign people in with this ledger ("Sign in with Apturo").
+   * Its sign-in client id is `ldr_<prefix>`, its secret the whole key, and people come back to
+   * `<app_url>/auth/callback`.
+   */
+  appUrl: text('app_url'),
 });
 
 /** The uploaders a read key may read, when it isn't for every uploader. */
@@ -196,3 +202,41 @@ export type NewImpulseRow = typeof impulses.$inferInsert;
 
 export * from './console-schema.js';
 export * from '@apturo-timing/auth/schema';
+
+// ---------- Sign in with Apturo (the ledger as OpenID Connect provider) ----------
+
+/**
+ * Someone signing in to a connected app: the app's request, checked and kept while they sign in
+ * on the console (10 minutes), then the one-time code the app swaps for who they are (2 minutes).
+ * Only a hash of the code is kept.
+ */
+export const signInRequests = ledger.table('sign_in_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  clientId: text('client_id').notNull(),
+  redirectUri: text('redirect_uri').notNull(),
+  scope: text('scope').notNull(),
+  state: text('state'),
+  nonce: text('nonce'),
+  codeChallenge: text('code_challenge').notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
+  codeHash: text('code_hash').unique(),
+  approvedAt: ts('approved_at'),
+  usedAt: ts('used_at'),
+});
+
+/** Access tokens a connected app got with a code: they only read who the person is (userinfo). Hashed; an hour each. */
+export const signInTokens = ledger.table('sign_in_tokens', {
+  hash: text('hash').primaryKey(),
+  clientId: text('client_id').notNull(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  scope: text('scope').notNull(),
+  expiresAt: ts('expires_at').notNull(),
+}, (t) => [index('sign_in_tokens_expires_idx').on(t.expiresAt)]);
+
+/** The key the ledger signs ID tokens with (ES256), made the first time it's needed. */
+export const signingKeys = ledger.table('signing_keys', {
+  kid: text('kid').primaryKey(),
+  privateJwk: jsonb('private_jwk').notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});

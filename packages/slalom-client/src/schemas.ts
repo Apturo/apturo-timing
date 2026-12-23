@@ -31,6 +31,8 @@ export const EventSummary = z.object({
   createdAt: z.string(),
   version: z.int(),
   liveVersion: z.int(),
+  /** Network mode, in the events list: your role on it (null for an operator who isn't on it). */
+  myRole: z.enum(['lead', 'official']).nullable().optional(),
 });
 export type EventSummary = z.infer<typeof EventSummary>;
 
@@ -362,3 +364,33 @@ export type CellConflict = z.infer<typeof CellConflict>;
 
 /** 409 for a change to many cells: who changed which of them since `seen`. */
 export const StaleConflict = z.object({ message: z.string(), by: z.array(z.string()), historySeq: HistorySeq });
+
+// ---------- people (network mode) ----------
+
+export const Me = z.object({
+  mode: z.enum(['local', 'network']),
+  /** Signed in with Apturo (network mode), or null. */
+  person: z.object({ id: z.string(), name: z.string(), email: z.string().nullable(), operator: z.boolean() }).nullable(),
+});
+export type Me = z.infer<typeof Me>;
+
+export const EventRole = z.enum(['lead', 'official']);
+export type EventRole = z.infer<typeof EventRole>;
+
+export const EventPeople = z.object({
+  people: z.array(z.object({ personId: z.string(), name: z.string(), role: EventRole, addedAt: z.string(), addedBy: z.string().nullable() })),
+  /** The officials' link, if there is one (the whole link is only shown when it's made). */
+  link: z.object({ madeBy: z.string(), madeAt: z.string() }).nullable(),
+  myRole: EventRole.nullable(),
+  operator: z.boolean(),
+});
+export type EventPeople = z.infer<typeof EventPeople>;
+
+export const NewOfficialsLink = z.object({ url: z.string() });
+export type NewOfficialsLink = z.infer<typeof NewOfficialsLink>;
+
+export const JoinRequest = z.object({ token: z.string().min(1).max(100) });
+export const JoinResponse = z.object({ eventId: z.string(), eventName: z.string() });
+export type JoinResponse = z.infer<typeof JoinResponse>;
+
+export const EventRoleRequest = z.object({ role: EventRole });

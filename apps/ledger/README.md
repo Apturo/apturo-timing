@@ -48,6 +48,7 @@ Migrations run at start-up unless `LEDGER_MIGRATE=false` (then run `pnpm --filte
 | `METRICS_TOKEN` | | At least 24 characters. Turns on `GET /metrics` (Prometheus text) for scrapers sending it as a bearer token |
 | `LEDGER_ADMIN_TOKEN` | | Optional, at least 24 characters. In network mode, a bearer token for scripts (acts as an operator) |
 | `LEDGER_READ_TOKEN` | | Optional, at least 24 characters. A read-only bearer token for every uploader's impulses and uploaders, for an app run alongside the ledger by the same people (Apturo sets it for its hosted slalom app). Read keys made under Connected apps do the same for chosen uploaders |
+| `READ_TOKEN_APP_URL` | | Network mode, optional: the address of the app using `LEDGER_READ_TOKEN` (e.g. `https://slalom.apturo.app`), to let it sign people in with this ledger. Its client id is `read-token`, its secret the token |
 | `SIGNUP` | `invite` | Network mode. `open`: anyone can make an account from the sign-in page (an emailed link confirms the address; hosted Apturo). `invite`: only by invitation |
 | `LIMIT_UPLOADERS` | `20` | Network mode, per person (operators aren't limited; `0` = no limit): uploaders you're an admin of |
 | `LIMIT_EVENTS_PER_MONTH` | `50` | Events you made in the last 30 days |
@@ -91,8 +92,22 @@ To run a network-mode ledger on the internet with HTTPS, see [docs/deploy.md](..
 | `GET /v1/impulses/stream?afterSeq=&uploaderId=` | Server-sent events: `impulse.received` (id = seq) and `ping`. Sends everything after `afterSeq` (or `Last-Event-ID`), then live. A read key gets only its uploaders' (the key may also be passed as `?access_token=`) | admin, or a read key |
 | `GET /v1/read/uploaders` | The uploaders a read key may read: `[{ id, name, kind, description, device, lastImpulseAt }]` | a read key, or admin |
 | `GET /v1/console/read-keys` | Connected apps: read-only keys (`ldr_…`), what each reads, who made it, last used | operator |
-| `POST /v1/console/read-keys` | `{ name, allUploaders, uploaderIds }`: a read-only key for every uploader or chosen ones. The whole key is in the answer only; only a hash is stored | operator |
-| `DELETE /v1/console/read-keys/:id` | Revoke a read key | operator |
+| `POST /v1/console/read-keys` | `{ name, allUploaders, uploaderIds, appUrl? }`: a read-only key for every uploader or chosen ones. With `appUrl` (https, or http on localhost) the app may also sign people in (below). The whole key is in the answer only; only a hash is stored | operator |
+| `DELETE /v1/console/read-keys/:id` | Revoke a read key (and the app's sign-in with it) | operator |
+
+### Sign in with Apturo (OpenID Connect)
+
+Network mode only. A connected app with an address (a read key's `appUrl`, or `READ_TOKEN_APP_URL`) can sign people in with their accounts here: the authorization code flow with PKCE (S256), a confidential client whose id is `ldr_<prefix>` (or `read-token`) and whose secret is the whole key (or the token). People come back to `<app address>/auth/callback`; any other return address is refused on the ledger. The issuer is `<PUBLIC_URL>/v1/oauth`, so everything stays under `/v1`.
+
+| | | |
+| --- | --- | --- |
+| `GET /v1/oauth/.well-known/openid-configuration`, `GET /v1/oauth/jwks` | Discovery and the ES256 public key | none |
+| `GET /v1/oauth/authorize` | The app sends people here. A good request goes on to the console's `#/sign-in-to/<id>`, which signs them in if need be and sends them back with a code (`code`, `state`, `iss`) | none (120 per 5 min per address) |
+| `GET /v1/oauth/requests/:id`, `POST /v1/oauth/requests/:id/approve` | For the console's page: which app is asking (10 minutes); send the signed-in person back with a one-time code (2 minutes) | none / signed in, from the console |
+| `POST /v1/oauth/token` | A form: `grant_type=authorization_code`, `code`, `redirect_uri`, `code_verifier`, with the app's id and secret (Basic, or in the form). Returns `id_token` (ES256: `sub`, `name`, `email`, `email_verified`, `apturo_role`, `nonce`), and an access token for userinfo (an hour) | the app |
+| `GET /v1/oauth/userinfo` | Who the access token's person is | access token |
+
+Apps are connected by an operator, so the console approves them without asking. Codes, access tokens and requests are kept as hashes and cleared by Housekeeping. The signing key is made the first time it's needed and kept in the database: an app only trusts ID tokens it got itself from the token endpoint with its secret, so the key leaking wouldn't let anyone sign in to it.
 
 ### Race sheet (ledger console)
 

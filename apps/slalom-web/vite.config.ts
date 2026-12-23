@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [tailwindcss()],
   server: {
     port: 5174,
-    proxy: { '/v1': { target: process.env.SLALOM_URL ?? 'http://127.0.0.1:3200', changeOrigin: true } },
+    proxy: Object.fromEntries(['/v1', '/auth'].map((p) => [p, { target: process.env.SLALOM_URL ?? 'http://127.0.0.1:3200', changeOrigin: true }])),
   },
   build: { outDir: 'dist', target: 'es2022', sourcemap: true, assetsInlineLimit: 0 },
 });

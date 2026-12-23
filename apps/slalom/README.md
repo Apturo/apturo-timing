@@ -4,7 +4,7 @@ Canoe slalom race control: events, classes, start lists, times, penalties from j
 
 It's its own app with its own database, and a plain client of the ledger's API: it reads impulses with a read-only key and stores everything else itself. The ledger can be Apturo's online one while this app runs on a laptop at the course, or both can run in the same place. See [the plan](../../docs/slalom-plan.md) and [the screen brief](../../docs/slalom-ui-brief.md).
 
-**Being built.** Phase 1 of the [build order](../../docs/slalom-plan.md#phase-1-build-order): step 3 (the app's skeleton and its link to the ledger), step 4 (events, timing points, classes, sets with gates and sections, and start lists) and step 5 (the placer and fixing times) and step 6 (penalties, results and the timing shed's run sheet, in [`apps/slalom-web`](../slalom-web/README.md)) are done. Sign in with Apturo comes next.
+**Being built.** Phase 1 of the [build order](../../docs/slalom-plan.md#phase-1-build-order): step 3 (the app's skeleton and its link to the ledger), step 4 (events, timing points, classes, sets with gates and sections, and start lists) and step 5 (the placer and fixing times) step 6 (penalties, results and the timing shed's run sheet, in [`apps/slalom-web`](../slalom-web/README.md)) and step 7 (Sign in with Apturo, and who is on each race) are done. Hosting comes next.
 
 ### Times: the placer
 
@@ -26,6 +26,16 @@ Each person's mark on a gate (0, 2 or 50) is **their own cell** (`penalty_marks`
 - **A gate's penalty** is what most people marked; on a tie the lower value counts and the gate is flagged.
 - **Pen** adds up the gates (unmarked gates count as 0 until marked); **Total** is Elapsed plus Pen, exact; **rank** is within each class, per run; DNS, DNF and DSQ have none.
 - **Outstanding gates:** once a boat has gone past a section (it has finished, or a later section has marked it), that section's unmarked gates are outstanding, and its total is provisional until they're marked.
+
+### Network mode: Sign in with Apturo
+
+In network mode people sign in with their **Apturo account**: their account on the ledger, with the same passkeys. The ledger is the sign-in provider (OpenID Connect), so the app keeps no passwords or passkeys of its own:
+
+- **Connecting the app** is the same step as letting it read impulses. In the ledger's console, under **Connected apps**, make a read-only key and give the app's address. The key is `LEDGER_KEY`, and it's also the app's secret for signing people in, so there's nothing else to set. Apturo's own hosted app uses the ledger's `LEDGER_READ_TOKEN`, with the ledger's `READ_TOKEN_APP_URL` set to the app's address.
+- **Signing in:** *Sign in with Apturo* goes to the ledger, which signs the person in with a passkey if they aren't already, and sends them straight back. The app checks the answer (PKCE, a state tied to the browser, a nonce, and the ID token's signature) and keeps its own sign-in (a cookie; only a hash of it is stored) for `SESSION_DAYS`.
+- **Who is on a race:** whoever makes a race is its **lead**. A lead makes an **officials' link** (in Setup › People) and sends it to the timing shed and the judges, or shows it as a QR code at the course. Anyone signed in who opens it joins as an **official**. The link is only shown when it's made. A new one replaces it, and the old one stops working. People see only the races they're on. Officials run the race; leads also manage its people and details, and delete runs. A race always has a lead. Apturo operators (the ledger's admin role) can open every race, for support.
+- Each person is told apart by their account, not their name, so two officials called Sam each have their own gate marks and Undo.
+- Changes must come from the app's own pages (the `Origin` header), on top of SameSite cookies.
 
 ### How changes work
 
@@ -52,8 +62,11 @@ node apps/slalom/dist/main.js
 | --- | --- | --- |
 | `DATABASE_URL` | | Required. The slalom app's own database (schema `slalom`) |
 | `LEDGER_URL` | | Required. The ledger it reads impulses from, e.g. `https://ledger.apturo.app` or `http://localhost:3100` |
-| `LEDGER_KEY` | | A read-only key made under **Connected apps** in the ledger's console, or the ledger's `LEDGER_READ_TOKEN`. A ledger in local mode needs none |
-| `SLALOM_MODE` | `local` | `local`: anyone on the network can use it, after typing their name. `network`: people sign in with Apturo (coming) |
+| `LEDGER_KEY` | | A read-only key made under **Connected apps** in the ledger's console, or the ledger's `LEDGER_READ_TOKEN`. A ledger in local mode needs none. Network mode needs one: the app signs people in with it too |
+| `SLALOM_MODE` | `local` | `local`: anyone on the network can use it, after typing their name. `network`: people sign in with Apturo (see below) |
+| `SLALOM_PUBLIC_URL` | | Network mode, required: the app's own address, e.g. `https://slalom.example.org` (http only for localhost). It's the address given for the app under Connected apps in the ledger |
+| `SESSION_DAYS` | `14` | Network mode: how long a sign-in lasts on a browser |
+| `TRUST_PROXY` | `loopback` in network mode | Which proxies to believe about the client's address |
 | `PORT` | `3200` | |
 | `HOST` | `0.0.0.0` in local mode, `127.0.0.1` in network mode | |
 | `SLALOM_MIGRATE` | `true` | Apply database migrations when starting |
@@ -92,11 +105,17 @@ node apps/slalom/dist/main.js
 | `POST /v1/events/:id/undo` | Take back your own last change in the event |
 | `POST /v1/marks` | `{ runId, gate, value: 0 \| 2 \| 50 \| null, version, device?: shed \| phone }`: your mark (null takes it back). Your own mark's version: 0 if you haven't marked it |
 | `GET /v1/info/uploaders` | The ledger's uploaders this app can read, for choosing a timing point's channels |
+| `GET /v1/me` | `{ mode, person: { id, name, email, operator } \| null }` |
+| `GET /auth/sign-in?next=`, `GET /auth/callback`, `POST /auth/sign-out` | Network mode: Sign in with Apturo (`next` is a path in this app) |
+| `GET /v1/events/:id/people` | Network mode: `{ people: [{ personId, name, role, addedAt, addedBy }], link: { madeBy, madeAt } \| null, myRole, operator }` |
+| `POST /v1/events/:id/link`, `DELETE /v1/events/:id/link` | A new officials' link `{ url }` (replacing the old one), or stop it. Leads |
+| `PATCH /v1/events/:id/people/:personId`, `DELETE …` | `{ role: lead \| official }`, or take someone off (leads; anyone can take themselves off). A race keeps at least one lead |
+| `POST /v1/join` | `{ token }` from an officials' link: join its race as an official. Returns `{ eventId, eventName }` |
 | `GET /v1/events/:id/changes` | Server-sent events: `changed` with the newest `historySeq` whenever the event changes, so screens fetch it again |
 
 `GET /v1/events/:id` also returns `marks`, `gates` (each marked gate's penalty and votes), `results` (Pen, Total, rank, outstanding gates), `times` (every time cell, with its version, colour (`kind`) and how it got there), `markers` (where the next time at each point will land in each set) and `elapsed`. A time cell that has never had a time has version 0.
 
-Changes need your name (the `x-actor` header, URL-encoded) in local mode. In network mode the API waits for Sign in with Apturo (a later step).
+Local mode: changes need your name (the `x-actor` header, URL-encoded). Network mode: everything but `/health`, `/v1/info` and `/v1/me` needs a sign-in, every route about a race needs you on it, and changes must come from the app's own pages. `GET /v1/events` lists only the races you're on, each with `myRole`.
 
 ## Tests
 

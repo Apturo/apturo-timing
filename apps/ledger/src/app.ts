@@ -43,6 +43,8 @@ import { ReadController, ReadKeysController } from './read/read.controller.js';
 import { ReadKeysService } from './read/read-keys.service.js';
 import { ReadGuard } from './read/read.guard.js';
 import { McpController } from './mcp/mcp.controller.js';
+import { OidcController } from './oidc/oidc.controller.js';
+import { OidcService } from './oidc/oidc.service.js';
 
 @Module({})
 export class LedgerModule {
@@ -51,7 +53,7 @@ export class LedgerModule {
       module: LedgerModule,
       global: true,
       imports: [DbModule],
-      controllers: [HealthController, InfoController, AuthController, UploadersController, ImpulsesController, ConsoleController, InvitationsController, SitesController, OrganisationsController, PairingController, MetricsController, PersonalKeysController, McpController, WakeController, ReadController, ReadKeysController],
+      controllers: [HealthController, InfoController, AuthController, UploadersController, ImpulsesController, ConsoleController, InvitationsController, SitesController, OrganisationsController, PairingController, MetricsController, PersonalKeysController, McpController, WakeController, ReadController, ReadKeysController, OidcController],
       providers: [
         { provide: LEDGER_CONFIG, useValue: config },
         UploadersService, ImpulsesService, ImpulseHub, UploaderKeyGuard, AccessGuard, SiteAdminGuard, RateLimiter, RateLimitGuard,
@@ -64,7 +66,7 @@ export class LedgerModule {
             mailer: mailer ?? createMailer(mailConfig(config)),
           }),
         },
-        ConsoleService, ConsoleHub, EventPeopleService, SitesService, OrganisationsService, AccountService, Limits, PairingService, Metrics, Activity, Housekeeping, Purge, PersonalKeysService, ReadKeysService, ReadGuard,
+        ConsoleService, ConsoleHub, EventPeopleService, SitesService, OrganisationsService, AccountService, Limits, PairingService, Metrics, Activity, Housekeeping, Purge, PersonalKeysService, ReadKeysService, ReadGuard, OidcService,
       ],
       exports: [LEDGER_CONFIG, AuthService],
     };
@@ -93,6 +95,8 @@ export async function createLedgerApp(config: LedgerConfig, opts: { logger?: fal
     runWithRequest({ ip: req.ip ?? null, userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null }, next));
   // A full batch of 500 impulses with raw lines is well under this.
   app.useBodyParser('json', { limit: '1mb' });
+  // OAuth's token endpoint takes a form. Other endpoints still only accept JSON objects.
+  app.useBodyParser('urlencoded', { extended: false, limit: '16kb' });
   const consoleDir = config.LEDGER_CONSOLE_DIR ?? fileURLToPath(new URL('../../ledger-console/dist', import.meta.url));
   if (consoleDir !== 'none' && existsSync(`${consoleDir}/index.html`)) {
     // The console page and the API share one origin, so the page needs no settings.

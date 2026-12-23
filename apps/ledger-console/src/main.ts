@@ -334,6 +334,34 @@ function showSignIn() {
   <div class="grp"><button>Email me a link</button></div><p class="q" id="recDone" hidden></p></form>${legalLinks()}${promoHtml('signin')}</div>`;
 }
 
+/**
+ * Sign in with Apturo: a connected app (the slalom app) sent someone here. Signed in already,
+ * they go straight back with a code; otherwise they sign in first, with a line saying which
+ * app they're signing in to.
+ */
+async function signInTo(id: string) {
+  document.title = 'Sign in';
+  const fail = (msg: string, appUrl?: string) => {
+    $('#app').innerHTML = `<div class="gate"><h1>Can't sign in</h1><div class="panel gatef"><p>${esc(msg)}</p>
+      ${appUrl ? `<div class="grp"><a class="btn on" href="${esc(appUrl)}">Back to the app</a></div>` : ''}</div></div>`;
+  };
+  const r = await fetch(`/v1/oauth/requests/${id}`, { cache: 'no-store' });
+  const body = await r.json().catch(() => ({})) as { app?: string; appUrl?: string; message?: string };
+  if (!r.ok || !body.app) { fail(body.message ?? 'This sign-in has expired. Go back to the app and sign in again.'); return; }
+  if (!me) {
+    showSignIn();
+    const h = $('#app .gate h1');
+    h.textContent = `Sign in to ${body.app}`;
+    h.insertAdjacentHTML('afterend', `<p class="q" style="margin:-6px 0 14px">${esc(new URL(body.appUrl!).host)} uses your account here. It gets your name and email, and you come straight back.</p>`);
+    return;
+  }
+  $('#app').innerHTML = `<div class="gate"><h1><span class="spin"></span> Taking you back to ${esc(body.app)}</h1></div>`;
+  const a = await fetch(`/v1/oauth/requests/${id}/approve`, { method: 'POST', cache: 'no-store' });
+  const ok = await a.json().catch(() => ({})) as { redirect?: string; message?: string };
+  if (!a.ok || !ok.redirect) { fail(ok.message ?? 'Something went wrong. Go back to the app and sign in again.', body.appUrl); return; }
+  location.replace(ok.redirect);
+}
+
 async function requestRecovery() {
   const email = $<HTMLInputElement>('#recEmail').value.trim();
   try {
@@ -491,7 +519,7 @@ async function showApps() {
   $('#app').innerHTML = head + `
   <p class="q">Connect an app that follows this ledger, such as the slalom app, with a <b>read-only key</b>. It can read impulses and uploaders and nothing else: not events, not the console, and it can't post impulses. Apturo's own hosted apps are connected already and need no key here.</p>
   ${keys.length ? `<table class="evlist acct"><thead><tr><th>Name</th><th>Key</th><th>Reads</th><th>Made</th><th>Last used</th><th></th></tr></thead><tbody>
-  ${keys.map((k) => `<tr><td>${esc(k.name)}</td><td><code>${esc(k.prefix)}_…</code></td><td>${reads(k)}</td><td>${when(k.createdAt)}${k.createdBy ? ` by ${esc(k.createdBy)}` : ''}</td><td>${when(k.lastUsedAt)}</td><td><button data-rmrk="${esc(k.id)}" data-rkname="${esc(k.name)}">Revoke</button></td></tr>`).join('')}
+  ${keys.map((k) => `<tr><td>${esc(k.name)}${k.appUrl ? `<br><span class="q">Signs people in at ${esc(k.appUrl)}</span>` : ''}</td><td><code>${esc(k.prefix)}_…</code></td><td>${reads(k)}</td><td>${when(k.createdAt)}${k.createdBy ? ` by ${esc(k.createdBy)}` : ''}</td><td>${when(k.lastUsedAt)}</td><td><button data-rmrk="${esc(k.id)}" data-rkname="${esc(k.name)}">Revoke</button></td></tr>`).join('')}
   </tbody></table>` : '<p class="q">No apps are connected yet.</p>'}
   <h2 class="h2">Connect an app</h2>
   <form id="rkForm" class="flex flex-col gap-3" style="max-width:560px;margin-bottom:20px">
@@ -501,6 +529,9 @@ async function showApps() {
     <div id="rkUps" class="flex flex-col gap-1" style="padding-left:24px">
       ${ups.map((u) => `<label class="q"><input type="checkbox" data-rkup="${esc(u.id)}"> ${esc(u.name)}</label>`).join('') || '<span class="q">No uploaders yet.</span>'}
     </div>
+    ${appMode === 'network' ? `<label class="lab" for="rkUrl">The app's address, to let people sign in to it with their accounts here (optional)</label>
+    <input id="rkUrl" maxlength="200" placeholder="e.g. https://slalom.example.org" aria-label="The app's address" autocomplete="off">
+    <p class="q">With an address, people sign in to the app with their accounts and passkeys here, and it gets their name and email. It's sent nothing else.</p>` : ''}
     <div class="grp"><button class="on">Make a read-only key</button></div>
   </form>${legalLinks()}`;
 }
@@ -511,11 +542,12 @@ async function makeReadKey() {
   const uploaderIds = [...document.querySelectorAll<HTMLInputElement>('input[data-rkup]:checked')].map((x) => x.dataset.rkup!);
   if (!all && !uploaderIds.length) { toast('Tick at least one uploader, or choose every uploader.'); return; }
   try {
-    const r = await api.createReadKey({ name, allUploaders: all, uploaderIds: all ? [] : uploaderIds });
+    const appUrl = document.querySelector<HTMLInputElement>('#rkUrl')?.value.trim() || null;
+    const r = await api.createReadKey({ name, allUploaders: all, uploaderIds: all ? [] : uploaderIds, appUrl });
     void showApps();
     ask('Your new read-only key', `<p><b>This is the only time the whole key is shown.</b> Paste it into the app now; if it's lost, revoke it and make another.</p>
       <code class="keybox" id="rkKey">${esc(r.secret)}</code><div class="grp"><button type="button" data-copyfrom="rkKey">Copy the key</button></div>
-      <p class="q">In the app, the ledger's address is <code>${esc(location.origin)}</code>.</p>`, 'Done', () => undefined);
+      <p class="q">In the app, the ledger's address is <code>${esc(location.origin)}</code>.${r.key.appUrl ? ` The app signs people in with the same key: set its own address (<code>${esc(r.key.appUrl)}</code>) as its public URL.` : ''}</p>`, 'Done', () => undefined);
   } catch (e) {
     toast(errText(e));
   }
@@ -687,6 +719,7 @@ const AUDIT_TEXT: Record<string, string> = {
   'signup.requested': 'Sign-up asked for', 'account.deleted': 'Account deleted', 'organisation.created': 'Organisation created',
   'organisation.renamed': 'Organisation renamed', 'organisation.merged': 'Organisations merged', 'organisation.deleted': 'Organisation deleted',
   'uploader.paired': 'Uploader added with a pairing code', 'key.paired': 'Device connected to an uploader', 'uploader.registered': 'Uploader registered itself', 'event.updated': 'Event details changed',
+  'read-key.created': 'App connected', 'read-key.revoked': 'App disconnected', 'sign-in.app': 'Signed in to a connected app',
 };
 
 async function showAudit(more = false) {
@@ -730,6 +763,8 @@ async function route() {
   if (appMode === 'network') {
     const link = /^#\/(setup|invite|recover|signup)\/([A-Za-z0-9_-]+)/.exec(location.hash);
     if (link) { layout('bare'); void showLink(link[1] as 'setup' | 'invite' | 'recover' | 'signup', link[2]!); return; }
+    const to = /^#\/sign-in-to\/([0-9a-f-]{36})$/.exec(location.hash);
+    if (to) { layout('bare'); void signInTo(to[1]!); return; }
     if (!me) { layout('bare'); showSignIn(); return; }
   } else if (!actor || changingName) { layout('bare'); showNameGate(); return; }
   const m = /^#\/events\/([0-9a-f-]{36})/.exec(location.hash);

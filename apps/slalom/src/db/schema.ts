@@ -139,6 +139,11 @@ export const cellHistory = slalom.table('cell_history', {
   new: jsonb('new'),
   version: integer('version'),
   actor: text('actor').notNull(),
+  /**
+   * Who, for Undo: a signed-in person's id (network mode), or the name typed (local mode). Two
+   * people with the same name are told apart by it. Null on older rows: use `actor`.
+   */
+  actorId: text('actor_id'),
   reason: text('reason'),
   /** One person's action, which can change several cells (a swap): what Undo takes back. Null: can't be undone. */
   action: uuid('action'),
@@ -147,7 +152,7 @@ export const cellHistory = slalom.table('cell_history', {
   at: ts('at').notNull().defaultNow(),
 }, (t) => [
   index('cell_history_event_idx').on(t.eventId, t.seq), index('cell_history_cell_idx').on(t.cell, t.seq),
-  index('cell_history_actor_idx').on(t.eventId, t.actor, t.seq), index('cell_history_undoes_idx').on(t.undoes),
+  index('cell_history_actor_idx').on(t.eventId, t.actorId, t.seq), index('cell_history_undoes_idx').on(t.undoes),
 ]);
 
 /**
@@ -243,3 +248,57 @@ export const penaltyMarks = slalom.table('penalty_marks', {
   version: v('version'),
   at: ts('at').notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.runId, t.gate, t.judge] }), index('penalty_marks_event_idx').on(t.eventId)]);
+
+// ---------- people (network mode: Sign in with Apturo) ----------
+
+/** Someone who has signed in with Apturo: their ledger account (`ledger_sub`), name and email as the ledger last said. */
+export const people = slalom.table('people', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  ledgerSub: text('ledger_sub').notNull().unique(),
+  name: text('name').notNull(),
+  email: text('email'),
+  /** An Apturo operator (the ledger's admin role): can open every event, for support. */
+  operator: boolean('operator').notNull().default(false),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  lastSignInAt: ts('last_sign_in_at').notNull().defaultNow(),
+});
+
+/** A browser's sign-in. Only a hash of the cookie's token is kept. */
+export const sessions = slalom.table('sessions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  expiresAt: ts('expires_at').notNull(),
+  endedAt: ts('ended_at'),
+}, (t) => [index('sessions_person_idx').on(t.personId)]);
+
+/** Someone on their way to the ledger to sign in: what to check when they come back (10 minutes). */
+export const signInFlows = slalom.table('sign_in_flows', {
+  stateHash: text('state_hash').primaryKey(),
+  verifier: text('verifier').notNull(),
+  nonce: text('nonce').notNull(),
+  /** Where in the app to go afterwards (a path and #route on this app). */
+  next: text('next').notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
+/** Who is on an event (network mode): its leads, who manage its people, and its officials. */
+export const eventPeople = slalom.table('event_people', {
+  eventId: uuid('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  role: text('role').$type<'lead' | 'official'>().notNull(),
+  addedAt: ts('added_at').notNull().defaultNow(),
+  addedBy: text('added_by'),
+}, (t) => [primaryKey({ columns: [t.eventId, t.personId] }), index('event_people_person_idx').on(t.personId)]);
+
+/**
+ * An event's officials' link: anyone signed in who opens it joins as an official. One per event;
+ * a new one replaces it. Only a hash of the token is kept, so the whole link is shown once.
+ */
+export const eventLinks = slalom.table('event_links', {
+  eventId: uuid('event_id').primaryKey().references(() => events.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  madeBy: text('made_by').notNull(),
+  madeAt: ts('made_at').notNull().defaultNow(),
+});

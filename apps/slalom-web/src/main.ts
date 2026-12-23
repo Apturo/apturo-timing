@@ -8,7 +8,7 @@
 import './style.css';
 import type { ReadableUploader } from '@apturo-timing/ledger-client';
 import {
-  type EventDetail, type EventSummary, type GateResult, type Marker, type PenaltyMark, type PenaltyValue, type RecoverList, type Run,
+  type EventDetail, type EventPeople, type EventSummary, type GateResult, type Me, type Marker, type PenaltyMark, type PenaltyValue, type RecoverList, type Run,
   type RunResult, type RunSet, type RunTime, SlalomClient, SlalomError, type TimingPoint,
 } from '@apturo-timing/slalom-client';
 
@@ -24,8 +24,14 @@ followScheme();
 lightQuery.addEventListener('change', followScheme);
 
 const NAME_KEY = 'apturo-slalom.name';
+/** Local mode: the name typed on this device. */
 let me = localStorage.getItem(NAME_KEY) ?? '';
-const api = () => new SlalomClient({ baseUrl: '', actor: me });
+let mode: 'local' | 'network' = 'local';
+/** Network mode: who is signed in with Apturo. */
+let person: Me['person'] = null;
+/** "You", for your own marks: your account (network mode) or your name (local mode), as the app records it. */
+const meId = () => (mode === 'network' ? person?.id ?? '' : me);
+const api = () => new SlalomClient({ baseUrl: '', actor: mode === 'local' ? me : undefined });
 
 interface Info { mode: 'local' | 'network'; ledger: { url: string; reachable: boolean; canRead: boolean; problem: string | null } }
 let info: Info | null = null;
@@ -61,17 +67,29 @@ void start();
 
 async function start() {
   await loadInfo();
+  try {
+    const m = await api().me();
+    mode = m.mode;
+    person = m.person;
+  } catch { mode = info?.mode ?? 'local'; }
   route();
+}
+
+/** The session ended (signed out elsewhere, or expired): back to signing in. */
+function signedOut(e: unknown): boolean {
+  if (mode !== 'network' || !(e instanceof SlalomError) || e.status !== 401) return false;
+  person = null;
+  route();
+  return true;
 }
 
 function route() {
   closeAll();
   es?.close(); es = null;
-  if (info?.mode === 'network') {
-    app.innerHTML = page(`<div class="panel"><h1 class="font-display text-2xl">Sign in with Apturo</h1><p class="q">This slalom app runs in network mode, which needs Sign in with Apturo. That isn't built yet: run it in local mode for now.</p></div>`);
-    return;
-  }
-  if (!me) { nameForm(); return; }
+  if (mode === 'network' && !person) { signInPage(); return; }
+  if (mode === 'local' && !me) { nameForm(); return; }
+  const j = /^#\/join\/(sj_[A-Za-z0-9_-]+)$/.exec(location.hash);
+  if (j && mode === 'network') { void joinEvent(j[1]!); return; }
   const m = /^#\/events\/([0-9a-f-]{36})(?:\/sets\/([0-9a-f-]{36}))?/.exec(location.hash);
   if (m) void openEvent(m[1]!, m[2] ?? null);
   else void eventsPage();
@@ -81,7 +99,9 @@ const bar = (middle = '') => `<header class="flex flex-wrap items-center gap-4 b
   <a href="#/" class="flex items-baseline gap-2 no-underline text-ink"><span class="font-display text-lg font-bold">Apturo</span><span class="text-sm text-muted">Slalom</span></a>
   ${middle}
   <span class="flex-1"></span>
-  <button id="rename" class="tab" title="Your name is recorded against every change you make">You: <b>${esc(me)}</b></button>
+  ${mode === 'network'
+    ? (person ? `<span class="text-sm text-muted">You: <b class="text-ink">${esc(person.name)}</b></span><button id="signOutB" class="tab">Sign out</button>` : '')
+    : `<button id="rename" class="tab" title="Your name is recorded against every change you make">You: <b>${esc(me)}</b></button>`}
 </header>`;
 const page = (body: string) => `${bar()}<main class="mx-auto max-w-3xl px-6 py-8">${body}</main>`;
 
@@ -102,17 +122,41 @@ function nameForm() {
   };
 }
 
+function signInPage() {
+  const joining = /^#\/join\//.test(location.hash);
+  app.innerHTML = page(`<div class="panel flex flex-col gap-3">
+    <h1 class="font-display text-2xl font-semibold">Sign in with Apturo</h1>
+    <p class="q">${joining ? 'You\'ve been asked to help run a race. Sign in with your Apturo account to join it.' : 'Use your Apturo account: the same account and passkey as the Apturo ledger.'} There's no password: you sign in with your passkey on the next page, then come straight back.</p>
+    <div><button id="signInB" class="on">Sign in with Apturo</button></div></div>`);
+}
+
+/** An officials' link: join its race, then open it. */
+async function joinEvent(token: string) {
+  app.innerHTML = page('<p class="q">Joining…</p>');
+  try {
+    const r = await api().join(token);
+    note(`You're on ${r.eventName} as an official.`);
+    location.replace(`#/events/${r.eventId}`);
+  } catch (e) {
+    if (signedOut(e)) return;
+    app.innerHTML = page(`<div class="panel flex flex-col gap-3"><h1 class="font-display text-2xl font-semibold">Can't join</h1><p>${esc(errText(e))}</p><div><a href="#/">Your races</a></div></div>`);
+  }
+}
+
 document.addEventListener('click', (e) => {
-  if ((e.target as HTMLElement).closest('#rename')) { me = ''; nameForm(); }
+  const t = e.target as HTMLElement;
+  if (t.closest('#rename')) { me = ''; nameForm(); }
+  if (t.closest('#signInB')) location.href = `/auth/sign-in?next=${encodeURIComponent(location.pathname + location.hash)}`;
+  if (t.closest('#signOutB')) void api().signOut().catch(() => undefined).then(() => { person = null; location.hash = '#/'; route(); });
 });
 
 // ---------- the races list ----------
 
 async function eventsPage() {
   let list: EventSummary[] = [];
-  try { list = await api().events(); } catch (e) { note(errText(e), true); }
+  try { list = await api().events(); } catch (e) { if (signedOut(e)) return; note(errText(e), true); }
   app.innerHTML = page(`<h1 class="font-display text-3xl font-semibold">Races</h1>
-    <div class="mt-6 flex flex-col gap-2">${list.length ? list.map((e) => `<a href="#/events/${e.id}" class="panel flex items-baseline gap-3 no-underline text-ink hover:border-line-strong"><span class="font-display text-lg font-semibold">${esc(e.name)}</span><span class="q">${esc(e.date ?? '')}</span>${e.liveSetId ? '<span class="ml-auto flex items-center gap-2 text-sm text-success"><span class="dot bg-success"></span>Racing</span>' : ''}</a>`).join('') : '<p class="q">No races yet.</p>'}</div>
+    <div class="mt-6 flex flex-col gap-2">${list.length ? list.map((e) => `<a href="#/events/${e.id}" class="panel flex items-baseline gap-3 no-underline text-ink hover:border-line-strong"><span class="font-display text-lg font-semibold">${esc(e.name)}</span><span class="q">${esc(e.date ?? '')}</span>${e.myRole ? `<span class="q">${e.myRole}</span>` : ''}${e.liveSetId ? '<span class="ml-auto flex items-center gap-2 text-sm text-success"><span class="dot bg-success"></span>Racing</span>' : ''}</a>`).join('') : `<p class="q">${mode === 'network' ? 'You\'re not on any races yet. Make one below, or open the officials\' link a race\'s lead sends you.' : 'No races yet.'}</p>`}</div>
     <form id="newF" class="panel mt-8 flex flex-col gap-3">
       <h2 class="font-display text-xl font-semibold">New race</h2>
       <div class="flex flex-wrap gap-3"><label class="f grow">Name<input id="nName" required maxlength="80" placeholder="Mangahao club race"></label><label class="f">Date<input id="nDate" type="date"></label></div>
@@ -173,6 +217,7 @@ async function load(): Promise<void> {
       if (!viewSet || !d.sets.some((s) => s.id === viewSet)) viewSet = d.event.liveSetId ?? d.sets[0]?.id ?? null;
       render();
     } catch (e) {
+      if (signedOut(e)) return;
       note(errText(e), true);
     }
   })();
@@ -219,6 +264,7 @@ async function act(keys: string[], fn: (c: SlalomClient) => Promise<unknown>, ok
     await load();
     return true;
   } catch (e) {
+    if (signedOut(e)) return false;
     note(e instanceof SlalomError && e.status === 409 ? `${e.message}` : errText(e), true);
     await load();
     return false;
@@ -251,8 +297,8 @@ function view(): View | null {
   const results = new Map(ev.results.map((r) => [r.runId, r]));
   const elapsed = new Map(ev.elapsed.map((e) => [e.runId, e]));
   const gates = new Map(ev.gates.map((g) => [`${g.runId}|${g.gate}`, g]));
-  const marks = new Map(ev.marks.filter((m) => m.judge === me && m.value !== null).map((m) => [`${m.runId}|${m.gate}`, m]));
-  const allMarks = new Map(ev.marks.filter((m) => m.judge === me).map((m) => [`${m.runId}|${m.gate}`, m]));
+  const marks = new Map(ev.marks.filter((m) => m.judge === meId() && m.value !== null).map((m) => [`${m.runId}|${m.gate}`, m]));
+  const allMarks = new Map(ev.marks.filter((m) => m.judge === meId()).map((m) => [`${m.runId}|${m.gate}`, m]));
   const classes = new Map(ev.classes.map((c) => [c.id, c.name]));
   const points = [...ev.points].sort((a, b) => a.position - b.position);
   return {
@@ -447,7 +493,75 @@ function setup(v: View | null): string {
     </div>
     ${course}${paste}
     ${ev.classes.length ? `<div class="text-sm"><span class="q">Classes:</span> ${ev.classes.map((c) => `<span class="cl">${esc(c.name)}</span>`).join(' ')}</div>` : ''}
+    ${mode === 'network' ? peopleHtml() : ''}
   </section>`;
+}
+
+// ---------- people (network mode) ----------
+
+let crew: EventPeople | null = null;
+let crewFor = '';
+/** The officials' link just made: shown until the setup closes, as it can't be shown again. */
+let freshLink: string | null = null;
+
+async function loadCrew() {
+  crewFor = evId;
+  try { crew = await api().people(evId); } catch (e) { if (signedOut(e)) return; crew = null; note(errText(e), true); }
+  render();
+}
+
+function peopleHtml(): string {
+  if (crewFor !== evId) { crew = null; freshLink = null; void loadCrew(); }
+  if (!crew) return '<div class="flex flex-col gap-2"><h3 class="font-semibold">People</h3><p class="q">Loading…</p></div>';
+  const lead = crew.myRole === 'lead' || crew.operator;
+  const leads = crew.people.filter((p) => p.role === 'lead').map((p) => p.name);
+  const rows = crew.people.map((p) => {
+    const you = p.personId === person?.id;
+    const acts = lead && !you
+      ? `<button data-crew="role" data-person="${p.personId}" data-role="${p.role === 'lead' ? 'official' : 'lead'}">Make ${p.role === 'lead' ? 'an official' : 'a lead'}</button><button data-crew="remove" data-person="${p.personId}" data-name="${esc(p.name)}">Take off</button>`
+      : you && !(p.role === 'lead' && leads.length === 1) ? `<button data-crew="remove" data-person="${p.personId}" data-name="you">Leave this race</button>` : '';
+    return `<li class="flex flex-wrap items-center gap-2 text-sm"><b>${esc(p.name)}</b>${you ? ' <span class="q">(you)</span>' : ''} <span class="q">${p.role}</span><span class="flex-1"></span>${acts}</li>`;
+  }).join('');
+  const link = !lead
+    ? `<p class="q">Only the race's leads (${leads.map(esc).join(', ') || 'none'}) can add people.</p>`
+    : `<div class="flex flex-col gap-2">
+      <p class="q">Anyone signed in who opens the officials' link joins this race as an official: send it to the timing shed and the judges, or show it as a QR code at the course.${crew.link ? ` There's a link now, made by ${esc(crew.link.madeBy)}${freshLink ? '' : '. It\'s only shown when it\'s made: make a new one to send it again (the old one then stops working)'}.` : ''}</p>
+      ${freshLink ? `<div class="flex flex-wrap items-center gap-2"><input id="linkI" class="mono grow" readonly value="${esc(freshLink)}" aria-label="The officials' link"><button data-crew="copy" class="on">Copy</button></div><p class="q">Copy it now: it isn't shown again once you leave Setup.</p>` : ''}
+      <div class="flex flex-wrap gap-2"><button data-crew="link"${crew.link ? '' : ' class="on"'}>${crew.link ? 'Make a new link' : 'Make an officials\' link'}</button>${crew.link ? '<button data-crew="unlink">Stop the link</button>' : ''}</div></div>`;
+  return `<div class="flex flex-col gap-2"><h3 class="font-semibold">People</h3><ul class="flex flex-col gap-1">${rows}</ul>${link}</div>`;
+}
+
+async function crewAction(b: HTMLElement) {
+  const what = b.dataset.crew, pid = b.dataset.person ?? '';
+  /** Do it, then show the list as it is now; a refusal says why. */
+  const run = async (f: () => Promise<unknown>): Promise<boolean> => {
+    try {
+      await f();
+      await loadCrew();
+      return true;
+    } catch (e) {
+      if (!signedOut(e)) note(errText(e), true);
+      return false;
+    }
+  };
+  if (what === 'copy') { void navigator.clipboard.writeText(freshLink ?? '').then(() => note('Link copied.')); return; }
+  if (what === 'link' && crew?.link) {
+    dialog('Make a new officials\' link?', '<p>The old link stops working. People who already joined stay on the race.</p>', 'Make a new link',
+      () => run(async () => { freshLink = (await api().newLink(evId)).url; }));
+  } else if (what === 'link') {
+    void run(async () => { freshLink = (await api().newLink(evId)).url; });
+  } else if (what === 'unlink') {
+    void run(async () => { await api().removeLink(evId); freshLink = null; note('The officials\' link no longer works. People already on the race stay on it.'); });
+  } else if (what === 'role') {
+    void run(() => api().setRole(evId, pid, b.dataset.role as 'lead' | 'official'));
+  } else if (what === 'remove' && pid === person?.id) {
+    dialog('Leave this race?', '<p>You need the officials\' link to come back.</p>', 'Leave', async () => {
+      try { await api().removePerson(evId, pid); location.hash = '#/'; return true; } catch (e) { if (!signedOut(e)) note(errText(e), true); return false; }
+    });
+  } else if (what === 'remove') {
+    dialog(`Take ${b.dataset.name ?? 'them'} off this race?`, '<p>They can come back with the officials\' link, if it still works. Their changes and marks stay.</p>', 'Take off',
+      () => run(() => api().removePerson(evId, pid)));
+  }
 }
 
 async function loadUploaders() {
@@ -626,7 +740,8 @@ app.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   const btn = t.closest<HTMLElement>('button');
   if (btn?.id === 'undoB') { void undo(); return; }
-  if (btn?.id === 'setupB') { showSetup = !showSetup; render(); return; }
+  if (btn?.id === 'setupB') { showSetup = !showSetup; if (!showSetup) freshLink = null; else crewFor = ''; render(); return; }
+  if (btn?.dataset.crew) { void crewAction(btn); return; }
   if (btn?.id === 'addSet') { newSetDialog(); return; }
   if (btn?.id === 'stopB' || btn?.id === 'liveB') {
     void act([], (c) => c.setLive(evId, btn.id === 'stopB' ? null : viewSet, ev!.event.liveVersion));

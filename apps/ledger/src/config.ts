@@ -2,6 +2,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { APTURO, apturoLink, PROMOTIONS } from '@apturo-timing/ledger-client';
 import { MAIL_TRANSPORTS, type MailConfig } from '@apturo-timing/mail';
+import { AppUrl } from '@apturo-timing/race-sheet';
 import { z } from 'zod';
 
 /**
@@ -33,6 +34,12 @@ const Schema = z
      * Read keys made in the console do the same for chosen uploaders.
      */
     LEDGER_READ_TOKEN: z.string().min(24, 'LEDGER_READ_TOKEN must be at least 24 characters').optional(),
+    /**
+     * The address of the app using LEDGER_READ_TOKEN (e.g. https://slalom.apturo.app), to let it
+     * sign people in with this ledger (network mode): its client id is `read-token` and its secret
+     * LEDGER_READ_TOKEN. Read keys made in the console can have an app address too.
+     */
+    READ_TOKEN_APP_URL: AppUrl.optional(),
     /** Network mode: the address people use, e.g. https://wellington.apturo.app (http only for localhost). */
     PUBLIC_URL: z.url().optional(),
     /**
@@ -105,6 +112,10 @@ const Schema = z
   .refine((c) => !c.PUBLIC_URL || /^https:/.test(c.PUBLIC_URL) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(c.PUBLIC_URL), {
     message: 'PUBLIC_URL must use https (plain http only works for localhost)',
     path: ['PUBLIC_URL'],
+  })
+  .refine((c) => !c.READ_TOKEN_APP_URL || c.LEDGER_READ_TOKEN, {
+    message: 'READ_TOKEN_APP_URL needs LEDGER_READ_TOKEN: the app signs in with that token',
+    path: ['READ_TOKEN_APP_URL'],
   })
   .refine((c) => c.MAIL_TRANSPORT === 'log' || c.MAIL_FROM, {
     message: 'MAIL_FROM is required when MAIL_TRANSPORT is ses or smtp (e.g. "Club timing <timing@example.org>")',

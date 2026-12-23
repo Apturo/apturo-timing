@@ -8,6 +8,7 @@ The slalom app's web page: the races list and the **timing shed's run sheet**. T
 - **On course:** each boat on the course with its running time and its gates so far, and the next start with a countdown.
 - **Live:** the page follows `GET /v1/events/:id/changes` and fetches the event again when anything changes. Cells someone else just changed light up blue for a few seconds. A change someone else got to first is refused with a note saying what's there now.
 - **Undo** (or Ctrl+Z) takes back your own last change.
+- **Signing in:** in local mode you type your name. In network mode you **Sign in with Apturo** (on the ledger, with your passkey) and see the races you're on. A race's leads share an **officials' link** under Setup › People, and anyone signed in who opens it joins the race.
 - **Setup:** timing points (a Timy from the ledger and its channels in priority order), each run's course (gates and sections), and pasting a start list from Excel with classes.
 
 ## Development

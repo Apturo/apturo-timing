@@ -1,5 +1,5 @@
 import { BadGatewayException, Controller, Get, Inject } from '@nestjs/common';
-import { mayRead } from './common/actor.js';
+import { Public } from './auth/access.js';
 import { SLALOM_CONFIG, type SlalomConfig } from './config.js';
 import { LedgerLink } from './ledger-link.js';
 
@@ -9,6 +9,7 @@ export class InfoController {
   constructor(@Inject(SLALOM_CONFIG) private readonly config: SlalomConfig, private readonly ledger: LedgerLink) {}
 
   @Get()
+  @Public()
   async info() {
     return {
       app: 'slalom',
@@ -22,7 +23,6 @@ export class InfoController {
   /** The ledger's uploaders this app can read (for choosing a timing point's channels). */
   @Get('uploaders')
   async uploaders() {
-    mayRead(this.config);
     try {
       return await this.ledger.client.readableUploaders();
     } catch {

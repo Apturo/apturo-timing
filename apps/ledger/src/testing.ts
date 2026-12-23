@@ -41,7 +41,8 @@ export async function startTestLedger(env: Record<string, string> = {}): Promise
   const config = loadConfig({ DATABASE_URL: databaseUrl, PORT: '0', RATE_LIMITS: 'off', ...env });
   const mail = new MemoryMailer();
   const app = await createLedgerApp(config, { logger: false, mailer: mail });
-  await app.listen(0, '127.0.0.1');
+  // PORT in env: a port chosen beforehand, for tests that need the ledger's address in PUBLIC_URL.
+  await app.listen(config.PORT, '127.0.0.1');
   const addr = app.getHttpServer().address() as { port: number };
   const url = `http://127.0.0.1:${addr.port}`;
   const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 });
