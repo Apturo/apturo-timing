@@ -15,8 +15,9 @@ import { eventPageSettings } from './eventpage.js';
 import { entriesPage } from './entrieslist.js';
 import { paddlersPage } from './paddlers.js';
 import { startListPage } from './startlist.js';
-import { fixPrivacyLinks, privacyLink, privacyPage } from './privacy.js';
+import { fixPrivacyLinks, privacyPage } from './privacy.js';
 import { eventPage, eventsList, previewPage } from './public.js';
+import { closeMenu, navHtml } from './nav.js';
 import { day, shell, type RaceTab } from './shell.js';
 
 // ---------- small helpers ----------
@@ -161,6 +162,7 @@ function signedOut(e: unknown): boolean {
 
 function route() {
   closeAll();
+  closeMenu();
   // A dialog belongs to the page it was opened on.
   const dlg = $<HTMLDialogElement>('dlg');
   if (dlg.open) dlg.close();
@@ -206,30 +208,29 @@ function route() {
   else void eventsPage();
 }
 
-// ---------- the page frame: the app's bar on top, and a race's bar under it ----------
+// ---------- the page frame: the app's nav at the side (as the ledger's), and a race's bar on top ----------
 
-/** The app's own row: where to go, and who you are (Sign out or changing your name from there). */
-function topBar(): string {
-  const h = location.hash || '#/';
-  const links: [string, string][] = [['#/events', 'Events'], ...(mode === 'local' || person ? [['#/', 'Your races'] as [string, string]] : []), ...(person ? [['#/paddlers', 'Your paddlers'] as [string, string]] : [])];
-  const cur = (href: string) => (href === '#/' ? h === '#/' || h === '#' : h === href);
-  const who = mode === 'network'
-    ? (person ? `<button id="whoB" class="who" aria-haspopup="menu" title="Signed in with Apturo">${esc(person.name)}</button>` : '<button id="signInB">Sign in</button>')
-    : me ? `<button id="whoB" class="who" aria-haspopup="menu" title="Your name is recorded against every change you make">${esc(me)}</button>` : '';
-  return `<div class="topbar"><a href="#/" class="brand"><span class="font-display text-lg font-bold">Apturo</span><span class="text-sm text-muted">Slalom</span></a>
-    <nav class="toplinks" aria-label="Apturo Slalom">${links.map(([href, label]) => `<a href="${href}"${cur(href) ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
-    <span class="flex-1"></span>${who}${links.length > 1 || who.includes('whoB') ? '<button id="menuB" class="menuB" aria-haspopup="menu">Menu</button>' : ''}</div>`;
+/** The ledger's console, when this browser can open it: not a loopback address unless this page is on one too. */
+function ledgerUrl(): string | null {
+  const u = info?.ledger?.url;
+  if (!u) return null;
+  try {
+    const loop = (h: string) => /^(localhost|127\.|\[::1\])/.test(h);
+    return loop(new URL(u).hostname) && !loop(location.hostname) ? null : u;
+  } catch { return null; }
 }
 
-/** The menu on the app's row: on phones every link is in it; your name's is Sign out or Change your name. */
-function topMenu(b: HTMLElement, all: boolean) {
-  const r = b.getBoundingClientRect();
-  const go = (hash: string): [string, () => void] => [hash === '#/events' ? 'Events' : hash === '#/' ? 'Your races' : 'Your paddlers', () => { location.hash = hash; }];
-  const links = all ? [go('#/events'), ...(mode === 'local' || person ? [go('#/')] : []), ...(person ? [go('#/paddlers')] : [])] : [];
-  const mine: [string, () => void][] = mode === 'network'
-    ? (person ? [[`Sign out (${person.name})`, () => void api().signOut().catch(() => undefined).then(() => { person = null; location.hash = '#/'; route(); })]] : [])
-    : me ? [[`Change your name (${me})`, () => { me = ''; nameForm(); }]] : [];
-  menuAt(r.right - 220, r.bottom + 6, [...links, ...(links.length && mine.length ? ['-' as const] : []), ...mine]);
+const nav = (compact: boolean) => navHtml({ mode, person, me, ledgerUrl: ledgerUrl() }, compact);
+
+/**
+ * The frame every page sits in. Most pages: the nav beside them (above them on phones), and
+ * a race's bar, if any, over the page. The run sheet ('wide'): the nav's bar above, so its
+ * columns get the whole width.
+ */
+function frame(bar: string, body: string, wide = false): string {
+  return wide
+    ? `<div class="frame wide">${nav(true)}${bar ? `<header class="appbar"><div class="full">${bar}</div></header>` : ''}${body}</div>`
+    : `<div class="frame">${nav(false)}<div class="framemain">${bar ? `<header class="appbar"><div class="wrap">${bar}</div></header>` : ''}${body}</div></div>`;
 }
 
 /** The race whose timing status the bar shows (null: not on a race's page). */
@@ -301,19 +302,17 @@ setInterval(() => {
   })();
 }, 60_000);
 
-const footer = () => (mode === 'network' ? `<footer class="wrap pb-8 text-sm text-muted">${privacyLink()}</footer>` : '');
-
 /** A page in the app's frame: everything on one left edge, at most 1280 wide. */
 const page = (body: string, wide = false) => {
   queueMicrotask(() => fixPrivacyLinks());
-  return `<header class="appbar"><div class="wrap">${topBar()}</div></header><main class="wrap py-8">${wide ? body : `<div class="max-w-3xl">${body}</div>`}</main>${footer()}`;
+  return frame('', `<main class="wrap py-8">${wide ? body : `<div class="max-w-3xl">${body}</div>`}</main>`);
 };
 
 /** One of a race's pages (its Entries, its event page's settings…), with the race's bar. */
 const racePage = (d: EventDetail, tab: RaceTab, body: string) => {
   queueMicrotask(() => fixPrivacyLinks());
   if (uploaders === null && d.points.length) void loadUploaders();
-  return `<header class="appbar"><div class="wrap">${topBar()}${raceBar(d, tab, false)}</div></header><main class="wrap py-6">${body}</main>${footer()}`;
+  return frame(raceBar(d, tab, false), `<main class="wrap py-6">${body}</main>`);
 };
 
 function nameForm() {
@@ -356,8 +355,8 @@ async function joinEvent(token: string) {
 
 document.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
-  const who = t.closest<HTMLElement>('#whoB, #menuB');
-  if (who) topMenu(who, who.id === 'menuB');
+  if (t.closest('#signOutB')) void api().signOut().catch(() => undefined).then(() => { person = null; location.hash = '#/'; route(); });
+  if (t.closest('#chNameB')) { me = ''; nameForm(); }
   if (t.closest('#signInB')) location.href = `/auth/sign-in?next=${encodeURIComponent(location.pathname + location.hash)}`;
 });
 
@@ -632,14 +631,12 @@ function render() {
   if (uploaders === null && ev.points.length) void loadUploaders();
   document.title = `${e.name} · Apturo Slalom`;
   app.innerHTML = showSetup
-    ? `<header class="appbar"><div class="wrap">${topBar()}${raceBar(ev, 'setup', true)}</div></header>
-      <main class="wrap py-6">${setup(v)}</main>${footer()}`
-    : `<header class="appbar"><div class="full">${topBar()}${raceBar(ev, 'run', true)}</div></header>
-      <main class="full flex flex-col gap-4 py-5">
+    ? frame(raceBar(ev, 'setup', true), `<main class="wrap py-6">${setup(v)}</main>`)
+    : frame(raceBar(ev, 'run', true), `<main class="full flex flex-col gap-4 py-5">
         ${runsRow(v)}
         ${offlineWarning()}
         ${v ? strip(v) + selBar(v) + table(v) + legend() : `<div class="panel flex flex-col gap-3"><p>${ev.sets.length ? 'Choose a run above.' : 'No runs yet.'} ${ev.points.length ? '' : 'Add the start and finish under Setup, then a run with its start list.'}</p><div><a class="btn on" href="#/events/${evId}/setup">Open Setup</a></div></div>`}
-      </main>`;
+      </main>`, true);
   putBack(typed);
   window.scrollTo(0, y);
   if (focusId) {

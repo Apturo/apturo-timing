@@ -1,0 +1,104 @@
+/**
+ * The app's nav, the same as the ledger console's: a sidebar from 1024 px up, and below that a
+ * 56 px bar whose menu button opens the same links as a drop-down. The run sheet keeps that bar
+ * at every width (it needs the whole width for its columns), with the menu at the right.
+ */
+import { esc } from './shell.js';
+import { privacyLink } from './privacy.js';
+
+export interface NavState {
+  mode: 'local' | 'network';
+  person: { name: string; email: string | null } | null;
+  /** Local mode: the name changes are recorded against ('' until it's typed). */
+  me: string;
+  /** The ledger's console, when this browser can open it (null: don't link to it). */
+  ledgerUrl: string | null;
+}
+
+const svg = (d: string) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  races: svg('<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>'),
+  events: svg('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
+  paddlers: svg('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'),
+  ledger: svg('<circle cx="12" cy="14" r="8"/><path d="M12 14v-4M10 2h4"/>'),
+  out: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>',
+  signout: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'),
+  menu: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
+};
+
+/** "Hine Ngata" → "HN". */
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?';
+
+/** Which link a page belongs to: a race's pages belong to Your races. */
+function section(hash: string): string {
+  const h = hash || '#/';
+  if (h === '#/events' || h.startsWith('#/e/')) return 'events';
+  if (h.startsWith('#/paddlers')) return 'paddlers';
+  if (h === '#/' || h === '#' || h.startsWith('#/events/') || h.startsWith('#/preview/')) return 'races';
+  return '';
+}
+
+/** Whether the drop-down is open (kept across the page's redraws; a new page closes it). */
+let open = false;
+
+export function navHtml(s: NavState, compact: boolean, hash = location.hash): string {
+  const on = section(hash);
+  const link = (key: string, href: string, label: string, icon: string) =>
+    `<a href="${href}" class="navi${on === key ? ' on' : ''}"${on === key ? ' aria-current="page"' : ''}>${icon}<span class="flex-1">${label}</span></a>`;
+  const group = (title: string, links: string) => `<div class="flex flex-col gap-0.5"><p class="navh">${title}</p>${links}</div>`;
+  const racing = (s.mode === 'local' || s.person ? link('races', '#/', 'Your races', ICON.races) : '')
+    + link('events', '#/events', 'Events', ICON.events)
+    + (s.person ? link('paddlers', '#/paddlers', 'Your paddlers', ICON.paddlers) : '');
+  const ledger = s.ledgerUrl && (s.mode === 'local' || s.person)
+    ? group('Timing', `<a href="${esc(s.ledgerUrl)}" target="_blank" rel="noopener" class="navi" title="Uploaders, sites and their setups are kept in the Apturo ledger">${ICON.ledger}<span class="flex-1">Ledger</span>${ICON.out}</a>`)
+    : '';
+  const avatar = (name: string) => `<span class="avatar" aria-hidden="true">${esc(initials(name))}</span>`;
+  const who = s.mode === 'network'
+    ? s.person
+      ? `<div class="flex items-center gap-3">${avatar(s.person.name)}
+          <div class="min-w-0 flex-1"><p class="m-0 truncate text-sm font-semibold text-ink">${esc(s.person.name)}</p>${s.person.email ? `<p class="m-0 truncate text-xs text-muted">${esc(s.person.email)}</p>` : ''}</div>
+          <button type="button" id="signOutB" class="iconb" aria-label="Sign out" title="Sign out">${ICON.signout}</button></div>`
+      : '<button type="button" id="signInB" class="w-full">Sign in</button>'
+    : s.me
+      ? `<div class="flex items-center gap-3">${avatar(s.me)}
+          <div class="min-w-0 flex-1"><p class="m-0 text-xs text-muted">You are</p><p class="m-0 truncate text-sm font-semibold text-ink">${esc(s.me)}</p></div>
+          <button type="button" id="chNameB" title="Every change you make is recorded against this name">Change</button></div>`
+      : '';
+  const foot = who || s.mode === 'network'
+    ? `<div class="mt-auto flex flex-col gap-3 border-t border-line p-4">${who}${s.mode === 'network' ? `<p class="m-0 text-xs text-muted">${privacyLink()}</p>` : ''}</div>`
+    : '';
+  const mark = (size: string) => `<span class="font-display ${size} font-semibold tracking-tight text-ink">Apturo</span><span class="text-sm font-medium text-muted">Slalom</span>`;
+  return `<div class="navcol${compact ? ' compact' : ''}">
+  <header class="navbar">
+    <a href="#/" class="flex items-baseline gap-1.5 no-underline">${mark('text-lg')}</a>
+    <button type="button" data-menu-toggle class="iconb size-11" aria-label="${open ? 'Close menu' : 'Open menu'}" aria-expanded="${open}" aria-controls="sidebar">${ICON.menu}</button>
+  </header>
+  <aside id="sidebar" class="sidebar${open ? ' open' : ''}">
+    ${compact ? '' : `<a href="#/" class="sidebrand">${mark('text-xl')}</a>`}
+    <nav aria-label="Apturo Slalom" class="flex flex-col gap-6 px-3 py-4">${group('Racing', racing)}${ledger}</nav>
+    ${foot}
+  </aside>
+</div>`;
+}
+
+/** Open or close the drop-down (below 1024 px, and over the run sheet). */
+export function setMenu(v: boolean) {
+  open = v;
+  const btn = document.querySelector<HTMLElement>('[data-menu-toggle]');
+  document.getElementById('sidebar')?.classList.toggle('open', v);
+  btn?.setAttribute('aria-expanded', String(v));
+  btn?.setAttribute('aria-label', v ? 'Close menu' : 'Open menu');
+}
+
+/** A new page: the drop-down starts closed. */
+export const closeMenu = () => { open = false; };
+
+document.addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  if (t.closest('[data-menu-toggle]')) { setMenu(!open); return; }
+  // Following a link closes it, and so does a click anywhere else.
+  if (open && (t.closest('#sidebar a') || !t.closest('#sidebar'))) setMenu(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && open) { setMenu(false); document.querySelector<HTMLElement>('[data-menu-toggle]')?.focus(); }
+});
