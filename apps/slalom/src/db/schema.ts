@@ -65,7 +65,14 @@ export const events = slalom.table('events', {
   startListPublishedAt: ts('start_list_published_at'),
   /** When paddlers were emailed that the start list is out (once). */
   startListNoticedAt: ts('start_list_noticed_at'),
-}, (t) => [uniqueIndex('events_slug_idx').on(t.slug)]);
+  /** Hosted: the download link's token (hashed), when it was made, and when a laptop last downloaded the event. */
+  downloadHash: text('download_hash'),
+  downloadMadeAt: ts('download_made_at'),
+  downloadedAt: ts('downloaded_at'),
+  /** On a laptop: the link it was downloaded with (to get the latest entries), and when. */
+  sourceLink: text('source_link'),
+  sourceDownloadedAt: ts('source_downloaded_at'),
+}, (t) => [uniqueIndex('events_slug_idx').on(t.slug), uniqueIndex('events_download_idx').on(t.downloadHash)]);
 
 /**
  * A timing point (a column on the run sheet): start, a split or finish, fed by ledger channels
@@ -384,7 +391,10 @@ export const entries = slalom.table('entries', {
   version: v('version'),
   /** Their run on the start list made from the entries. */
   runId: uuid('run_id').references(() => runs.id, { onDelete: 'set null' }),
+  /** On a laptop: the entry's id in the hosted app it was downloaded from. */
+  remoteId: text('remote_id'),
 }, (t) => [
+  uniqueIndex('entries_remote_idx').on(t.eventId, t.remoteId).where(sql`${t.remoteId} is not null`),
   index('entries_event_idx').on(t.eventId, t.classId), index('entries_paddler_idx').on(t.paddlerId),
   uniqueIndex('entries_once_idx').on(t.classId, t.paddlerId).where(sql`${t.withdrawnAt} is null`),
 ]);

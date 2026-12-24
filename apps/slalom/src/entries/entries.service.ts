@@ -12,6 +12,7 @@ import { DB, type Db } from '../db/db.module.js';
 import { classes, entries, events, paddlers, runs, sets } from '../db/schema.js';
 import type { Tx } from '../race/cells.js';
 import { type EntryLine, Notices } from './notices.js';
+import { downloadState } from '../download/download.service.js';
 
 type EventRow = typeof events.$inferSelect;
 type ClassRow = typeof classes.$inferSelect;
@@ -232,6 +233,7 @@ export class EntriesService {
       entries: { state: entriesState(e), closesAt: e.entriesCloseAt?.toISOString() ?? null },
       list: rows.map((r) => this.organiserView({ ...r, run: r.run?.id ? r.run as { id: string; bib: string; sched: string } : null })),
       startList: s ? { setId: s.id, setName: s.name, publishedAt: e.startListPublishedAt?.toISOString() ?? null } : null,
+      download: downloadState(e),
     };
   }
 

@@ -24,6 +24,8 @@ import { StartLists } from './entries/startlist.service.js';
 import { EntriesService } from './entries/entries.service.js';
 import { MAILER, Notices } from './entries/notices.js';
 import { createMailer, type Mailer } from '@apturo-timing/mail';
+import { DownloadController } from './download/download.controller.js';
+import { Downloads } from './download/download.service.js';
 import { EventPages } from './events/pages.js';
 import { Housekeeping } from './paddlers/housekeeping.js';
 import { PaddlersController } from './paddlers/paddlers.controller.js';
@@ -45,10 +47,10 @@ export class SlalomModule {
       module: SlalomModule,
       global: true,
       imports: [DbModule],
-      controllers: [HealthController, InfoController, WakeController, AuthController, PeopleController, RaceController, TimesController, PenaltiesController, EventPagesController, PublicController, PaddlersController, EnterController, EntriesController, StartListController],
+      controllers: [HealthController, InfoController, WakeController, AuthController, PeopleController, RaceController, TimesController, PenaltiesController, EventPagesController, PublicController, PaddlersController, EnterController, EntriesController, StartListController, DownloadController],
       providers: [
         { provide: SLALOM_CONFIG, useValue: config }, { provide: MAILER, useValue: mailer }, Notices, LedgerLink, ChangeBus, TimesService, PenaltiesService, RaceService, Placer,
-        SessionsService, PeopleService, EventPages, EntriesService, StartLists, PaddlersService, Housekeeping, Activity, { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_INTERCEPTOR, useClass: AnnounceChanges },
+        SessionsService, PeopleService, EventPages, EntriesService, StartLists, Downloads, PaddlersService, Housekeeping, Activity, { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_INTERCEPTOR, useClass: AnnounceChanges },
       ],
       exports: [SLALOM_CONFIG],
     };

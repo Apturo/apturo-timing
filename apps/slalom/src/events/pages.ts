@@ -173,6 +173,7 @@ export class EventPages {
       })),
       you,
       startList: await this.startLists.publicStartList(e),
+      timedOnLaptop: !!e.downloadedAt,
     };
   }
 
