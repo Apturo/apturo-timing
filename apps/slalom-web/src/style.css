@@ -15,7 +15,9 @@
   --ap-bg-000: #0b0f14; --ap-bg-100: #12171e; --ap-bg-200: #19202a; --ap-bg-300: #222a36;
   --ap-line-100: #1e2530; --ap-line-200: #2c3542;
   --ap-ink: #eef2f6; --ap-ink-muted: #9ba7b6; --ap-ink-subtle: #7c8898;
-  --ap-action: #eef2f6; --ap-action-ink: #0b0f14; --ap-focus: #9d8cff;
+  --ap-action: #eef2f6; --ap-action-ink: #0b0f14;
+  /* Keyboard focus has its own colour: violet means "needs attention". */
+  --ap-focus: #4cc3f7;
   --ap-amber: #f5a524; --ap-amber-soft: rgba(245,165,36,0.18);
   --ap-violet: #a193ff; --ap-violet-soft: rgba(161,147,255,0.28);
   --ap-blue: #4cc3f7; --ap-blue-soft: rgba(76,195,247,0.12);
@@ -28,10 +30,10 @@
   color-scheme: dark;
 }
 .light {
-  --ap-bg-000: #f5f6f8; --ap-bg-100: #ffffff; --ap-bg-200: #f0f2f5; --ap-bg-300: #e4e8ed;
-  --ap-line-100: #e6e9ee; --ap-line-200: #d3d8df;
+  --ap-bg-000: #f5f6f8; --ap-bg-100: #ffffff; --ap-bg-200: #eef0f4; --ap-bg-300: #e4e8ed;
+  --ap-line-100: #e6e9ee; --ap-line-200: #cbd1da;
   --ap-ink: #0f1720; --ap-ink-muted: #556070; --ap-ink-subtle: #6b7584;
-  --ap-action: #0f1720; --ap-action-ink: #ffffff; --ap-focus: #6d28d9;
+  --ap-action: #0f1720; --ap-action-ink: #ffffff; --ap-focus: #0369a1;
   --ap-amber: #b45309; --ap-amber-soft: rgba(180,83,9,0.14);
   --ap-violet: #6d28d9; --ap-violet-soft: rgba(109,40,217,0.16);
   --ap-blue: #0369a1; --ap-blue-soft: rgba(3,105,161,0.09);
@@ -68,23 +70,52 @@
 body { font-family: var(--font-sans); }
 .mono, .t, .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
+/* Buttons: one solid main button (.on) on a screen, the rest outlined; 40px, 44px on phones. */
 button, .btn {
-  min-height: 36px; padding: 0 14px; border-radius: 8px; background: var(--ap-bg-200); border: 1px solid var(--ap-line-200);
-  color: var(--ap-ink); font: 600 14px var(--font-sans); cursor: pointer;
+  min-height: 40px; padding: 0 16px; border-radius: 10px; background: var(--ap-bg-200); border: 1px solid var(--ap-line-200);
+  color: var(--ap-ink); font: 500 14px var(--font-sans); cursor: pointer;
 }
+@media (max-width: 640px) { button, .btn { min-height: 44px; } }
 button:hover { border-color: var(--ap-ink-subtle); }
-button.on { background: var(--ap-action); color: var(--ap-action-ink); border-color: var(--ap-action); }
+button.on, .btn.on { background: var(--ap-action); color: var(--ap-action-ink); border-color: var(--ap-action); font-weight: 600; }
 button.stop { background: #c62828; border-color: #c62828; color: #fff; }
 button:disabled { opacity: .45; cursor: default; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--ap-focus); outline-offset: 2px; }
 input, select, textarea {
   font: 400 14px var(--font-sans); color: var(--ap-ink); background: var(--ap-bg-100); border: 1px solid var(--ap-line-200);
-  border-radius: 8px; padding: 7px 10px;
+  border-radius: 10px; padding: 8px 10px;
 }
 textarea { width: 100%; min-height: 140px; font-family: var(--font-mono); font-size: 13px; }
 label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ap-ink-muted); }
 .q { color: var(--ap-ink-muted); font-size: 13px; line-height: 1.45; }
 .panel { background: var(--ap-bg-100); border: 1px solid var(--ap-line-100); border-radius: 12px; padding: 16px; }
+
+/* The page frame: the app's bar, a race's bar under it, everything on one left edge at most 1280 wide. */
+.wrap { box-sizing: border-box; width: 100%; max-width: calc(1280px + 56px); margin-left: auto; margin-right: auto; padding-left: 28px; padding-right: 28px; }
+.full { box-sizing: border-box; width: 100%; padding-left: 28px; padding-right: 28px; }
+@media (max-width: 640px) { .wrap, .full { padding-left: 16px; padding-right: 16px; } }
+.appbar { border-bottom: 1px solid var(--ap-line-100); }
+.topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding-top: 12px; }
+.appbar > div > .topbar:last-child { padding-bottom: 12px; }
+.topbar .brand { display: flex; align-items: baseline; gap: 8px; color: var(--ap-ink); text-decoration: none; }
+.toplinks { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.toplinks a { color: var(--ap-ink-muted); font-size: 14px; text-decoration: none; }
+.toplinks a:hover, .toplinks a[aria-current] { color: var(--ap-ink); }
+button.who { min-height: 32px; padding: 0 4px; background: transparent; border: 0; color: var(--ap-ink-muted); font-weight: 500; }
+button.who:hover { color: var(--ap-ink); }
+.menuB { display: none; background: transparent; border: 0; padding: 0 4px; font-weight: 500; }
+@media (max-width: 640px) { .toplinks, button.who { display: none; } .menuB { display: inline-flex; align-items: center; } }
+.racebar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; padding-top: 6px; }
+.racebar h1 { margin: 0; font: 700 24px/1.15 var(--font-display); }
+.racetabs { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.rtab { display: inline-flex; align-items: center; height: 44px; padding: 0 2px; border-bottom: 2px solid transparent; color: var(--ap-ink-muted); font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+.rtab:hover { color: var(--ap-ink); }
+.rtab[aria-current] { color: var(--ap-ink); border-bottom-color: var(--ap-ink); font-weight: 600; }
+.racebar #undoB { margin-bottom: 4px; }
+.rstat { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ap-ink-muted); }
+.rstat .dot { background: var(--ap-success); }
+.rstat.warn { color: var(--ap-amber); } .rstat.warn .dot { background: var(--ap-amber); }
+.rstat.bad { color: var(--ap-danger); } .rstat.bad .dot { background: var(--ap-danger); }
 
 /* Set tabs */
 .tab { height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--ap-line-100); background: transparent; color: var(--ap-ink-muted); display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }

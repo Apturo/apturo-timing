@@ -21,9 +21,8 @@ export async function startListPage(eventId: string): Promise<void> {
   let seed = newSeed();
   const name = new Map(d.classes.map((c) => [c.id, c.name]));
 
-  app().innerHTML = shell.page(`<div class="flex flex-col gap-4">
-    <div><a href="#/events/${eventId}/entries" class="text-sm">← Entries</a>
-      <h1 class="font-display text-2xl font-semibold">Make the start list</h1>
+  app().innerHTML = shell.racePage(d, 'entries', `<div class="flex flex-col gap-4">
+    <div><h2 class="font-display text-[28px] font-bold leading-tight">Make the start list</h2>
       <p class="q">From the ${[...count.values()].reduce((a, b) => a + b, 0)} entries of ${esc(d.event.name)}, as a new set on the run sheet. Change anything there afterwards; late entries are added to it from Entries.</p></div>
     <div class="grid gap-4 md:grid-cols-[22rem_1fr]">
       <form id="slF" class="panel flex flex-col gap-3">
@@ -41,7 +40,7 @@ export async function startListPage(eventId: string): Promise<void> {
         <button id="makeB" class="on">Make the start list</button>
       </form>
       <div id="pv" class="panel flex flex-col gap-2"><p class="q">Working out the preview…</p></div>
-    </div></div>`, true);
+    </div></div>`);
 
   const f = $<HTMLFormElement>('slF');
   const el = (n: string) => f.elements.namedItem(n) as HTMLInputElement;

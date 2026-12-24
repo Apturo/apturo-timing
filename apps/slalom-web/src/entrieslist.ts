@@ -32,10 +32,9 @@ export async function entriesPage(eventId: string): Promise<void> {
     return `<section class="panel flex flex-col gap-2"><h2 class="font-display text-lg font-semibold">${esc(c.name)} <span class="q">${here.length}${c.limit !== null ? ` of ${c.limit}` : ''}</span>${over ? ' <span class="chip late">over the limit</span>' : ''}</h2>
       ${here.length ? `<table class="plain"><tbody>${here.map(row).join('')}</tbody></table>` : '<p class="q">Nobody yet.</p>'}</section>`;
   };
-  app().innerHTML = shell.page(`<div class="flex flex-col gap-4">
-    <div><a href="#/events/${eventId}" class="text-sm">← Run sheet</a>
-      <h1 class="font-display text-2xl font-semibold">Entries: ${esc(d.event.name)}</h1>
-      <p class="q">${state} ${active.length} ${active.length === 1 ? 'entry' : 'entries'}${d.page?.slug && d.page.publishedAt ? ` · <a href="#/e/${esc(d.page.slug)}">the public page</a>` : ''}${d.page ? ` · <a href="#/events/${eventId}/page">event page settings</a>` : ''}</p></div>
+  app().innerHTML = shell.racePage(d, 'entries', `<div class="flex flex-col gap-4">
+    <div><h2 class="font-display text-[28px] font-bold leading-tight">${active.length} ${active.length === 1 ? 'entry' : 'entries'}</h2>
+      <p class="q">${state}</p></div>
     ${downloadPanel(l, d.event.timeZone)}
     ${active.length ? (l.startList && l.download?.from
       ? `<div class="panel"><b>Start list:</b> <a href="#/events/${eventId}/sets/${l.startList.setId}">${esc(l.startList.setName)}</a> on the run sheet. <span class="q">It goes on the event page from the hosted app.</span></div>`
@@ -55,7 +54,7 @@ export async function entriesPage(eventId: string): Promise<void> {
       : `<div class="panel"><p>Add the event's classes first, on <a href="#/events/${eventId}/page">the event page's settings</a>.</p></div>`}
     ${d.classes.map(classBlock).join('')}
     ${withdrawn.length ? `<details class="panel"><summary>${withdrawn.length} withdrawn</summary><table class="plain mt-2"><tbody>${withdrawn.map((x) => row(x, 0).replace('<td class="num"></td>', `<td class="q">${esc(d.classes.find((c) => c.id === x.classId)?.name ?? '')}</td>`)).join('')}</tbody></table></details>` : ''}
-  </div>`, true);
+  </div>`);
 
   const form = document.getElementById('addE') as HTMLFormElement | null;
   if (form) {

@@ -3,12 +3,17 @@
  * frame, notes, dialogs, who is signed in), and the other parts (the public pages, the event
  * page editor, paddlers and entries) use it, so they don't depend on main.ts itself.
  */
-import type { Me, SlalomClient } from '@apturo-timing/slalom-client';
+import type { EventDetail, Me, SlalomClient } from '@apturo-timing/slalom-client';
+
+/** A race's tabs, in the order the race bar shows them. */
+export type RaceTab = 'run' | 'entries' | 'setup' | 'page';
 
 export interface Shell {
   api(): SlalomClient;
   /** A page in the app's frame (the bar on top). */
   page(body: string, wide?: boolean): string;
+  /** One of a race's pages: the app's bar, then the race's own (its name, tabs and timing status). */
+  racePage(d: EventDetail, tab: RaceTab, body: string): string;
   note(text: string, bad?: boolean): void;
   errText(e: unknown): string;
   /** The session ended: back to signing in (true), or not that (false). */
@@ -24,7 +29,7 @@ export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export const app = () => $('app');
 
-/** "Sun 7 March 2027" for a date (YYYY-MM-DD). */
+/** "Sun, 7 March 2027" for a date (YYYY-MM-DD). */
 export function day(d: string | null, withYear = true): string {
   if (!d) return '';
   return new Date(`${d}T12:00:00Z`).toLocaleDateString('en-NZ', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}) });

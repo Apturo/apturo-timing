@@ -17,7 +17,7 @@ import { paddlersPage } from './paddlers.js';
 import { startListPage } from './startlist.js';
 import { fixPrivacyLinks, privacyLink, privacyPage } from './privacy.js';
 import { eventPage, eventsList, previewPage } from './public.js';
-import { shell } from './shell.js';
+import { day, shell, type RaceTab } from './shell.js';
 
 // ---------- small helpers ----------
 
@@ -140,7 +140,7 @@ queueMicrotask(() => void start());
 
 async function start() {
   Object.assign(shell, {
-    api, page, note, errText, signedOut, dialog, route, mode: () => mode, person: () => person,
+    api, page, racePage, note, errText, signedOut, dialog, route, mode: () => mode, person: () => person,
   } satisfies typeof shell);
   await loadInfo();
   try {
@@ -164,9 +164,23 @@ function route() {
   // A dialog belongs to the page it was opened on.
   const dlg = $<HTMLDialogElement>('dlg');
   if (dlg.open) dlg.close();
-  es?.close(); es = null;
-  document.title = 'Apturo Slalom';
   const h = location.hash;
+  const race = /^#\/events\/([0-9a-f-]{36})(?:\/(setup))?(?:\/sets\/([0-9a-f-]{36}))?$/.exec(h);
+  // The same race's run sheet and Setup: switch without fetching it again or dropping its live changes.
+  if (race && ev && es && race[1] === evId && (mode === 'local' ? !!me : !!person)) {
+    const wasSetup = showSetup;
+    showSetup = race[2] === 'setup';
+    if (race[3] && ev.sets.some((s) => s.id === race[3])) viewSet = race[3];
+    if (wasSetup !== showSetup) { sel = null; if (showSetup) crewFor = ''; else freshLink = null; }
+    render();
+    if (wasSetup !== showSetup) window.scrollTo(0, 0);
+    return;
+  }
+  es?.close(); es = null;
+  // Nothing of a race is open unless the page below opens it (Undo and its keys follow ev).
+  ev = null; evId = '';
+  statusFor = null;
+  document.title = 'Apturo Slalom';
   // The public side needs no sign-in (and no name typed): the events list and event pages.
   const pub = /^#\/e\/([A-Za-z0-9-]{1,80})$/.exec(h);
   if (pub) { void eventPage(pub[1]!.toLowerCase()); return; }
@@ -185,23 +199,119 @@ function route() {
   if (en) { void entriesPage(en[1]!); return; }
   const sl = /^#\/events\/([0-9a-f-]{36})\/start-list$/.exec(h);
   if (sl) { void startListPage(sl[1]!); return; }
-  const m = /^#\/events\/([0-9a-f-]{36})(?:\/sets\/([0-9a-f-]{36}))?/.exec(location.hash);
-  if (m) void openEvent(m[1]!, m[2] ?? null);
+  if (race) void openEvent(race[1]!, race[3] ?? null, race[2] === 'setup');
+  else if (/^#\/events\/[0-9a-f-]{36}/.test(h)) location.replace(`#/events/${h.slice(9, 45)}`);
   else void eventsPage();
 }
 
-const bar = (middle = '') => `<header class="flex flex-wrap items-center gap-4 border-b border-line px-6 py-3">
-  <a href="#/" class="flex items-baseline gap-2 no-underline text-ink"><span class="font-display text-lg font-bold">Apturo</span><span class="text-sm text-muted">Slalom</span></a>
-  <nav class="flex items-center gap-3 text-sm"><a href="#/events">Events</a>${mode === 'local' || person ? '<a href="#/">Your races</a>' : ''}${person ? '<a href="#/paddlers">Your paddlers</a>' : ''}</nav>
-  ${middle}
-  <span class="flex-1"></span>
-  ${mode === 'network'
-    ? (person ? `<span class="text-sm text-muted">You: <b class="text-ink">${esc(person.name)}</b></span><button id="signOutB" class="tab">Sign out</button>` : '<button id="signInB" class="tab">Sign in</button>')
-    : me ? `<button id="rename" class="tab" title="Your name is recorded against every change you make">You: <b>${esc(me)}</b></button>` : ''}
-</header>`;
+// ---------- the page frame: the app's bar on top, and a race's bar under it ----------
+
+/** The app's own row: where to go, and who you are (Sign out or changing your name from there). */
+function topBar(): string {
+  const h = location.hash || '#/';
+  const links: [string, string][] = [['#/events', 'Events'], ...(mode === 'local' || person ? [['#/', 'Your races'] as [string, string]] : []), ...(person ? [['#/paddlers', 'Your paddlers'] as [string, string]] : [])];
+  const cur = (href: string) => (href === '#/' ? h === '#/' || h === '#' : h === href);
+  const who = mode === 'network'
+    ? (person ? `<button id="whoB" class="who" aria-haspopup="menu" title="Signed in with Apturo">${esc(person.name)}</button>` : '<button id="signInB">Sign in</button>')
+    : me ? `<button id="whoB" class="who" aria-haspopup="menu" title="Your name is recorded against every change you make">${esc(me)}</button>` : '';
+  return `<div class="topbar"><a href="#/" class="brand"><span class="font-display text-lg font-bold">Apturo</span><span class="text-sm text-muted">Slalom</span></a>
+    <nav class="toplinks" aria-label="Apturo Slalom">${links.map(([href, label]) => `<a href="${href}"${cur(href) ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
+    <span class="flex-1"></span>${who}${links.length > 1 || who.includes('whoB') ? '<button id="menuB" class="menuB" aria-haspopup="menu">Menu</button>' : ''}</div>`;
+}
+
+/** The menu on the app's row: on phones every link is in it; your name's is Sign out or Change your name. */
+function topMenu(b: HTMLElement, all: boolean) {
+  const r = b.getBoundingClientRect();
+  const go = (hash: string): [string, () => void] => [hash === '#/events' ? 'Events' : hash === '#/' ? 'Your races' : 'Your paddlers', () => { location.hash = hash; }];
+  const links = all ? [go('#/events'), ...(mode === 'local' || person ? [go('#/')] : []), ...(person ? [go('#/paddlers')] : [])] : [];
+  const mine: [string, () => void][] = mode === 'network'
+    ? (person ? [[`Sign out (${person.name})`, () => void api().signOut().catch(() => undefined).then(() => { person = null; location.hash = '#/'; route(); })]] : [])
+    : me ? [[`Change your name (${me})`, () => { me = ''; nameForm(); }]] : [];
+  menuAt(r.right - 220, r.bottom + 6, [...links, ...(links.length && mine.length ? ['-' as const] : []), ...mine]);
+}
+
+/** The race whose timing status the bar shows (null: not on a race's page). */
+let statusFor: EventDetail | null = null;
+
+/** Who can open the event page's settings: its leads (and operators); anyone in local mode. */
+const leadOf = (d: EventDetail) => mode === 'local' || !!person?.operator || d.event.myRole === 'lead';
+
+/** A race's own row: its name and date, its tabs, how its timing is, and Undo where it works. */
+function raceBar(d: EventDetail, tab: RaceTab, undo: boolean): string {
+  statusFor = d;
+  const id = d.event.id;
+  const tabs: [RaceTab, string, string][] = [
+    ['run', 'Run sheet', `#/events/${id}${tab === 'setup' && viewSet ? `/sets/${viewSet}` : ''}`],
+    ['entries', 'Entries', `#/events/${id}/entries`],
+    ['setup', 'Setup', `#/events/${id}/setup`],
+    ...(leadOf(d) ? [['page', 'Event page', `#/events/${id}/page`] as [RaceTab, string, string]] : []),
+  ];
+  return `<div class="racebar"><h1>${esc(d.event.name)}</h1>${d.event.date ? `<span class="text-sm text-muted">${esc(day(d.event.date))}</span>` : ''}
+    <nav class="racetabs" aria-label="This race">${tabs.map(([k, label, href]) => `<a href="${href}" class="rtab"${k === tab ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
+    <span class="flex-1"></span><span id="rstat">${statusHtml(d)}</span>${undo ? '<button id="undoB" title="Take back your own last change (Ctrl+Z)">Undo</button>' : ''}</div>`;
+}
+
+/** The uploaders a race's timing points use, as the ledger last said (null until they're known). */
+function raceUploaders(d: EventDetail): ReadableUploader[] | null {
+  const ids = [...new Set(d.points.flatMap((p) => p.channels.map((c) => c.uploaderId)))];
+  if (!ids.length) return [];
+  if (!uploaders?.length) return null;
+  return ids.map((id) => uploaders!.find((u) => u.id === id)).filter((u): u is ReadableUploader => !!u);
+}
+
+/** How the race's timing is, at its worst: the ledger out of reach, then any uploader it uses offline. */
+function timingState(d: EventDetail): { tone: 'ok' | 'warn' | 'bad'; text: string; title: string; offline: ReadableUploader[] } | null {
+  const led = info?.ledger;
+  if (!led) return null;
+  if (!led.canRead) return { tone: 'bad', text: 'Ledger not connected', title: led.problem ?? led.url, offline: [] };
+  const ups = raceUploaders(d);
+  const off = (ups ?? []).filter((u) => !u.online);
+  if (off.length) return { tone: 'warn', text: off.length === 1 ? `${off[0]!.name} offline` : `${off.length} uploaders offline`, title: off.map((u) => u.name).join(', '), offline: off };
+  if (ups?.length) return { tone: 'ok', text: ups.length === 1 ? `${ups[0]!.name} online` : 'Uploaders online', title: `Ledger connected: ${led.url}`, offline: [] };
+  return { tone: 'ok', text: 'Ledger connected', title: led.url, offline: [] };
+}
+
+function statusHtml(d: EventDetail): string {
+  const s = timingState(d);
+  if (!s) return '';
+  return `<span class="rstat ${s.tone}" title="${esc(s.title)}"><span class="dot"></span>${esc(s.text)}</span>`;
+}
+
+/** The bar's timing status again (the uploaders' list arrived or changed), without redrawing the page. */
+function refreshStatus() {
+  const el = document.getElementById('rstat');
+  if (el && statusFor) el.innerHTML = statusHtml(statusFor);
+}
+
+/** While a race's page is open, ask the ledger again now and then whether its uploaders are online. */
+setInterval(() => {
+  if (!statusFor || document.hidden) return;
+  void (async () => {
+    try {
+      const r = await backgroundFetch('/v1/info/uploaders');
+      const list = r.ok ? await r.json() as ReadableUploader[] : null;
+      if (!Array.isArray(list)) return;
+      const before = JSON.stringify((uploaders ?? []).map((u) => [u.id, u.online]));
+      uploaders = list;
+      if (JSON.stringify(list.map((u) => [u.id, u.online])) === before) return;
+      if (ev) render(); else refreshStatus();
+    } catch { /* next time */ }
+  })();
+}, 60_000);
+
+const footer = () => (mode === 'network' ? `<footer class="wrap pb-8 text-sm text-muted">${privacyLink()}</footer>` : '');
+
+/** A page in the app's frame: everything on one left edge, at most 1280 wide. */
 const page = (body: string, wide = false) => {
   queueMicrotask(() => fixPrivacyLinks());
-  return `${bar()}<main class="mx-auto ${wide ? 'max-w-5xl' : 'max-w-3xl'} px-6 py-8">${body}</main>${mode === 'network' ? `<footer class="mx-auto max-w-3xl px-6 pb-8 text-sm text-muted">${privacyLink()}</footer>` : ''}`;
+  return `<header class="appbar"><div class="wrap">${topBar()}</div></header><main class="wrap py-8">${wide ? body : `<div class="max-w-3xl">${body}</div>`}</main>${footer()}`;
+};
+
+/** One of a race's pages (its Entries, its event page's settings…), with the race's bar. */
+const racePage = (d: EventDetail, tab: RaceTab, body: string) => {
+  queueMicrotask(() => fixPrivacyLinks());
+  if (uploaders === null && d.points.length) void loadUploaders();
+  return `<header class="appbar"><div class="wrap">${topBar()}${raceBar(d, tab, false)}</div></header><main class="wrap py-6">${body}</main>${footer()}`;
 };
 
 function nameForm() {
@@ -244,9 +354,9 @@ async function joinEvent(token: string) {
 
 document.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
-  if (t.closest('#rename')) { me = ''; nameForm(); }
+  const who = t.closest<HTMLElement>('#whoB, #menuB');
+  if (who) topMenu(who, who.id === 'menuB');
   if (t.closest('#signInB')) location.href = `/auth/sign-in?next=${encodeURIComponent(location.pathname + location.hash)}`;
-  if (t.closest('#signOutB')) void api().signOut().catch(() => undefined).then(() => { person = null; location.hash = '#/'; route(); });
 });
 
 // ---------- the races list ----------
@@ -256,14 +366,14 @@ async function eventsPage() {
   try { list = await api().events(); } catch (e) { if (signedOut(e)) return; note(errText(e), true); }
   if (sites === null) await loadSites(false);
   const setups = (sites ?? []).filter((s) => s.configs.length);
-  app.innerHTML = page(`<h1 class="font-display text-3xl font-semibold">Races</h1>
-    <div class="mt-6 flex flex-col gap-2">${list.length ? list.map((e) => `<a href="#/events/${e.id}" class="panel flex items-baseline gap-3 no-underline text-ink hover:border-line-strong"><span class="font-display text-lg font-semibold">${esc(e.name)}</span><span class="q">${esc(e.date ?? '')}</span>${e.myRole ? `<span class="q">${e.myRole}</span>` : ''}${e.liveSetId ? '<span class="ml-auto flex items-center gap-2 text-sm text-success"><span class="dot bg-success"></span>Racing</span>' : ''}</a>`).join('') : `<p class="q">${mode === 'network' ? 'You\'re not on any races yet. Make one below, or open the officials\' link a race\'s lead sends you.' : 'No races yet.'}</p>`}</div>
+  app.innerHTML = page(`<h1 class="font-display text-3xl font-semibold">Your races</h1>
+    <div class="mt-6 flex flex-col gap-2">${list.length ? list.map((e) => `<a href="#/events/${e.id}" class="panel flex items-baseline gap-3 no-underline text-ink hover:border-line-strong"><span class="font-display text-lg font-semibold">${esc(e.name)}</span><span class="q">${esc(day(e.date))}</span>${e.myRole ? `<span class="q">${e.myRole}</span>` : ''}${e.liveSetId ? '<span class="ml-auto flex items-center gap-2 text-sm text-success"><span class="dot bg-success"></span>Racing</span>' : ''}</a>`).join('') : `<p class="q">${mode === 'network' ? 'You\'re not on any races yet. Make one below, or open the officials\' link a race\'s lead sends you.' : 'No races yet.'}</p>`}</div>
     <form id="newF" class="panel mt-8 flex flex-col gap-3">
       <h2 class="font-display text-xl font-semibold">New race</h2>
       <div class="flex flex-wrap gap-3"><label class="f grow">Name<input id="nName" required maxlength="80" placeholder="Mangahao club race"></label><label class="f">Date<input id="nDate" type="date"></label></div>
       <label class="f">Timing<select id="nFrom">
         ${setups.map((s) => `<optgroup label="${esc(s.name)}">${s.configs.map((c) => `<option value="cfg|${s.id}|${c.id}">${esc(s.name)} · ${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}
-        ${list.length ? `<optgroup label="Like an earlier race">${list.map((e) => `<option value="ev|${e.id}">${esc(e.name)}${e.date ? ` · ${esc(e.date)}` : ''}</option>`).join('')}</optgroup>` : ''}
+        ${list.length ? `<optgroup label="Like an earlier race">${list.map((e) => `<option value="ev|${e.id}">${esc(e.name)}${e.date ? ` · ${esc(day(e.date))}` : ''}</option>`).join('')}</optgroup>` : ''}
         <option value="">Set up the timing by hand</option>
       </select></label>
       <p class="q">${setups.length ? 'A site\'s setup brings the start, splits and finish with their uploaders and channels, as saved for the site in the ledger. ' : ''}${list.length ? 'An earlier race brings its timing points, classes and runs with their courses, never start lists or times. ' : ''}${setups.length ? '' : 'Sites with a saved setup in the ledger appear here, so you don\'t have to set the uploaders up each time.'}</p>
@@ -302,7 +412,7 @@ async function eventsPage() {
         ...(kind === 'ev' ? { copyFrom: a } : {}),
         ...(kind === 'cfg' ? { fromConfig: { siteId: a!, configId: b! } } : {}),
       });
-      location.hash = `#/events/${d.event.id}`;
+      location.hash = `#/events/${d.event.id}/setup`;
     } catch (x) { note(errText(x), true); }
   };
 }
@@ -322,16 +432,16 @@ let renderWanted = false;
 const just = new Map<string, number>();
 const mine = new Map<string, number>();
 
-async function openEvent(id: string, setId: string | null) {
+async function openEvent(id: string, setId: string | null, setupTab = false) {
   evId = id;
   ev = null;
   viewSet = setId;
   sel = null;
+  showSetup = setupTab;
   just.clear();
   app.innerHTML = page('<p class="q">Opening…</p>');
   await load();
-  const d = ev as EventDetail | null; // load() set it
-  showSetup = !!d && (!d.points.length || !d.sets.length);
+  if (evId !== id) return;
   render();
   es = new EventSource(`/v1/events/${id}/changes`);
   let t: ReturnType<typeof setTimeout> | undefined;
@@ -512,19 +622,21 @@ function render() {
   const sx = wrap?.scrollLeft ?? 0;
   const v = view();
   const e = ev.event;
-  const led = info?.ledger;
   // Keep typing undisturbed when the page is redrawn (live changes arrive at any moment).
   const focus = document.activeElement as HTMLInputElement | null;
   const focusId = focus?.id && app.contains(focus) && /^(INPUT|TEXTAREA)$/.test(focus.tagName) ? focus.id : null;
   const caret = focusId ? [focus!.selectionStart, focus!.selectionEnd] as const : null;
   const typed = typedIn(app);
-  const ledger = led ? `<span class="flex items-center gap-2 text-sm text-muted" title="${esc(led.problem ?? led.url)}"><span class="dot" style="background:${led.canRead ? 'var(--ap-success)' : 'var(--ap-danger)'}"></span>${led.canRead ? 'Ledger connected' : 'Ledger not connected'}</span>` : '';
-  app.innerHTML = `${bar(`<span class="text-sm text-muted">${esc(e.name)}${e.date ? ` · ${esc(e.date)}` : ''}</span>${ledger}<button id="setupB" class="tab${showSetup ? ' cur' : ''}">Setup</button><a class="tab no-underline" href="#/events/${evId}/page" title="Its public page: details, entries, classes">Event page</a><button id="undoB" title="Take back your own last change (Ctrl+Z)">Undo</button>`)}
-  <div class="flex flex-col gap-4 px-6 py-5">
-    ${tabs()}
-    ${v ? liveBar(v) + strip(v) + selBar(v) + table(v) + legend() : ''}
-    ${showSetup ? `<div class="flex w-full max-w-[1680px] flex-col gap-4">${setup(v)}</div>` : ''}
-  </div>`;
+  if (uploaders === null && ev.points.length) void loadUploaders();
+  document.title = `${e.name} · Apturo Slalom`;
+  app.innerHTML = showSetup
+    ? `<header class="appbar"><div class="wrap">${topBar()}${raceBar(ev, 'setup', true)}</div></header>
+      <main class="wrap flex flex-col gap-4 py-6">${tabs()}${setup(v)}</main>${footer()}`
+    : `<header class="appbar"><div class="full">${topBar()}${raceBar(ev, 'run', true)}</div></header>
+      <main class="full flex flex-col gap-4 py-5">
+        ${tabs()}
+        ${v ? liveBar(v) + strip(v) + selBar(v) + table(v) + legend() : `<div class="panel flex flex-col gap-3"><p>${ev.sets.length ? 'Choose a run above.' : 'No runs yet.'} ${ev.points.length ? '' : 'Add the start and finish under Setup, then a run with its start list.'}</p><div><a class="btn on" href="#/events/${evId}/setup">Open Setup</a></div></div>`}
+      </main>`;
   putBack(typed);
   window.scrollTo(0, y);
   if (focusId) {
@@ -539,7 +651,7 @@ function render() {
 
 function tabs(): string {
   if (!ev) return '';
-  return `<nav class="flex flex-wrap items-center gap-2" aria-label="Runs">${ev.sets.map((s) => `<a href="#/events/${evId}/sets/${s.id}" class="tab no-underline ${s.id === viewSet ? 'cur' : ''}">${s.id === ev!.event.liveSetId ? '<span class="dot" style="background:var(--ap-success)"></span>' : ''}${esc(s.name)}${s.id === ev!.event.liveSetId ? ' · live' : ''}</a>`).join('')}
+  return `<nav class="flex flex-wrap items-center gap-2" aria-label="Runs">${ev.sets.map((s) => `<a href="#/events/${evId}${showSetup ? '/setup' : ''}/sets/${s.id}" class="tab no-underline ${s.id === viewSet ? 'cur' : ''}">${s.id === ev!.event.liveSetId ? '<span class="dot" style="background:var(--ap-success)"></span>' : ''}${esc(s.name)}${s.id === ev!.event.liveSetId ? ' · live' : ''}</a>`).join('')}
     <button id="addSet" class="tab add">+ Run</button></nav>`;
 }
 
@@ -747,6 +859,7 @@ async function loadUploaders() {
   uploaders = [];
   try { uploaders = await (await fetch('/v1/info/uploaders')).json() as ReadableUploader[]; if (!Array.isArray(uploaders)) uploaders = []; } catch { uploaders = []; }
   render();
+  refreshStatus();
 }
 
 // ---------- timing points: a site's setup, fire to identify, your uploaders first ----------
@@ -1264,7 +1377,7 @@ function newSetDialog() {
         name: val(f, 'name'), course: { gates: course.gates, sections: course.sections },
         ...(from ? { copyFrom: { setId: from, order: val(f, 'order') as 'start' | 'reverse', bibs: val(f, 'bibs') as 'keep' | 'fresh', firstBib: Number(val(f, 'firstBib') || 1) } } : {}),
       });
-      location.hash = `#/events/${evId}/sets/${r.set.id}`;
+      location.hash = `#/events/${evId}${showSetup ? '/setup' : ''}/sets/${r.set.id}`;
       return true;
     } catch (e) { note(errText(e), true); return false; }
   });
@@ -1297,7 +1410,6 @@ app.addEventListener('click', (e) => {
   const btn = t.closest<HTMLElement>('button');
   if (btn && btn.closest('#timing') && timingClick(btn)) return;
   if (btn?.id === 'undoB') { void undo(); return; }
-  if (btn?.id === 'setupB') { showSetup = !showSetup; if (!showSetup) freshLink = null; else crewFor = ''; render(); return; }
   if (btn?.dataset.crew) { void crewAction(btn); return; }
   if (btn?.id === 'addSet') { newSetDialog(); return; }
   if (btn?.id === 'stopB' || btn?.id === 'liveB') {
