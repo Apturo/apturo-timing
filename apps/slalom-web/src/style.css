@@ -93,16 +93,35 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; colo
 .full { box-sizing: border-box; width: 100%; padding-left: 28px; padding-right: 28px; }
 @media (max-width: 640px) { .wrap, .full { padding-left: 16px; padding-right: 16px; } }
 .appbar { border-bottom: 1px solid var(--ap-line-100); }
-.topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding-top: 12px; }
-.appbar > div > .topbar:last-child { padding-bottom: 12px; }
-.topbar .brand { display: flex; align-items: baseline; gap: 8px; color: var(--ap-ink); text-decoration: none; }
-.toplinks { display: flex; flex-wrap: wrap; gap: 4px 20px; }
-.toplinks a { color: var(--ap-ink-muted); font-size: 14px; text-decoration: none; }
-.toplinks a:hover, .toplinks a[aria-current] { color: var(--ap-ink); }
-button.who { min-height: 32px; padding: 0 4px; background: transparent; border: 0; color: var(--ap-ink-muted); font-weight: 500; }
-button.who:hover { color: var(--ap-ink); }
-.menuB { display: none; background: transparent; border: 0; padding: 0 4px; font-weight: 500; }
-@media (max-width: 640px) { .toplinks, button.who { display: none; } .menuB { display: inline-flex; align-items: center; } }
+
+/* The app's nav, as the ledger console's: a sidebar from 1024 px up; below that (and over the run
+   sheet at every width) a 56 px bar whose menu button opens the same links as a drop-down. */
+.frame { min-height: 100vh; }
+.navcol { position: relative; background: var(--ap-bg-000); }
+.navbar { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 16px; border-bottom: 1px solid var(--ap-line-100); }
+.navbar a, .sidebrand { color: var(--ap-ink); text-decoration: none; }
+.sidebar { display: none; flex-direction: column; background: var(--ap-bg-000); }
+.sidebar.open { display: flex; position: absolute; left: 0; right: 0; top: 56px; z-index: 40; border-bottom: 1px solid var(--ap-line-100); box-shadow: var(--ap-shadow-pop); }
+.sidebrand { display: none; align-items: baseline; gap: 6px; height: 64px; padding: 24px 20px 0; }
+.navh { margin: 0; padding: 0 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ap-ink-subtle); }
+a.navi { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 6px; color: var(--ap-ink-muted); font-size: 14px; font-weight: 500; text-decoration: none; }
+a.navi:hover, a.navi.on { background: var(--ap-bg-200); color: var(--ap-ink); }
+.avatar { display: flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 999px; background: var(--ap-bg-300); color: var(--ap-ink); font-size: 14px; font-weight: 600; }
+button.iconb { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; min-width: 36px; padding: 0; background: transparent; border: 0; color: var(--ap-ink-muted); }
+button.iconb:hover { background: var(--ap-bg-200); color: var(--ap-ink); }
+.navbar button.iconb { color: var(--ap-ink); }
+/* Over the run sheet on a wide screen: a menu at the right, not a band across the page. */
+@media (min-width: 640px) { .compact .sidebar.open { left: auto; right: 16px; width: 288px; border: 1px solid var(--ap-line-100); border-radius: 12px; } }
+@media (min-width: 1024px) {
+  .frame:not(.wide) { display: flex; }
+  .frame:not(.wide) > .navcol { position: sticky; top: 0; flex: none; width: 256px; height: 100vh; border-right: 1px solid var(--ap-line-100); }
+  .navcol:not(.compact) > .navbar { display: none; }
+  .navcol:not(.compact) > .sidebar { display: flex; height: 100%; overflow-y: auto; }
+  .navcol:not(.compact) .sidebrand { display: flex; }
+  .framemain { flex: 1; min-width: 0; }
+}
+/* With no app bar above it, a race's bar starts lower. */
+.framemain > .appbar .racebar { padding-top: 20px; }
 .racebar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; padding-top: 6px; }
 .racebar h1 { margin: 0; font: 700 24px/1.15 var(--font-display); }
 .racetabs { display: flex; flex-wrap: wrap; gap: 0 20px; }
