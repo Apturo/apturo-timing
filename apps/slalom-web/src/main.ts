@@ -140,7 +140,7 @@ queueMicrotask(() => void start());
 
 async function start() {
   Object.assign(shell, {
-    api, page, racePage, note, errText, signedOut, dialog, route, mode: () => mode, person: () => person,
+    api, page, racePage, note, errText, signedOut, dialog, menu: menuAt, route, mode: () => mode, person: () => person,
   } satisfies typeof shell);
   await loadInfo();
   try {

@@ -19,6 +19,8 @@ export interface Shell {
   /** The session ended: back to signing in (true), or not that (false). */
   signedOut(e: unknown): boolean;
   dialog(title: string, body: string, okLabel: string, ok: (f: HTMLFormElement) => Promise<boolean | void>): void;
+  /** A small menu at a point on the screen (the first item focused; Escape closes it). */
+  menu(x: number, y: number, items: ([string, () => void] | '-')[]): void;
   mode(): 'local' | 'network';
   person(): Me['person'];
   route(): void;
