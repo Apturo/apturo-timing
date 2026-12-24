@@ -140,6 +140,8 @@ describe('Sign in with Apturo (network mode)', () => {
     expect(made.status).toBe(201);
     const id = made.json.event.id as string;
     expect((await ann.api('GET', '/v1/events')).json).toEqual([expect.objectContaining({ id, myRole: 'lead' })]);
+    // The race itself says so too, so the page shows only the tabs you can open.
+    expect((await ann.api('GET', `/v1/events/${id}`)).json).toMatchObject({ event: { myRole: 'lead' } });
     expect((await bea.api('GET', '/v1/events')).json).toEqual([]);
     expect((await bea.api('GET', `/v1/events/${id}`)).status).toBe(404);
     expect((await bea.api('POST', `/v1/events/${id}/points`, { name: 'Start', role: 'start' })).status).toBe(404);
@@ -157,6 +159,7 @@ describe('Sign in with Apturo (network mode)', () => {
     expect((await bea.api('POST', '/v1/join', { token: 'sj_' + 'x'.repeat(24) })).status).toBe(404);
     expect((await bea.api('POST', '/v1/join', { token })).json).toEqual({ eventId: id, eventName: 'Club race' });
     expect((await bea.api('GET', '/v1/events')).json).toEqual([expect.objectContaining({ id, myRole: 'official' })]);
+    expect((await bea.api('GET', `/v1/events/${id}`)).json).toMatchObject({ event: { myRole: 'official' } });
     // Officials run the race, but the event's people and details are the leads'.
     expect((await bea.api('POST', '/v1/marks', { runId: run.id, gate: 1, value: 2, version: 0 })).status).toBe(200);
     expect((await bea.api('POST', `/v1/events/${id}/link`)).status).toBe(403);

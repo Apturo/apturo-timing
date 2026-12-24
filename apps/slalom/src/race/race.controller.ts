@@ -48,7 +48,13 @@ export class RaceController {
 
   @Get('events/:id')
   @EventOf('event', 'params.id')
-  detail(@Param('id', ParseUUIDPipe) id: string) { return this.race.detail(id); }
+  async detail(@Req() req: SlalomRequest, @Param('id', ParseUUIDPipe) id: string) {
+    const d = await this.race.detail(id);
+    if (!req.person) return d;
+    // Your role on it, so the page shows only what you can open (the event page's settings are the leads').
+    const roles = await this.people.rolesOn(req.person, [id]);
+    return { ...d, event: { ...d.event, myRole: roles.get(id) ?? null } };
+  }
 
   @Patch('events/:id')
   @LeadOnly('event', 'params.id')

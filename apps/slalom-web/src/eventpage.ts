@@ -41,9 +41,9 @@ function render(): void {
   const status = p.publishedAt
     ? `<p><b>On the public events list</b> since ${esc(when(p.publishedAt, p.timeZone))}, at <a href="#/e/${esc(p.slug)}">${esc(pageUrl(p.slug!))}</a>.</p><div class="flex flex-wrap gap-2"><button id="unpubB">Take it off the list</button><a class="btn no-underline" href="#/e/${esc(p.slug)}">Open the page</a></div>`
     : `<p><b>A draft.</b> Only this race's people can see it. Publishing puts it on the public events list${p.entriesCloseAt ? ' and opens entries' : ''}. It needs a date and a venue.</p><div class="flex flex-wrap gap-2"><button id="pubB" class="on">Publish</button><a class="btn no-underline" href="#/preview/${id}">Preview</a></div>`;
-  app().innerHTML = shell.page(`<div class="flex flex-col gap-6">
-    <header class="flex flex-col gap-1"><a href="#/events/${id}" class="text-sm">← ${esc(e.name)}'s run sheet</a><h1 class="font-display text-3xl font-semibold">Event page</h1>
-    <p class="q">One page for the event's whole life: anyone can see it, enter from it, and later find the start list and results on it.</p></header>
+  app().innerHTML = shell.racePage(d, 'page', `<div class="flex max-w-3xl flex-col gap-6">
+    <header class="flex flex-col gap-1"><h2 class="font-display text-[28px] font-bold leading-tight">Event page</h2>
+    <p class="q">One page for ${esc(e.name)}'s whole life: anyone can see it, enter from it, and later find the start list and results on it.</p></header>
     <section class="panel flex flex-col gap-3">${status}</section>
     <form id="pageF" class="panel flex flex-col gap-4">
       <h2 class="font-display text-xl font-semibold">Details</h2>
