@@ -404,3 +404,10 @@ export const housekeeping = slalom.table('housekeeping', {
   name: text('name').primaryKey(),
   until: ts('until').notNull(),
 });
+
+/** Counts of attempts per address or person, in fixed windows, shared by every process (common/rate-limit.ts). */
+export const rateLimits = slalom.table('rate_limits', {
+  key: text('key').primaryKey(),
+  hits: integer('hits').notNull(),
+  resetAt: ts('reset_at').notNull(),
+});

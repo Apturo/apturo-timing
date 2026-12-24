@@ -3,6 +3,7 @@ import { DownloadRequest } from '@apturo-timing/slalom-client';
 import type { z } from 'zod';
 import { LeadOnly, Public } from '../auth/access.js';
 import { actorOf, type SlalomRequest } from '../common/actor.js';
+import { LIMITS, RateLimit } from '../common/rate-limit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { SLALOM_CONFIG, type SlalomConfig } from '../config.js';
 import { Downloads } from './download.service.js';
@@ -21,6 +22,7 @@ export class DownloadController {
   /** Hosted: the event, for whoever has the link (the laptop's slalom app). */
   @Get('download/:token')
   @Public()
+  @RateLimit(LIMITS.download)
   serve(@Param('token') token: string) { return this.downloads.serve(String(token).slice(0, 64)); }
 
   /** On a laptop: make a race from a download link. Whoever downloads it is its lead (network mode). */

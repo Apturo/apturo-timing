@@ -92,6 +92,14 @@ The laptop only fetches addresses shaped like a download link (`https://…/v1/d
 
 API: `POST /v1/events/:id/download-link` (hosted, leads), `GET /v1/download/:token` (anyone with the link), `POST /v1/downloads` (`{ link }`), `POST /v1/events/:id/download-again`.
 
+### Privacy and limits
+
+Many paddlers are children, so the app's **privacy page** (`#/privacy`, linked at the foot of every page in network mode, from the Enter screen and from Your paddlers) says in plain words what's kept, who sees it and how to remove it: dates of birth only for suggesting classes and never shown to organisers, in emails or in laptop downloads; public entered lists and start lists, hidden names and first-name-and-initial; deleting a paddler or an Apturo account. `PRIVACY_CONTACT` (an email address or a web page) says who to ask; `PRIVACY_URL` points to your own page instead. Accounts themselves are covered by the ledger's privacy page, which this one links to.
+
+API responses carry `X-Robots-Tag: noindex, nofollow`, so search engines don't index entered lists or start lists.
+
+**Rate limits** (counts in `slalom.rate_limits`, shared by every process): public event pages 600 per 5 minutes per address (a whole club may share one at the course), entering and withdrawing 60 per 15 minutes per address, changing your paddlers 60 an hour per person, transfer codes 10 tries per 15 minutes per person, and download links 60 per 15 minutes per address. `RATE_LIMITS=off` is for tests only.
+
 ### How changes work
 
 Every value people can change is a **cell with its own version**: a run's bib, class, start time, run label, status, note and place in the start order each have one, and a competitor's name and club are their paddler's (so they change on all their runs). A change names the cell, the new value and the version you saw:

@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import { EventOf, LeadOnly, Public } from '../auth/access.js';
 import { SessionsService } from '../auth/sessions.service.js';
 import { actorOf, type SlalomRequest } from '../common/actor.js';
+import { LIMITS, RateLimit } from '../common/rate-limit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { SLALOM_CONFIG, type SlalomConfig } from '../config.js';
 import { EntriesService } from './entries.service.js';
@@ -24,15 +25,18 @@ export class EnterController {
   }
 
   @Get('yours')
+  @RateLimit(LIMITS.publicPages)
   async yours(@Req() req: SlalomRequest, @Param('slug') slug: string) { return this.entries.yours(String(slug).slice(0, 80), await this.who(req)); }
 
   @Post('entries')
   @HttpCode(200)
+  @RateLimit(LIMITS.entering)
   async enter(@Req() req: SlalomRequest, @Param('slug') slug: string, @Body(new ZodPipe(EnterRequest)) b: z.output<typeof EnterRequest>) {
     return this.entries.enter(String(slug).slice(0, 80), await this.who(req), b);
   }
 
   @Delete('entries/:entry')
+  @RateLimit(LIMITS.entering)
   async withdraw(@Req() req: SlalomRequest, @Param('slug') slug: string, @Param('entry') entry: string) {
     return this.entries.withdraw(String(slug).slice(0, 80), await this.who(req), entry);
   }

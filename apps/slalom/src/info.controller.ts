@@ -28,6 +28,14 @@ export class InfoController {
       ledger: await this.ledger.status(),
       // For hosting that stops the app when it's idle (the same shape as the ledger's).
       activity: await this.activity.view(),
+      // What the privacy page says.
+      privacy: {
+        contact: this.config.PRIVACY_CONTACT ?? null,
+        privacyUrl: this.config.PRIVACY_URL ?? null,
+        sessionDays: this.config.SESSION_DAYS,
+        // Accounts and passkeys live in the ledger (Sign in with Apturo), so its page covers them.
+        ledgerPrivacyUrl: this.config.SLALOM_MODE === 'network' ? `${this.config.LEDGER_URL.replace(/\/$/, '')}/#/privacy` : null,
+      },
     };
   }
 

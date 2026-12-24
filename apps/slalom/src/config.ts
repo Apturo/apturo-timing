@@ -59,6 +59,12 @@ const Schema = z
     AWS_SES_SECRET_ACCESS_KEY: z.string().optional(),
     /** e.g. smtps://user:password@smtp.example.org:465 */
     SMTP_URL: z.url().optional(),
+    /** Limits on how often the public pages, entering and downloads can be used (per address or person). off for tests only. */
+    RATE_LIMITS: z.enum(['on', 'off']).default('on'),
+    /** Who to ask about personal information (an email address or a web page), shown on the privacy page. */
+    PRIVACY_CONTACT: z.string().trim().min(3).max(200).optional(),
+    /** Your own privacy page instead of the app's built-in one. */
+    PRIVACY_URL: z.url().optional(),
   })
   .refine((c) => c.SLALOM_MODE === 'local' || c.SLALOM_PUBLIC_URL, {
     message: 'SLALOM_PUBLIC_URL is required when SLALOM_MODE=network (e.g. https://slalom.example.org)', path: ['SLALOM_PUBLIC_URL'],

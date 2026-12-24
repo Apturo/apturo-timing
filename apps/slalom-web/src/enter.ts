@@ -4,6 +4,7 @@
  * the ones they raced last time already ticked. The server checks everything again.
  */
 import type { PublicEvent, YourEntries, YourPaddlerAtEvent } from '@apturo-timing/slalom-client';
+import { privacyLink } from './privacy.js';
 import { crewOf } from '@apturo-timing/slalom-rules';
 import { $, esc, shell } from './shell.js';
 
@@ -62,7 +63,8 @@ function enterDialog(e: PublicEvent, y: YourEntries, p: YourPaddlerAtEvent, byId
       <label id="partnerNameL"${others.length ? ' hidden' : ''}>Partner's name<input name="partnerName" maxlength="60" autocomplete="off"></label>
     </div>
     <p class="q">${e.hideNames ? 'Names aren\'t shown on this event\'s page: only how many have entered each class.' : `${esc(p.shown)} will be on the event's public entered list with their club and class.`}
-      Entries close ${esc(new Date(e.entries.closesAt!).toLocaleDateString('en-NZ', { day: 'numeric', month: 'long' }))}; until then you can withdraw here.</p>`, 'Enter', async (f) => {
+      Entries close ${esc(new Date(e.entries.closesAt!).toLocaleDateString('en-NZ', { day: 'numeric', month: 'long' }))}; until then you can withdraw here.
+      Organisers see the name, club and class, never the date of birth. ${privacyLink('How entries are kept')}</p>`, 'Enter', async (f) => {
     const classIds = [...f.querySelectorAll<HTMLInputElement>('input[name=cls]:checked:not(:disabled)')].map((i) => i.value);
     if (!classIds.length) { shell.note('Tick a class first.', true); return false; }
     const crew = classIds.some((id) => crewOf(byId.get(id)?.boat ?? null) === 2);

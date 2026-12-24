@@ -33,7 +33,7 @@ export async function startTestSlalom(env: Record<string, string>): Promise<Test
 
   await runMigrations(databaseUrl);
   // Small pools: many test files run at once against one Postgres (100 connections by default).
-  const config = loadConfig({ DATABASE_URL: databaseUrl, PORT: '0', DATABASE_POOL_MAX: '4', ...env });
+  const config = loadConfig({ DATABASE_URL: databaseUrl, PORT: '0', DATABASE_POOL_MAX: '4', RATE_LIMITS: 'off', ...env });
   const mail = new MemoryMailer();
   const app = await createSlalomApp(config, { logger: false, mailer: mail });
   await app.listen(0, '127.0.0.1');
