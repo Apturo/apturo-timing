@@ -112,3 +112,5 @@ export function ranks(runs: readonly { id: string; cls: string | null; total: st
   }
   return out;
 }
+
+export * from './classes.js';
