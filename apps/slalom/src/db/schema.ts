@@ -4,6 +4,8 @@ import { bigint, bigserial, boolean, date, doublePrecision, index, integer, json
 /** Everything the slalom app stores lives in its own schema, in its own database. */
 export const slalom = pgSchema('slalom');
 
+export interface ClassRuleJson { boat: string | null; category: 'women' | 'men' | 'mixed' | 'open' | null; minAge: number | null; maxAge: number | null; ageBy: 'year' | 'day' }
+
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 /** A cell's version: the optimistic lock. Every change to the cell adds one. */
 const v = (name: string) => integer(name).notNull().default(1);
@@ -41,7 +43,36 @@ export const events = slalom.table('events', {
   configId: text('config_id'),
   configName: text('config_name'),
   configVersion: integer('config_version'),
-});
+  // The event page (all under `version`, with the name, date and time zone: saved together from one form).
+  /** Its short address: /#/e/<slug>. Made when it's first published; the lead can change it. */
+  slug: text('slug'),
+  endDate: date('end_date', { mode: 'string' }),
+  venue: text('venue').notNull().default(''),
+  mapUrl: text('map_url').notNull().default(''),
+  description: text('description').notNull().default(''),
+  programme: text('programme').notNull().default(''),
+  fees: text('fees').notNull().default(''),
+  bring: text('bring').notNull().default(''),
+  contact: text('contact').notNull().default(''),
+  /** When it went on the public events list; null: a draft (or a training session nobody else needs to see). */
+  publishedAt: ts('published_at'),
+  /** When entries close; null: the event takes no entries online. Open from publishing until then. */
+  entriesCloseAt: ts('entries_close_at'),
+  /** A junior race, say: the public page shows how many have entered each class, and bibs, clubs and classes only, never names. */
+  hideNames: boolean('hide_names').notNull().default(false),
+  /** The set made from the entries (late entries are added to it), and when its start list went on the event page. */
+  entriesSetId: uuid('entries_set_id'),
+  startListPublishedAt: ts('start_list_published_at'),
+  /** When paddlers were emailed that the start list is out (once). */
+  startListNoticedAt: ts('start_list_noticed_at'),
+  /** Hosted: the download link's token (hashed), when it was made, and when a laptop last downloaded the event. */
+  downloadHash: text('download_hash'),
+  downloadMadeAt: ts('download_made_at'),
+  downloadedAt: ts('downloaded_at'),
+  /** On a laptop: the link it was downloaded with (to get the latest entries), and when. */
+  sourceLink: text('source_link'),
+  sourceDownloadedAt: ts('source_downloaded_at'),
+}, (t) => [uniqueIndex('events_slug_idx').on(t.slug), uniqueIndex('events_download_idx').on(t.downloadHash)]);
 
 /**
  * A timing point (a column on the run sheet): start, a split or finish, fed by ledger channels
@@ -65,12 +96,20 @@ export const classes = slalom.table('classes', {
   name: text('name').notNull(),
   position: doublePrecision('position').notNull(),
   version: v('version'),
+  /** Who can enter: { boat, category, minAge, maxAge, ageBy } (packages/slalom-rules). Null: anyone. */
+  rule: jsonb('rule').$type<ClassRuleJson>(),
+  /** The most entries it takes; null: no limit. */
+  entryLimit: integer('entry_limit'),
 }, (t) => [uniqueIndex('classes_event_name_idx').on(t.eventId, sql`lower(${t.name})`)]);
 
 /**
- * A person who races. For now typed in or pasted by an organiser (`event_id` is the event they
- * were typed in for, so the same name and club in one event is the same person: Ben Carter in
- * K1 men and C1 men). Accounts, dates of birth and entries come with phase 2.
+ * A person who races. Two kinds:
+ * - **On an event's start list**, typed in or pasted by an organiser, or made from an entry
+ *   (`event_id` is the event; the same name and club in one event is the same person: Ben Carter
+ *   in K1 men and C1 men). `registered_id`: the registered paddler it was made from.
+ * - **Registered** with an Apturo account (`person_id`, no event): a paddler, or a parent's child,
+ *   with a date of birth for suggesting classes. Kept for every later event. Deleting it, or the
+ *   account, clears the date of birth (`deleted_at`); names already on start lists and results stay.
  */
 export const paddlers = slalom.table('paddlers', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -79,7 +118,25 @@ export const paddlers = slalom.table('paddlers', {
   club: text('club').notNull().default(''),
   createdAt: ts('created_at').notNull().defaultNow(),
   version: v('version'),
-}, (t) => [index('paddlers_event_idx').on(t.eventId)]);
+  /** Registered: the account that manages them (theirs, or a parent's). */
+  personId: uuid('person_id').references(() => people.id, { onDelete: 'set null' }),
+  birthDate: date('birth_date', { mode: 'string' }),
+  /** Races in women's or men's classes. */
+  sex: text('sex').$type<'women' | 'men'>(),
+  /** How their name is shown in public: in full, or first name and initial. */
+  showAs: text('show_as').$type<'full' | 'initial'>().notNull().default('full'),
+  /** The account holder themself (at most one per account), rather than their child. */
+  isSelf: boolean('is_self').notNull().default(false),
+  deletedAt: ts('deleted_at'),
+  /** A one-time code (hashed) to move this paddler to another account, and when it expires. */
+  transferHash: text('transfer_hash'),
+  transferUntil: ts('transfer_until'),
+  /** On a start list: the registered paddler it was made from. */
+  registeredId: uuid('registered_id'),
+}, (t) => [
+  index('paddlers_event_idx').on(t.eventId), index('paddlers_person_idx').on(t.personId),
+  uniqueIndex('paddlers_self_idx').on(t.personId).where(sql`${t.isSelf}`), uniqueIndex('paddlers_transfer_idx').on(t.transferHash),
+]);
 
 /** A set of runs: one timed and judged run per competitor (Run 1, Semi-final, Final…). */
 export const sets = slalom.table('sets', {
@@ -307,4 +364,50 @@ export const eventLinks = slalom.table('event_links', {
   tokenHash: text('token_hash').notNull().unique(),
   madeBy: text('made_by').notNull(),
   madeAt: ts('made_at').notNull().defaultNow(),
+});
+
+/**
+ * Someone entered in a class of an event. Each entry is a paddler: a registered one (entered by
+ * them or their parent) or one made on the event (an organiser's entry with no account, or a C2
+ * partner typed by name). Withdrawing keeps the row (`withdrawn_at`); entering again makes a new
+ * one. Late: entered after entries closed (only organisers can).
+ */
+export const entries = slalom.table('entries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  eventId: uuid('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
+  classId: uuid('class_id').notNull().references(() => classes.id, { onDelete: 'cascade' }),
+  paddlerId: uuid('paddler_id').notNull().references(() => paddlers.id),
+  /** The second paddler of a crew (C2). */
+  partnerId: uuid('partner_id').references(() => paddlers.id),
+  late: boolean('late').notNull().default(false),
+  enteredAt: ts('entered_at').notNull().defaultNow(),
+  /** Who entered them: a person's name (and id in network mode). */
+  enteredBy: text('entered_by').notNull(),
+  enteredById: uuid('entered_by_id'),
+  /** Entered by one of the event's organisers rather than the paddler or a parent. */
+  byOrganiser: boolean('by_organiser').notNull().default(false),
+  withdrawnAt: ts('withdrawn_at'),
+  withdrawnBy: text('withdrawn_by'),
+  version: v('version'),
+  /** Their run on the start list made from the entries. */
+  runId: uuid('run_id').references(() => runs.id, { onDelete: 'set null' }),
+  /** On a laptop: the entry's id in the hosted app it was downloaded from. */
+  remoteId: text('remote_id'),
+}, (t) => [
+  uniqueIndex('entries_remote_idx').on(t.eventId, t.remoteId).where(sql`${t.remoteId} is not null`),
+  index('entries_event_idx').on(t.eventId, t.classId), index('entries_paddler_idx').on(t.paddlerId),
+  uniqueIndex('entries_once_idx').on(t.classId, t.paddlerId).where(sql`${t.withdrawnAt} is null`),
+]);
+
+/** Jobs the app does now and then, and how far each got (e.g. accounts the ledger deleted, up to when). */
+export const housekeeping = slalom.table('housekeeping', {
+  name: text('name').primaryKey(),
+  until: ts('until').notNull(),
+});
+
+/** Counts of attempts per address or person, in fixed windows, shared by every process (common/rate-limit.ts). */
+export const rateLimits = slalom.table('rate_limits', {
+  key: text('key').primaryKey(),
+  hits: integer('hits').notNull(),
+  resetAt: ts('reset_at').notNull(),
 });

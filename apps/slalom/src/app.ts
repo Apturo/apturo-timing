@@ -13,11 +13,24 @@ import { Activity } from './common/activity.js';
 import { AnnounceChanges } from './common/announce.js';
 import { runWithRequest } from './common/actor.js';
 import { securityHeaders } from './common/security-headers.js';
-import { SLALOM_CONFIG, type SlalomConfig } from './config.js';
+import { mailConfig, SLALOM_CONFIG, type SlalomConfig } from './config.js';
 import { DbModule } from './db/db.module.js';
 import { HealthController } from './health.controller.js';
 import { InfoController } from './info.controller.js';
 import { WakeController } from './wake.controller.js';
+import { EventPagesController, PublicController } from './events/pages.controller.js';
+import { EnterController, EntriesController, StartListController } from './entries/entries.controller.js';
+import { StartLists } from './entries/startlist.service.js';
+import { EntriesService } from './entries/entries.service.js';
+import { MAILER, Notices } from './entries/notices.js';
+import { createMailer, type Mailer } from '@apturo-timing/mail';
+import { RateLimiter } from './common/rate-limit.js';
+import { DownloadController } from './download/download.controller.js';
+import { Downloads } from './download/download.service.js';
+import { EventPages } from './events/pages.js';
+import { Housekeeping } from './paddlers/housekeeping.js';
+import { PaddlersController } from './paddlers/paddlers.controller.js';
+import { PaddlersService } from './paddlers/paddlers.service.js';
 import { LedgerLink } from './ledger-link.js';
 import { PenaltiesController } from './penalties/penalties.controller.js';
 import { PenaltiesService } from './penalties/penalties.service.js';
@@ -30,15 +43,15 @@ import { TimesService } from './times/times.service.js';
 
 @Module({})
 export class SlalomModule {
-  static forRoot(config: SlalomConfig): DynamicModule {
+  static forRoot(config: SlalomConfig, mailer: Mailer): DynamicModule {
     return {
       module: SlalomModule,
       global: true,
       imports: [DbModule],
-      controllers: [HealthController, InfoController, WakeController, AuthController, PeopleController, RaceController, TimesController, PenaltiesController],
+      controllers: [HealthController, InfoController, WakeController, AuthController, PeopleController, RaceController, TimesController, PenaltiesController, EventPagesController, PublicController, PaddlersController, EnterController, EntriesController, StartListController, DownloadController],
       providers: [
-        { provide: SLALOM_CONFIG, useValue: config }, LedgerLink, ChangeBus, TimesService, PenaltiesService, RaceService, Placer,
-        SessionsService, PeopleService, Activity, { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_INTERCEPTOR, useClass: AnnounceChanges },
+        { provide: SLALOM_CONFIG, useValue: config }, { provide: MAILER, useValue: mailer }, Notices, LedgerLink, ChangeBus, TimesService, PenaltiesService, RaceService, Placer,
+        SessionsService, PeopleService, EventPages, EntriesService, StartLists, Downloads, PaddlersService, Housekeeping, Activity, RateLimiter, { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_INTERCEPTOR, useClass: AnnounceChanges },
       ],
       exports: [SLALOM_CONFIG],
     };
@@ -46,8 +59,8 @@ export class SlalomModule {
 }
 
 /** Build the slalom app (not yet listening). Used by main.ts and the tests. */
-export async function createSlalomApp(config: SlalomConfig, opts: { logger?: false } = {}): Promise<NestExpressApplication> {
-  const app = await NestFactory.create<NestExpressApplication>(SlalomModule.forRoot(config), {
+export async function createSlalomApp(config: SlalomConfig, opts: { logger?: false; mailer?: Mailer } = {}): Promise<NestExpressApplication> {
+  const app = await NestFactory.create<NestExpressApplication>(SlalomModule.forRoot(config, opts.mailer ?? createMailer(mailConfig(config))), {
     logger: opts.logger,
     bodyParser: false,
     // Live-update streams never end by themselves; screens reconnect.

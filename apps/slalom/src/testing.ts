@@ -1,6 +1,7 @@
 /** Test support: not used by the running service. */
 import { randomBytes } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import { MemoryMailer } from '@apturo-timing/mail';
 import pg from 'pg';
 import { createSlalomApp } from './app.js';
 import { loadConfig, type SlalomConfig } from './config.js';
@@ -13,6 +14,8 @@ export interface TestSlalom {
   app: INestApplication;
   url: string;
   config: SlalomConfig;
+  /** Every email the app sent. */
+  mail: MemoryMailer;
   sql(text: string, params?: unknown[]): Promise<pg.QueryResult>;
   close(): Promise<void>;
 }
@@ -29,14 +32,16 @@ export async function startTestSlalom(env: Record<string, string>): Promise<Test
   const databaseUrl = u.toString();
 
   await runMigrations(databaseUrl);
-  const config = loadConfig({ DATABASE_URL: databaseUrl, PORT: '0', ...env });
-  const app = await createSlalomApp(config, { logger: false });
+  // Small pools: many test files run at once against one Postgres (100 connections by default).
+  const config = loadConfig({ DATABASE_URL: databaseUrl, PORT: '0', DATABASE_POOL_MAX: '4', RATE_LIMITS: 'off', ...env });
+  const mail = new MemoryMailer();
+  const app = await createSlalomApp(config, { logger: false, mailer: mail });
   await app.listen(0, '127.0.0.1');
   const url = `http://127.0.0.1:${(app.getHttpServer().address() as { port: number }).port}`;
   const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 });
 
   return {
-    app, url, config,
+    app, url, config, mail,
     sql: (text, params) => pool.query(text, params),
     async close() {
       await app.close();

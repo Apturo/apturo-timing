@@ -288,6 +288,9 @@ importers:
       '@apturo-timing/ledger-client':
         specifier: workspace:*
         version: link:../../packages/ledger-client
+      '@apturo-timing/mail':
+        specifier: workspace:*
+        version: link:../../packages/mail
       '@apturo-timing/race-sheet':
         specifier: workspace:*
         version: link:../../packages/race-sheet
@@ -358,6 +361,9 @@ importers:
       '@apturo-timing/slalom-client':
         specifier: workspace:*
         version: link:../../packages/slalom-client
+      '@apturo-timing/slalom-rules':
+        specifier: workspace:*
+        version: link:../../packages/slalom-rules
       '@fontsource-variable/bricolage-grotesque':
         specifier: ^5.3.2
         version: 5.3.2
@@ -367,6 +373,9 @@ importers:
       '@fontsource-variable/jetbrains-mono':
         specifier: ^5.3.1
         version: 5.3.1
+      qrcode-generator:
+        specifier: ^2.0.4
+        version: 2.0.4
     devDependencies:
       '@tailwindcss/vite':
         specifier: ^4.3.5
@@ -3191,6 +3200,9 @@ packages:
   pvutils@1.2.0:
     resolution: {integrity: sha512-BbubeCEyTuQjVMakvJQ/Sxbc93F2pwmbsxONT/ZRrwU7Ua38d8unYTwXpTVLAKJ4BDuH9IGztCjQcd/N/39Dvg==}
     engines: {node: '>=16.0.0'}
+
+  qrcode-generator@2.0.4:
+    resolution: {integrity: sha512-mZSiP6RnbHl4xL2Ap5HfkjLnmxfKcPWpWe/c+5XxCuetEenqmNFf1FH/ftXPCtFG5/TDobjsjz6sSNL0Sr8Z9g==}
 
   qs@6.17.2:
     resolution: {integrity: sha512-bvpC1/FAyCs9N4zOou5SfKHfyzEnDadNuspMmBKFU7enxU6Mx2DMtDhXavBs2G3SC1SpyDhJkOk5InIIMMEksw==}
@@ -6289,6 +6301,8 @@ snapshots:
       tslib: 2.9.1
 
   pvutils@1.2.0: {}
+
+  qrcode-generator@2.0.4: {}
 
   qs@6.17.2:
     dependencies:

@@ -1,6 +1,6 @@
 import {
   CheckInRequest, CheckInResponse, type ClaimPairingRequest, CreateUploaderRequest, CreateUploaderResponse, FiredResponse, Impulse,
-  LedgerInfo, ListImpulsesQuery, ListImpulsesResponse, NewUploaderKey, PairingStatus, PostImpulsesRequest, PostImpulsesResponse, ReadableSite, ReadableUploader, UploaderChannels,
+  DeletedAccounts, LedgerInfo, ListImpulsesQuery, ListImpulsesResponse, NewUploaderKey, PairingStatus, PostImpulsesRequest, PostImpulsesResponse, ReadableSite, ReadableUploader, UploaderChannels,
   type StartPairingRequest, StartPairingResponse, type UpdateUploaderRequest, UploaderWithKeys, STREAM_EVENTS,
 } from './schemas.js';
 
@@ -85,6 +85,11 @@ export class LedgerClient {
   /** The channels an uploader has sent on lately (read key). */
   async uploaderChannels(uploaderId: string): Promise<UploaderChannels> {
     return UploaderChannels.parse(await this.request('GET', `/v1/read/uploaders/${encodeURIComponent(uploaderId)}/channels`));
+  }
+
+  /** Accounts deleted after `since` (an ISO time), oldest first: an app deletes what it keeps about them. */
+  async deletedAccounts(since: string): Promise<DeletedAccounts> {
+    return DeletedAccounts.parse(await this.request('GET', `/v1/read/deleted-accounts?since=${encodeURIComponent(since)}`));
   }
 
   async readableSites(): Promise<ReadableSite[]> {

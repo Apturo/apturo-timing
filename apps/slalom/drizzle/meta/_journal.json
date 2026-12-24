@@ -43,6 +43,48 @@
       "when": 1797990048010,
       "tag": "0005_sites",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798066916805,
+      "tag": "0006_event_pages",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798067784981,
+      "tag": "0007_paddlers",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798068173009,
+      "tag": "0008_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798068920553,
+      "tag": "0009_start_list",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798069318706,
+      "tag": "0010_download",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798069687725,
+      "tag": "0011_rate_limits",
+      "breakpoints": true
     }
   ]
 }

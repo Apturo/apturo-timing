@@ -37,6 +37,69 @@ In network mode people sign in with their **Apturo account**: their account on t
 - Each person is told apart by their account, not their name, so two officials called Sam each have their own gate marks and Undo.
 - Changes must come from the app's own pages (the `Origin` header), on top of SameSite cookies.
 
+### The event page and the public events list
+
+Every race can have a **public page**, one link (and QR code) for its whole life: its details, then entries, the start list and results as they happen. Its leads write it under **Event page** (`#/events/<id>/page`):
+
+- **Details:** name, first and last day, time zone, venue and map link, about, programme, fees and how to pay, what to bring, and contact. They're saved together, under the event's version, so a lead's save never quietly overwrites another's: the second save is refused and shows what's there now.
+- **Entries:** whether paddlers enter online, and the day entries close (two weeks before by default, at the end of that day where the event is held). **Hide names** is for a junior race, say: the public page then shows how many have entered each class, and only bibs, clubs and classes on the start list and results.
+- **Classes:** ready-made ICF and national classes ([`packages/slalom-rules`](../../packages/slalom-rules)) know who can enter them; a class pasted in a start list with a ready-made name gets its rule too. Leads can add their own, with a boat, who it's for, age limits counted by the year or on the day, and a limit on numbers.
+- **Publish** puts it on the public events list (`#/events`) at a short address (`#/e/<slug>`, made from the name and year). It needs a date and a venue. Until then it's a draft that only the event's people can preview (`#/preview/<id>`).
+
+Anyone can see the events list and published pages without signing in (`GET /v1/public/events`, `GET /v1/public/events/:slug`).
+
+### Your paddlers (network mode)
+
+People who race register once with their Apturo account, under **Your paddlers** (`#/paddlers`): themselves, and any children they enter. Each has a name, club, date of birth, men's or women's classes, and how their name is shown in public (in full, or first name and initial). The date of birth is only for suggesting classes; organisers never see it, and it never leaves the hosted app. Changes from two devices at once are refused like any other (the second sees the first's).
+
+- **Move to their own account:** a one-time code (a week, used once) moves a child to the account they sign in with, details and entries included.
+- **Deleting** a paddler clears their date of birth and details; their name stays on start lists and results already made.
+- **Deleted Apturo accounts:** once an hour the app asks the ledger which accounts were deleted since last time (`GET /v1/read/deleted-accounts`, ids only) and deletes what it keeps about those people: their paddlers' dates of birth, their sign-ins and their places on events.
+
+API: `GET|POST /v1/me/paddlers`, `PUT|DELETE /v1/me/paddlers/:id`, `POST /v1/me/paddlers/:id/transfer`, `POST /v1/me/paddlers/claim`.
+
+### Entering
+
+While entries are open, paddlers enter on the event's public page, signed in with their Apturo account: each of **your paddlers** is offered the classes they can enter (by age, counted as each class says, and men's or women's classes), narrowest first, with the classes they raced at their last event ticked (moving up an age group once they've outgrown one). A C2 needs a partner: another of your paddlers, or a name. A crew shows on both paddlers, and either can withdraw it. They can withdraw until entries close.
+
+The server refuses anything else, whatever the page sends: closed entries, a class the paddler can't enter, a full class (one entry at a time per event, so limits hold), someone else's paddler.
+
+The **entered list** on the public page shows names as each paddler chose (in full, or first name and initial), club and partner, class by class; with **hide names** only the numbers.
+
+**Organisers** (`#/events/<id>/entries`, for the event's people; changes by its leads) see everyone with how and when they entered and withdrawn entries, never a date of birth. Leads add someone with no account (a name and class; marked **late** after entries close; limits don't stop them), move an entry to another class, withdraw it or bring it back, each under the entry's version.
+
+**Emails** (network mode) go to the account that entered: when someone is entered (one email for the classes entered together), and when the organisers withdraw, move or bring back that entry. Entries organisers typed in have no account, so no email. Sending never makes the change fail; a failure is logged.
+
+API: `GET /v1/public/events/:slug/yours`, `POST /v1/public/events/:slug/entries`, `DELETE /v1/public/events/:slug/entries/:id`; `GET|POST /v1/events/:id/entries`, `PATCH /v1/events/:id/entries/:entry`.
+
+### The start list from the entries
+
+Once entries are in, a lead makes the first start list from them (**Make the start list…** on Entries, `#/events/<id>/start-list`), as a new set on the run sheet: the classes in start order (ticked and moved up or down), each class drawn or in the order people entered, the first bib and bibs to skip, the first start, the interval and an extra gap between classes. A live preview shows every start and warns when one paddler's starts are too close together (10 minutes by default: Ben Carter in K1M and C1M). The draw has a seed, so what's made is what was previewed. Registered paddlers go on it as copies (name, club, how their name is shown; never a date of birth); a C2 crew is one start-list paddler named for both. It's made once per event; change anything on the run sheet afterwards.
+
+A **late entry** goes on with **Add to start list**: after the last start of its class, with the next free bib, so nobody else's bib or start time moves. Its start time is the class's last plus the usual interval (the commonest gap within a class); the organiser is told when that isn't before the next class starts.
+
+**Put it on the event page** shows it there, live from the run sheet: bib, start time, class, name as each paddler chose it, club (no names when the event hides them). The first time, everyone who entered with an account is emailed their paddlers' bibs, classes and start times.
+
+API: `POST /v1/events/:id/start-list/preview`, `POST /v1/events/:id/start-list`, `POST /v1/events/:id/start-list/publish` (`{ published }`), `POST /v1/events/:id/entries/:entry/place`.
+
+### Timing on a laptop: downloading a race
+
+Entries happen on the hosted app, but club races are often timed by the slalom app on a laptop at the course. On the hosted race's Entries page, a lead opens **Timing on a laptop** and makes a **download link** (shown once; making a new one stops the old one, and only its hash is kept). On the laptop, **Download a race** (on the races list) takes the link and makes the race: details, classes with their rules, the entries (name, club, class, how each name is shown, and who entered them) and the start list once it's made. **Never dates of birth, email addresses or accounts.**
+
+**Get latest entries** (on the laptop's Entries page) downloads again: new entries are added, entries withdrawn online are marked withdrawn, and the start list comes over if it was made since. Nothing on the run sheet moves; a late entry goes on with Add to start list as usual. From then on the laptop is the race. The hosted event page says it's timed on a laptop, and the start list is published (and emailed) from the hosted app, never from the laptop.
+
+The laptop only fetches addresses shaped like a download link (`https://…/v1/download/sd_…`, or `http://` on this computer), with a 15 s limit and no redirects.
+
+API: `POST /v1/events/:id/download-link` (hosted, leads), `GET /v1/download/:token` (anyone with the link), `POST /v1/downloads` (`{ link }`), `POST /v1/events/:id/download-again`.
+
+### Privacy and limits
+
+Many paddlers are children, so the app's **privacy page** (`#/privacy`, linked at the foot of every page in network mode, from the Enter screen and from Your paddlers) says in plain words what's kept, who sees it and how to remove it: dates of birth only for suggesting classes and never shown to organisers, in emails or in laptop downloads; public entered lists and start lists, hidden names and first-name-and-initial; deleting a paddler or an Apturo account. `PRIVACY_CONTACT` (an email address or a web page) says who to ask; `PRIVACY_URL` points to your own page instead. Accounts themselves are covered by the ledger's privacy page, which this one links to.
+
+API responses carry `X-Robots-Tag: noindex, nofollow`, so search engines don't index entered lists or start lists.
+
+**Rate limits** (counts in `slalom.rate_limits`, shared by every process): public event pages 600 per 5 minutes per address (a whole club may share one at the course), entering and withdrawing 60 per 15 minutes per address, changing your paddlers 60 an hour per person, transfer codes 10 tries per 15 minutes per person, and download links 60 per 15 minutes per address. `RATE_LIMITS=off` is for tests only.
+
 ### How changes work
 
 Every value people can change is a **cell with its own version**: a run's bib, class, start time, run label, status, note and place in the start order each have one, and a competitor's name and club are their paddler's (so they change on all their runs). A change names the cell, the new value and the version you saw:
@@ -67,6 +130,12 @@ node apps/slalom/dist/main.js
 | `SLALOM_PUBLIC_URL` | | Network mode, required: the app's own address, e.g. `https://slalom.example.org` (http only for localhost). It's the address given for the app under Connected apps in the ledger |
 | `SESSION_DAYS` | `14` | Network mode: how long a sign-in lasts on a browser |
 | `TRUST_PROXY` | `loopback` in network mode | Which proxies to believe about the client's address |
+| `MAIL_TRANSPORT` | `log` | Network mode: how emails to paddlers are sent: `log` (development: written to the log and saved in `MAIL_LOG_DIR`), `ses` (Amazon SES) or `smtp` |
+| `MAIL_FROM` | | Required for `ses` and `smtp`: the sender, e.g. `Club slalom <slalom@example.org>` |
+| `MAIL_LOG_DIR` | a temporary folder | Where `log` saves emails |
+| `AWS_SES_REGION` | | Required for `ses`. `AWS_SES_ACCESS_KEY_ID` and `AWS_SES_SECRET_ACCESS_KEY` are optional (otherwise the normal AWS credential chain, e.g. a server role) |
+| `SMTP_URL` | | Required for `smtp`, e.g. `smtps://user:password@smtp.example.org:465` |
+| `PROMOTION` | `none` | `apturo`: a quiet link to Apturo at the foot of emails (Apturo's hosting) |
 | `PORT` | `3200` | |
 | `HOST` | `0.0.0.0` in local mode, `127.0.0.1` in network mode | |
 | `SLALOM_MIGRATE` | `true` | Apply database migrations when starting |

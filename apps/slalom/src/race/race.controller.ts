@@ -99,7 +99,7 @@ export class RaceController {
   @Post('events/:id/classes')
   @EventOf('event', 'params.id')
   addClass(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(CreateClassRequest)) b: z.output<typeof CreateClassRequest>) {
-    return this.race.addClass(id, this.who(req), b.name);
+    return this.race.addClass(id, this.who(req), b);
   }
 
   @Patch('classes/:id')

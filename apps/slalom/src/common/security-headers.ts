@@ -32,6 +32,8 @@ export function securityHeaders(opts: { https: boolean }) {
     if (opts.https) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     // API answers (sessions, people, times) are never cached.
     if (req.path.startsWith('/v1/') || req.path.startsWith('/auth/') || req.path === '/health') res.setHeader('Cache-Control', 'no-store');
+    // Entered lists and start lists name paddlers, many of them children: ask search engines not to index them.
+    if (req.path.startsWith('/v1/')) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     next();
   };
 }
