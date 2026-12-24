@@ -197,6 +197,13 @@ describe('the hosted slalom app', () => {
     expect(secrets.map((x) => x.Name).sort()).toEqual(['DATABASE_URL', 'LEDGER_KEY']);
   });
 
+  it('emails paddlers through SES, with the quiet Apturo line', () => {
+    expect(containerEnv(t.slalomProduction).env).toMatchObject({ MAIL_TRANSPORT: 'ses', PROMOTION: 'apturo', AWS_SES_REGION: expect.any(String), MAIL_FROM: expect.any(String) });
+    const policies = Object.values(t.slalomProduction.findResources('AWS::IAM::Policy')) as { Properties: { PolicyDocument: { Statement: { Action: unknown; Resource: unknown }[] } } }[];
+    const ses = policies.flatMap((p) => p.Properties.PolicyDocument.Statement).find((st) => JSON.stringify(st.Action).includes('ses:SendEmail'))!;
+    expect(JSON.stringify(ses.Resource)).toContain(':configuration-set/*');
+  });
+
   it('sleeps and wakes like the ledger, in its own service', () => {
     const svc = Object.values(t.slalomStaging.findResources('AWS::ECS::Service'))[0] as { Properties: Record<string, unknown> };
     expect(svc.Properties.ServiceName).toBe('apturo-slalom-staging');

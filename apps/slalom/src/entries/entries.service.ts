@@ -11,6 +11,7 @@ import type { Person } from '../common/actor.js';
 import { DB, type Db } from '../db/db.module.js';
 import { classes, entries, events, paddlers } from '../db/schema.js';
 import type { Tx } from '../race/cells.js';
+import { type EntryLine, Notices } from './notices.js';
 
 type EventRow = typeof events.$inferSelect;
 type ClassRow = typeof classes.$inferSelect;
@@ -37,7 +38,7 @@ export function entriesState(e: Pick<EventRow, 'entriesCloseAt' | 'publishedAt'>
  */
 @Injectable()
 export class EntriesService {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(@Inject(DB) private readonly db: Db, private readonly notices: Notices) {}
 
   private async published(db: Db | Tx, slug: string, lock = false): Promise<EventRow> {
     const q = db.select().from(events).where(and(eq(events.slug, slug.toLowerCase()), isNotNull(events.publishedAt)));
@@ -123,7 +124,9 @@ export class EntriesService {
 
   /** Enter one of your paddlers in classes, while entries are open. Classes they're already in are left as they are. */
   async enter(slug: string, p: Person, req: z.output<typeof EnterRequest>): Promise<YourEntries> {
-    return this.db.transaction(async (tx) => {
+    const added: EntryLine[] = [];
+    let partnerName: string | null = null;
+    const r = await this.db.transaction(async (tx) => {
       // The event's row is the lock: one entry at a time per event, so limits hold.
       const e = await this.published(tx, slug, true);
       if (entriesState(e) !== 'open') throw new ConflictException({ message: e.entriesCloseAt ? 'Entries have closed. Ask the organisers: they can still add you.' : 'This event doesn\'t take entries online. Ask the organisers.' });
@@ -137,7 +140,10 @@ export class EntriesService {
         return c;
       });
       let partnerId: string | null = null;
-      if (picked.some((c) => crewOf(c.rule?.boat ?? null) === 2)) partnerId = await this.partnerFor(tx, e, p, m, req);
+      if (picked.some((c) => crewOf(c.rule?.boat ?? null) === 2)) {
+        partnerId = await this.partnerFor(tx, e, p, m, req);
+        partnerName = (await tx.select({ name: paddlers.name }).from(paddlers).where(eq(paddlers.id, partnerId)))[0]?.name ?? null;
+      }
       for (const c of picked) {
         if (!eligible(c.rule ?? ANYONE, { birthDate: m.birthDate, sex: m.sex ?? null }, date)) {
           throw new ConflictException({ message: `${m.name} can't enter ${c.name}. It's for: ${describeRule(c.rule ?? ANYONE, e.date)}.` });
@@ -154,9 +160,12 @@ export class EntriesService {
           eventId: e.id, classId: c.id, paddlerId: m.id, partnerId: crewBoat ? partnerId : null,
           enteredBy: p.name, enteredById: p.id,
         });
+        added.push({ className: c.name, partner: crewBoat ? partnerName : null });
       }
-      return this.yoursAt(tx, e, p);
+      return { yours: await this.yoursAt(tx, e, p), e, paddler: m.name };
     });
+    await this.notices.entered(p.id, r.e, r.paddler, added);
+    return r.yours;
   }
 
   /** A crew boat's second paddler: another of your paddlers, or someone by name (made on the event). */
@@ -245,7 +254,7 @@ export class EntriesService {
 
   /** An organiser moves an entry to another class, or withdraws it or brings it back. */
   async change(eventId: string, actor: string, id: string, req: z.output<typeof ChangeEntryRequest>): Promise<OrganiserEntry> {
-    return this.db.transaction(async (tx) => {
+    const r = await this.db.transaction(async (tx) => {
       const [x] = /^[0-9a-f-]{36}$/i.test(id) ? await tx.select().from(entries).where(and(eq(entries.id, id), eq(entries.eventId, eventId))).for('update') : [];
       if (!x) throw new NotFoundException('No such entry');
       if (x.version !== req.version) throw new ConflictException({ message: 'Someone changed this entry a moment ago. It\'s showing as it is now.', current: await this.one(tx, eventId, id) });
@@ -263,7 +272,17 @@ export class EntriesService {
         if (unique(err)) throw new ConflictException({ message: 'They\'re already entered in that class.' });
         throw err;
       }
-      return this.one(tx, eventId, id);
+      return { after: await this.one(tx, eventId, id), before: x, e: await this.event(tx, eventId) };
     });
+    // Tell whoever entered them with their account.
+    const { after, before, e } = r;
+    if (!before.byOrganiser && before.enteredById) {
+      const names = new Map((await this.classesOf(this.db, eventId)).map((c) => [c.id, c.name]));
+      const now: EntryLine = { className: names.get(after.classId) ?? '', partner: after.partner };
+      if (req.withdrawn === true && !before.withdrawnAt) await this.notices.changedByOrganisers(before.enteredById, e, after.name, 'withdrawn', now);
+      else if (req.withdrawn === false && before.withdrawnAt) await this.notices.changedByOrganisers(before.enteredById, e, after.name, 'back', now);
+      else if (after.classId !== before.classId && !after.withdrawnAt) await this.notices.changedByOrganisers(before.enteredById, e, after.name, 'moved', now, names.get(before.classId));
+    }
+    return after;
   }
 }

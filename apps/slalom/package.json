@@ -31,6 +31,7 @@
   "dependencies": {
     "@apturo-timing/exact-time": "workspace:*",
     "@apturo-timing/ledger-client": "workspace:*",
+    "@apturo-timing/mail": "workspace:*",
     "@apturo-timing/race-sheet": "workspace:*",
     "@apturo-timing/slalom-client": "workspace:*",
     "@apturo-timing/slalom-rules": "workspace:*",
