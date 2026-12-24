@@ -22,9 +22,9 @@ beforeAll(async () => {
   const now = ok(await lead.api('GET', `/v1/events/${eventId}`));
   const page = ok(await lead.api('PUT', `/v1/events/${eventId}/page`, { name: 'Start Race', date: `${year}-05-02`, timeZone: 'Pacific/Auckland', venue: 'Mangahao', entriesCloseAt: new Date(Date.now() + 86_400_000).toISOString(), version: now.page.version }));
   slug = ok(await lead.api('POST', `/v1/events/${eventId}/publish`, { published: true, version: page.version })).slug;
-  hine = ok(await mum.api('POST', '/v1/me/paddlers', { name: 'Hine Ngata', birthDate: '1985-04-02', sex: 'women', club: 'Hutt', self: true }), 201).id;
-  aroha = ok(await mum.api('POST', '/v1/me/paddlers', { name: 'Aroha Ngata', birthDate: `${year - 14}-06-01`, sex: 'women', club: 'Hutt', showAs: 'initial' }), 201).id;
-  tama = ok(await dad.api('POST', '/v1/me/paddlers', { name: 'Tama Smith', birthDate: '1990-01-01', sex: 'men', club: 'Kaituna', self: true }), 201).id;
+  hine = ok(await mum.api('POST', '/v1/me/paddlers', { name: 'Hine Ngata', birthDate: '1985-04-02', races: ['K1W'], club: 'Hutt', self: true }), 201).id;
+  aroha = ok(await mum.api('POST', '/v1/me/paddlers', { name: 'Aroha Ngata', birthDate: `${year - 14}-06-01`, races: ['K1W'], club: 'Hutt', showAs: 'initial' }), 201).id;
+  tama = ok(await dad.api('POST', '/v1/me/paddlers', { name: 'Tama Smith', birthDate: '1990-01-01', races: ['K1M'], club: 'Kaituna', self: true }), 201).id;
   ok(await mum.api('POST', `/v1/public/events/${slug}/entries`, { paddlerId: hine, classIds: [cls.K1W!] }));
   ok(await mum.api('POST', `/v1/public/events/${slug}/entries`, { paddlerId: aroha, classIds: [cls.K1W!, cls.C2X!], partnerId: hine }));
   ok(await dad.api('POST', `/v1/public/events/${slug}/entries`, { paddlerId: tama, classIds: [cls.K1M!] }));

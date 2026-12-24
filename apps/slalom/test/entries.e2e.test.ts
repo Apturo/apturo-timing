@@ -34,9 +34,9 @@ beforeAll(async () => {
   stranger = await net.person('Sam Stranger', 'sam@example.org');
   const e = await eventWith('Club Race', `${year}-03-07`, ['K1W U14', 'K1W', 'C2X', { name: 'K1M', limit: 1 }, 'K1 Open']);
   eventId = e.id; slug = e.slug; Object.assign(cls, e.classes);
-  hine = ok(await mum.api('POST', '/v1/me/paddlers', { name: 'Hine Ngata', birthDate: '1985-04-02', sex: 'women', club: 'Hutt', self: true }), 201).id;
-  aroha = ok(await mum.api('POST', '/v1/me/paddlers', { name: 'Aroha Ngata', birthDate: `${year - 13}-06-01`, sex: 'women', club: 'Hutt', showAs: 'initial' }), 201).id;
-  tama = ok(await dad.api('POST', '/v1/me/paddlers', { name: 'Tama Smith', birthDate: '1990-01-01', sex: 'men', club: 'Kaituna', self: true }), 201).id;
+  hine = ok(await mum.api('POST', '/v1/me/paddlers', { name: 'Hine Ngata', birthDate: '1985-04-02', races: ['K1W'], club: 'Hutt', self: true }), 201).id;
+  aroha = ok(await mum.api('POST', '/v1/me/paddlers', { name: 'Aroha Ngata', birthDate: `${year - 13}-06-01`, races: ['K1W'], club: 'Hutt', showAs: 'initial' }), 201).id;
+  tama = ok(await dad.api('POST', '/v1/me/paddlers', { name: 'Tama Smith', birthDate: '1990-01-01', races: ['K1M'], club: 'Kaituna', self: true }), 201).id;
 });
 afterAll(async () => net?.close());
 
@@ -45,7 +45,7 @@ describe('entering', () => {
     const y = ok(await mum.api('GET', `/v1/public/events/${slug}/yours`));
     const a = y.paddlers.find((p: any) => p.id === aroha);
     expect(a.eligible).toEqual([cls['K1W U14'], cls.K1W, cls.C2X, cls['K1 Open']]);
-    expect(a.suggested).toEqual([]); // the first time, the boat can't be guessed
+    expect(a.suggested).toEqual([cls['K1W U14']]); // she races K1 women: the narrowest K1 class she fits, even the first time
     expect(y.paddlers.find((p: any) => p.id === hine).eligible).toEqual([cls.K1W, cls.C2X, cls['K1 Open']]);
     expect((await new (lead.constructor as any)(net).api('GET', `/v1/public/events/${slug}/yours`)).status).toBe(401);
   });
@@ -84,7 +84,7 @@ describe('entering', () => {
 
   it('stops at a class\'s limit', async () => {
     ok(await dad.api('POST', `/v1/public/events/${slug}/entries`, { paddlerId: tama, classIds: [cls.K1M] }));
-    const someone = ok(await stranger.api('POST', '/v1/me/paddlers', { name: 'Sam Stranger', birthDate: '1980-01-01', sex: 'men', self: true }), 201).id;
+    const someone = ok(await stranger.api('POST', '/v1/me/paddlers', { name: 'Sam Stranger', birthDate: '1980-01-01', races: ['K1M'], self: true }), 201).id;
     const full = await stranger.api('POST', `/v1/public/events/${slug}/entries`, { paddlerId: someone, classIds: [cls.K1M] });
     expect(full.status).toBe(409);
     expect(full.json.message).toMatch(/K1M is full \(1 entries\)/);

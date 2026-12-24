@@ -50,7 +50,7 @@ Anyone can see the events list and published pages without signing in (`GET /v1/
 
 ### Your paddlers (network mode)
 
-People who race register once with their Apturo account, under **Your paddlers** (`#/paddlers`): themselves, and any children they enter. Each has a name, club, date of birth, men's or women's classes, and how their name is shown in public (in full, or first name and initial). The date of birth is only for suggesting classes; organisers never see it, and it never leaves the hosted app. Changes from two devices at once are refused like any other (the second sees the first's).
+People who race register once with their Apturo account, under **Your paddlers** (`#/paddlers`): themselves, and any children they enter. Each has a name, club, date of birth, what they usually race (ticks for K1 women, K1 men, C1 women, C1 men and C2 mixed: most tick one; never both women's and men's, which also decides women's or men's classes), and how their name is shown in public (in full, or first name and initial). The date of birth is only for suggesting classes; organisers never see it, and it never leaves the hosted app. Changes from two devices at once are refused like any other (the second sees the first's).
 
 - **Move to their own account:** a one-time code (a week, used once) moves a child to the account they sign in with, details and entries included.
 - **Deleting** a paddler clears their date of birth and details; their name stays on start lists and results already made.
@@ -60,7 +60,7 @@ API: `GET|POST /v1/me/paddlers`, `PUT|DELETE /v1/me/paddlers/:id`, `POST /v1/me/
 
 ### Entering
 
-While entries are open, paddlers enter on the event's public page, signed in with their Apturo account: each of **your paddlers** is offered the classes they can enter (by age, counted as each class says, and men's or women's classes), narrowest first, with the classes they raced at their last event ticked (moving up an age group once they've outgrown one). A C2 needs a partner: another of your paddlers, or a name. A crew shows on both paddlers, and either can withdraw it. They can withdraw until entries close.
+While entries are open, paddlers enter on the event's public page, signed in with their Apturo account: each of **your paddlers** is offered the classes they can enter (by age, counted as each class says, and men's or women's classes), narrowest first. In each boat they usually race, the class that fits them is ticked, even the first time: the class they raced at their last event if it still fits, otherwise the narrowest (moving up an age group once they've outgrown one). A C2 needs a partner: another of your paddlers, or a name. A crew shows on both paddlers, and either can withdraw it. They can withdraw until entries close.
 
 The server refuses anything else, whatever the page sends: closed entries, a class the paddler can't enter, a full class (one entry at a time per event, so limits hold), someone else's paddler.
 

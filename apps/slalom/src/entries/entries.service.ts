@@ -113,7 +113,7 @@ export class EntriesService {
         return {
           id: m.id, name: m.name, self: m.isSelf, shown: shownName(m.name, m.showAs),
           eligible: eligibleClasses(rules, who, date).map((c) => c.id),
-          suggested: suggestClasses(rules, who, date, last).map((c) => c.id),
+          suggested: suggestClasses(rules, who, date, last, m.races).map((c) => c.id),
           entries: here.filter((h) => h.e.paddlerId === m.id || h.e.partnerId === m.id).sort((a, b) => order(a.e.classId) - order(b.e.classId)).map(({ e: x, partnerName, mainName }): YourEntry => ({
             id: x.id, classId: x.classId, className: name.get(x.classId) ?? '', partner: (x.paddlerId === m.id ? partnerName : mainName) ?? null,
             late: x.late, enteredAt: x.enteredAt.toISOString(), version: x.version,

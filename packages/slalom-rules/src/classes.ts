@@ -20,6 +20,33 @@ export type Category = (typeof CATEGORIES)[number];
 export const SEXES = ['women', 'men'] as const;
 export type Sex = (typeof SEXES)[number];
 
+/**
+ * What a paddler usually races, ticked once on their details: most race one (K1M), some more
+ * (K1M and C1M). Each event then suggests the class in each of these boats that fits their age.
+ */
+export const RACES = [
+  { code: 'K1W', boat: 'K1', sex: 'women', label: 'K1 women' },
+  { code: 'K1M', boat: 'K1', sex: 'men', label: 'K1 men' },
+  { code: 'C1W', boat: 'C1', sex: 'women', label: 'C1 women' },
+  { code: 'C1M', boat: 'C1', sex: 'men', label: 'C1 men' },
+  { code: 'C2X', boat: 'C2', sex: null, label: 'C2 mixed' },
+] as const satisfies readonly { code: string; boat: string; sex: Sex | null; label: string }[];
+export type RaceCode = (typeof RACES)[number]['code'];
+export const RACE_CODES = RACES.map((r) => r.code) as [RaceCode, ...RaceCode[]];
+
+/**
+ * Women's or men's classes, from what they race: null if only mixed (C2 mixed), and an error if
+ * both women's and men's are ticked.
+ */
+export function sexOfRaces(codes: readonly string[]): Sex | null {
+  const sexes = new Set(RACES.filter((r) => codes.includes(r.code) && r.sex).map((r) => r.sex));
+  if (sexes.size > 1) throw new RangeError('Tick women\'s or men\'s classes, not both.');
+  return ([...sexes][0] as Sex | undefined) ?? null;
+}
+
+/** The boats of what they race, in the list's order: ['K1', 'C1']. */
+export const boatsOfRaces = (codes: readonly string[]): string[] => [...new Set(RACES.filter((r) => codes.includes(r.code)).map((r) => r.boat))];
+
 /** How age is counted: reached in the year of the event (the ICF's rule), or on the day. */
 export const AGE_BY = ['year', 'day'] as const;
 export type AgeBy = (typeof AGE_BY)[number];
@@ -133,13 +160,18 @@ export function eligibleClasses<T extends ClassRule>(classes: readonly T[], p: P
  * The classes to suggest for a paddler entering an event: for each boat they raced last time (in
  * the order they entered them), the same class if it's here and they can still enter it,
  * otherwise the narrowest class in that boat they can enter, which moves them up an age group
- * once they've outgrown one (under 16 to junior, junior to under 23…). The first time, the boat
- * can't be guessed: pass the boat they picked as `last` ({ name: '', boat }).
+ * once they've outgrown one (under 16 to junior, junior to under 23…). `usual`: what they've
+ * ticked that they usually race (RACES codes): only those boats, and each of them even the first
+ * time. Without it, the boats they raced last time.
  */
 export function suggestClasses<T extends ClassRule & { name: string }>(
-  classes: readonly T[], p: Paddler, eventDate: string, last: readonly { name: string; boat: string | null }[],
+  classes: readonly T[], p: Paddler, eventDate: string, raced: readonly { name: string; boat: string | null }[], usual: readonly string[] = [],
 ): T[] {
   const can = eligibleClasses(classes, p, eventDate);
+  const usualBoats = boatsOfRaces(usual).map((b) => b.toLowerCase());
+  const last = usualBoats.length
+    ? [...raced.filter((l) => l.boat && usualBoats.includes(l.boat.toLowerCase())), ...boatsOfRaces(usual).map((boat) => ({ name: '', boat }))]
+    : raced;
   const out: T[] = [];
   const boats = new Set<string>();
   for (const l of last) {

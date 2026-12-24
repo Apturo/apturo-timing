@@ -1,7 +1,7 @@
 /**
  * Entering on an event's public page: sign in with Apturo, then enter yourself or your children.
  * Each paddler is offered the classes they can enter (by age and men's or women's classes), with
- * the ones they raced last time already ticked. The server checks everything again.
+ * a class in each boat they usually race already ticked. The server checks everything again.
  */
 import type { PublicEvent, YourEntries, YourPaddlerAtEvent } from '@apturo-timing/slalom-client';
 import { privacyLink } from './privacy.js';

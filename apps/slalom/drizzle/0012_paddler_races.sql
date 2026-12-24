@@ -1,0 +1,1 @@
+ALTER TABLE "slalom"."paddlers" ADD COLUMN "races" text[] DEFAULT '{}'::text[] NOT NULL;

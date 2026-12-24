@@ -1,5 +1,6 @@
 import { createHash, randomInt } from 'node:crypto';
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { sexOfRaces } from '@apturo-timing/slalom-rules';
 import type { MyPaddler, PaddlerRequest, TransferCode, UpdatePaddlerRequest } from '@apturo-timing/slalom-client';
 import { and, asc, eq, gt, isNull } from 'drizzle-orm';
 import type { z } from 'zod';
@@ -15,12 +16,12 @@ const TRANSFER_DAYS = 7;
 const normCode = (c: string) => c.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 export const toMine = (p: Row): MyPaddler => ({
-  id: p.id, name: p.name, club: p.club, birthDate: p.birthDate, sex: p.sex ?? null, showAs: p.showAs, self: p.isSelf, version: p.version,
+  id: p.id, name: p.name, club: p.club, birthDate: p.birthDate, sex: p.sex ?? null, races: p.races, showAs: p.showAs, self: p.isSelf, version: p.version,
 });
 
 /**
  * Paddlers registered with an Apturo account: the account holder, and children a parent enters.
- * Registering once keeps their name, date of birth, men's or women's classes and club for every
+ * Registering once keeps their name, date of birth, what they usually race (K1 men…) and club for every
  * later event. An account used only for officiating has none.
  */
 @Injectable()
@@ -44,7 +45,7 @@ export class PaddlersService {
   async add(p: Person, req: z.output<typeof PaddlerRequest>): Promise<MyPaddler> {
     try {
       const [r] = await this.db.insert(paddlers).values({
-        name: req.name, club: req.club, birthDate: req.birthDate, sex: req.sex, showAs: req.showAs, isSelf: req.self, personId: p.id,
+        name: req.name, club: req.club, birthDate: req.birthDate, sex: sexOfRaces(req.races), races: req.races, showAs: req.showAs, isSelf: req.self, personId: p.id,
       }).returning();
       return toMine(r!);
     } catch (e) {
@@ -57,12 +58,12 @@ export class PaddlersService {
     return this.db.transaction(async (tx) => {
       const [r] = await tx.select().from(paddlers).where(and(eq(paddlers.id, id), eq(paddlers.personId, p.id), isNull(paddlers.deletedAt))).for('update');
       if (!r) throw new NotFoundException('No such paddler of yours');
-      const same = r.name === req.name && r.club === req.club && r.birthDate === req.birthDate && r.sex === req.sex && r.showAs === req.showAs && r.isSelf === req.self;
+      const same = r.name === req.name && r.club === req.club && r.birthDate === req.birthDate && r.races.join() === req.races.join() && r.showAs === req.showAs && r.isSelf === req.self;
       if (same) return toMine(r);
       if (r.version !== req.version) throw new ConflictException({ message: `${r.name}'s details were changed a moment ago (on another device?). They're showing now.`, current: toMine(r) });
       try {
         const [u] = await tx.update(paddlers).set({
-          name: req.name, club: req.club, birthDate: req.birthDate, sex: req.sex, showAs: req.showAs, isSelf: req.self, version: r.version + 1,
+          name: req.name, club: req.club, birthDate: req.birthDate, sex: sexOfRaces(req.races), races: req.races, showAs: req.showAs, isSelf: req.self, version: r.version + 1,
         }).where(eq(paddlers.id, id)).returning();
         return toMine(u!);
       } catch (e) {

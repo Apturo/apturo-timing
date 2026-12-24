@@ -249,7 +249,7 @@ Everything that decided how results came out is kept with the event, in a **deci
 
 - **One person, one Apturo account, used for everything:** entering races, judging a gate (invited or crowd judging), coaching, or running a race. Nothing is entered twice.
 - A paddler **registers once** with an Apturo account (a passkey, as everywhere else), and it's kept for every later event.
-- Registering to race asks for **name, date of birth, and whether they race in men's or women's classes**; club is optional. An account used only for officiating is never asked for these.
+- Registering to race asks for **name, date of birth, and what they usually race** (ticks: K1 women, K1 men, C1 women, C1 men, C2 mixed; most tick one); club is optional. An account used only for officiating is never asked for these.
 - A parent adds each child to their own account as a **paddler**, with the same details. So an account can have several paddlers, and entries belong to a paddler, not to an account. A child's paddler can be moved to the child's own account when they're old enough.
 - **Only paddlers and parents enter** (no club captains), and **entries are accepted straight away**, with no approval step.
 - **Entry fees are collected by the club its own way**, as now; the app takes no payments.

@@ -85,6 +85,13 @@
       "when": 1798069687725,
       "tag": "0011_rate_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798083547625,
+      "tag": "0012_paddler_races",
+      "breakpoints": true
     }
   ]
 }
