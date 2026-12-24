@@ -66,7 +66,7 @@ The server refuses anything else, whatever the page sends: closed entries, a cla
 
 The **entered list** on the public page shows names as each paddler chose (in full, or first name and initial), club and partner, class by class; with **hide names** only the numbers.
 
-**Organisers** (`#/events/<id>/entries`, for the event's people; changes by its leads) see everyone with how and when they entered and withdrawn entries, never a date of birth. Leads add someone with no account (a name and class; marked **late** after entries close; limits don't stop them), move an entry to another class, withdraw it or bring it back, each under the entry's version.
+**Organisers** (`#/events/<id>/entries`, for the event's people; changes by its leads) see everyone in one table (bib, name, class, start, club, who entered them; in start order once there's a start list), withdrawn entries below, never a date of birth. Three short cards above say where entries, the start list and the timing laptop are up to. Leads **Add an entry** for someone with no account (a name and class; marked **late** after entries close; limits don't stop them), and each row's **More** menu moves an entry to another class, withdraws it or brings it back (each under the entry's version), or adds it to the start list.
 
 **Emails** (network mode) go to the account that entered: when someone is entered (one email for the classes entered together), and when the organisers withdraw, move or bring back that entry. Entries organisers typed in have no account, so no email. Sending never makes the change fail; a failure is logged.
 

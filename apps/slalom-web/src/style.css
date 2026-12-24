@@ -228,6 +228,19 @@ dialog h2 { margin: 0 0 10px; font: 600 20px var(--font-display); }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--ap-ink-muted); align-items: center; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 
+/* Lists in the run sheet's table style */
+.tb { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--ap-line-100); border-radius: 12px; overflow: clip; background: var(--ap-bg-100); }
+.tb th, .tb td { border-bottom: 1px solid var(--ap-line-100); padding: 0 12px; height: 44px; text-align: left; font-size: 14px; font-weight: 400; line-height: 1.3; white-space: nowrap; vertical-align: middle; }
+.tb tbody tr:last-child th, .tb tbody tr:last-child td { border-bottom: 0; }
+.tb thead th { height: 40px; font-size: 12px; font-weight: 600; color: var(--ap-ink-muted); }
+.tb tbody th { font-weight: 600; }
+.tb .num, .tb .r { text-align: right; }
+.tb td.more { padding: 0 8px; }
+button.dots { width: 44px; min-height: 40px; padding: 0; background: transparent; border-color: transparent; color: var(--ap-ink-muted); }
+button.dots:hover { color: var(--ap-ink); border-color: var(--ap-line-200); }
+@media (max-width: 640px) { button.link-btn { min-height: 44px; } }
+button.link-btn { min-height: 24px; padding: 0; background: none; border: 0; color: var(--ap-blue); font-size: 13px; font-weight: 400; text-decoration: underline; }
+
 /* A warning over the run sheet (an uploader offline) */
 .warnbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 12px; border: 1px solid var(--ap-amber); background: var(--ap-amber-soft); font-size: 14px; line-height: 1.45; }
 .warnbar.bad { border-color: var(--ap-danger); background: var(--ap-danger-soft); }
