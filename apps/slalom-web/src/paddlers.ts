@@ -12,12 +12,12 @@ const raceLabel = (code: string) => RACES.find((r) => r.code === code)?.label ??
 
 function form(p: Partial<MyPaddler>, first: boolean): string {
   const v = (x: unknown) => esc(x ?? '');
-  return `<label>Name<input name="name" required maxlength="60" autocomplete="${first ? 'name' : 'off'}" value="${v(p.name)}"></label>
-    <label>Date of birth<input name="birthDate" type="date" required value="${v(p.birthDate)}"></label>
+  return `<label class="f">Name<input name="name" required maxlength="60" autocomplete="${first ? 'name' : 'off'}" value="${v(p.name)}"></label>
+    <label class="f">Date of birth<input name="birthDate" type="date" required value="${v(p.birthDate)}"></label>
     <fieldset class="flex flex-col gap-1"><legend class="text-sm text-muted">Usually races <span class="q">(most tick one)</span></legend>
       <div class="grid grid-cols-2 gap-x-6 gap-y-1">${RACES.map((r) => `<label class="check"><input type="checkbox" name="races" value="${r.code}" data-sex="${r.sex ?? ''}"${p.races?.includes(r.code) ? ' checked' : ''}> ${esc(r.label)}</label>`).join('')}</div>
     </fieldset>
-    <label>Club<input name="club" maxlength="60" value="${v(p.club)}" placeholder="Optional"></label>
+    <label class="f">Club<input name="club" maxlength="60" value="${v(p.club)}" placeholder="Optional"></label>
     <fieldset class="flex flex-col gap-1"><legend class="text-sm text-muted">Name on public lists and results</legend>
       <label class="check"><input type="radio" name="showAs" value="full"${p.showAs !== 'initial' ? ' checked' : ''}> In full</label>
       <label class="check"><input type="radio" name="showAs" value="initial"${p.showAs === 'initial' ? ' checked' : ''}> First name and initial <span class="q" data-eg></span></label>
@@ -107,7 +107,7 @@ export async function paddlersPage(): Promise<void> {
   };
   $('addP').onclick = add;
   $('claimP').onclick = () => shell.dialog('Use a code', `<p>A parent who entered you can give you a code to move you to your own account, with your details.</p>
-    <label>Code<input name="code" required maxlength="20" autocomplete="off" placeholder="ABCD-EFGH" style="text-transform:uppercase"></label>`, 'Use it', async (f) => {
+    <label class="f">Code<input name="code" required maxlength="20" autocomplete="off" placeholder="ABCD-EFGH" style="text-transform:uppercase"></label>`, 'Use it', async (f) => {
     try {
       const p = await shell.api().claimPaddler((f.elements.namedItem('code') as HTMLInputElement).value);
       shell.note(`${p.name} is now on your account.`); void paddlersPage();
