@@ -1,7 +1,9 @@
 /* Apturo Slalom's look: the Apturo design system's tokens, as the ledger console uses them
-   (apps/ledger-console/src/theme.css), dark by default with a light theme. Time cells use the
-   console's own source colours (backup amber, button violet, keyed in pink), so a cell means the
-   same in both apps; penalties are chips with their number, never a cell background. */
+   (apps/ledger-console/src/theme.css), dark by default with a light theme. Colour means one thing
+   each: green live, online or next; amber a touch or a warning; red a missed gate, Stop or an
+   error; violet "needs attention" (a gate to mark, judges disagreeing, a channel not fired).
+   Where a time came from is a word beside it (backup, manual, keyed in), never a cell colour;
+   penalties are chips with their number, never a cell background. */
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/bricolage-grotesque";
@@ -23,9 +25,6 @@
   --ap-blue: #4cc3f7; --ap-blue-soft: rgba(76,195,247,0.12);
   --ap-success: #4ade80; --ap-success-soft: rgba(74,222,128,0.12);
   --ap-danger: #f87171; --ap-danger-soft: rgba(248,113,113,0.12);
-  --ap-marker: #ff5fa2; --ap-marker-soft: rgba(255,95,162,0.12);
-  /* The race sheet's time-source colours (backup, button, keyed in). */
-  --k-backup: #4a3a0c; --k-button: #33285c; --k-hand: #4a1430;
   --ap-shadow-pop: 0 8px 24px rgba(0,0,0,0.45);
   color-scheme: dark;
 }
@@ -34,13 +33,11 @@
   --ap-line-100: #e6e9ee; --ap-line-200: #cbd1da;
   --ap-ink: #0f1720; --ap-ink-muted: #556070; --ap-ink-subtle: #6b7584;
   --ap-action: #0f1720; --ap-action-ink: #ffffff; --ap-focus: #0369a1;
-  --ap-amber: #b45309; --ap-amber-soft: rgba(180,83,9,0.14);
+  --ap-amber: #b45309; --ap-amber-soft: #fdf0d9;
   --ap-violet: #6d28d9; --ap-violet-soft: rgba(109,40,217,0.16);
   --ap-blue: #0369a1; --ap-blue-soft: rgba(3,105,161,0.09);
   --ap-success: #15803d; --ap-success-soft: rgba(21,128,61,0.10);
   --ap-danger: #b91c1c; --ap-danger-soft: rgba(185,28,28,0.08);
-  --ap-marker: #c2185b; --ap-marker-soft: rgba(194,24,91,0.08);
-  --k-backup: #fff1cf; --k-button: #ece4ff; --k-hand: #ffe3ee;
   --ap-shadow-pop: 0 8px 24px rgba(15,23,32,0.10);
   color-scheme: light;
 }
@@ -78,7 +75,8 @@ button, .btn {
 @media (max-width: 640px) { button, .btn { min-height: 44px; } }
 button:hover { border-color: var(--ap-ink-subtle); }
 button.on, .btn.on { background: var(--ap-action); color: var(--ap-action-ink); border-color: var(--ap-action); font-weight: 600; }
-button.stop { background: #c62828; border-color: #c62828; color: #fff; }
+button.stop { background: transparent; border-color: var(--ap-danger); color: var(--ap-danger); }
+button.stop:hover { background: var(--ap-danger-soft); border-color: var(--ap-danger); }
 button:disabled { opacity: .45; cursor: default; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--ap-focus); outline-offset: 2px; }
 input, select, textarea {
@@ -150,30 +148,30 @@ button.big { min-height: 52px; font-size: 16px; }
 .dot { width: 8px; height: 8px; border-radius: 4px; display: inline-block; flex: none; }
 
 /* The run sheet */
+.sheet { background: var(--ap-bg-100); }
 .rs { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; }
-.rs th, .rs td { border-bottom: 1px solid var(--ap-line-100); padding: 7px 10px; text-align: left; font-size: 14px; white-space: nowrap; }
-.rs thead th { position: sticky; top: 0; z-index: 1; background: var(--ap-bg-100); font: 600 11px/1.1 var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--ap-ink-muted); }
-.rs thead tr.gn th { top: 27px; }
+.rs th, .rs td { border-bottom: 1px solid var(--ap-line-100); padding: 0 10px; height: 44px; text-align: left; font-size: 14px; white-space: nowrap; vertical-align: middle; }
+.rs tbody tr:last-child th, .rs tbody tr:last-child td { border-bottom: 0; }
+.rs thead th { position: sticky; top: 0; z-index: 1; height: 30px; padding-top: 6px; padding-bottom: 2px; background: var(--ap-bg-100); font: 600 12px/1.1 var(--font-sans); color: var(--ap-ink-muted); }
+.rs thead tr.gn th { top: 30px; height: 24px; padding-top: 0; }
+.rs thead th[rowspan] { height: 54px; }
 .rs thead th.sec { text-align: center; text-transform: none; letter-spacing: .02em; }
 .rs .r { text-align: right; }
 .rs tr.on td, .rs tr.on th { background: var(--ap-bg-100); }
 .rs tr.out td, .rs tr.out th { color: var(--ap-ink-subtle); }
-.rs tr.drop-above th, .rs tr.drop-above td { box-shadow: inset 0 2px 0 var(--ap-marker); }
+.rs tr.drop-above th, .rs tr.drop-above td { box-shadow: inset 0 2px 0 var(--ap-ink); }
 .rs th.bib { font: 600 14px var(--font-mono); cursor: grab; user-select: none; }
 .rs td.t { min-width: 118px; cursor: pointer; position: relative; }
 .rs td.t.sched { color: var(--ap-ink-subtle); }
-.rs td.t.k-backup { background: var(--k-backup); }
-.rs td.t.k-button { background: var(--k-button); }
-.rs td.t.k-hand { background: var(--k-hand); }
-.rs td.t.next { box-shadow: inset 0 0 0 2px var(--ap-marker); background: var(--ap-marker-soft); }
-.rs td.t.next::after { content: 'next'; position: absolute; top: 2px; right: 4px; font: 600 9px var(--font-sans); color: var(--ap-marker); text-transform: uppercase; letter-spacing: .06em; }
-.rs td.t.paused { box-shadow: inset 0 0 0 2px var(--ap-marker); background: repeating-linear-gradient(135deg, transparent 0 6px, var(--ap-marker-soft) 6px 12px); }
-.rs td.t.paused::after { content: 'paused'; position: absolute; top: 2px; right: 4px; font: 600 9px var(--font-sans); color: var(--ap-marker); text-transform: uppercase; }
+.src { font: 400 12px var(--font-sans); color: var(--ap-ink-muted); }
+/* Where the next time lands: a green outlined label (paused: amber, dashed). */
+.mk { display: inline-block; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--ap-success); color: var(--ap-success); background: var(--ap-success-soft); font: 600 13px var(--font-sans); }
+.mk.paused { border: 1px dashed var(--ap-amber); color: var(--ap-amber); background: var(--ap-amber-soft); }
 .rs td.t.cleared { color: var(--ap-ink-subtle); }
 .rs td.t.sel { outline: 2px solid var(--ap-focus); outline-offset: -2px; }
 .rs td.just, .rs td.just.t { box-shadow: inset 0 0 0 1px var(--ap-blue); background-color: var(--ap-blue-soft); }
 .rs td.dragover { outline: 2px dashed var(--ap-ink); outline-offset: -3px; }
-.rs td.gc { padding: 4px 1px; text-align: center; cursor: pointer; }
+.rs td.gc { padding: 0 1px; text-align: center; cursor: pointer; line-height: 0; }
 .rs td.gc.first, .rs th.first { padding-left: 9px; border-left: 1px solid var(--ap-line-200); }
 .rs td.gc.last, .rs th.last { padding-right: 9px; }
 .rs th.gh { padding: 6px 1px; text-align: center; font: 600 11px var(--font-mono); color: var(--ap-ink); letter-spacing: 0; }
@@ -183,13 +181,13 @@ button.big { min-height: 52px; font-size: 16px; }
 .rs tbody th, .rs tbody td { background-clip: padding-box; }
 
 /* Penalty chips: 0 a quiet dot, 2 amber, 50 solid red, not judged an outline, outstanding violet, a split ring. */
-.g { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 5px; font: 600 10px/1 var(--font-mono); box-sizing: border-box; border: 1px dashed var(--ap-line-200); color: var(--ap-ink-subtle); }
+.g { display: inline-flex; vertical-align: middle; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 5px; font: 600 10px/1 var(--font-mono); box-sizing: border-box; border: 1px dashed var(--ap-line-200); color: var(--ap-ink-subtle); }
 .g.z { border: 1px solid var(--ap-line-100); background: var(--ap-bg-100); }
 .g.z::after { content: ''; width: 4px; height: 4px; border-radius: 2px; background: var(--ap-ink-subtle); }
 .g.t { border: 1px solid var(--ap-amber); background: var(--ap-amber-soft); color: var(--ap-amber); }
 .g.m { border: 1px solid var(--ap-danger); background: var(--ap-danger); color: var(--ap-bg-000); font-weight: 700; }
 .g.o { border: 1px solid var(--ap-violet); background: var(--ap-violet-soft); }
-.g.q { box-shadow: 0 0 0 2px var(--ap-bg-000), 0 0 0 3px var(--ap-violet); }
+.g.q { outline: 2px solid var(--ap-violet); outline-offset: 1px; }
 .g.mine { text-decoration: underline; }
 
 .cl { display: inline-block; padding: 1px 7px; border-radius: 6px; background: var(--ap-bg-200); border: 1px solid var(--ap-line-200); font: 600 12px var(--font-mono); }
@@ -200,7 +198,7 @@ button.big { min-height: 52px; font-size: 16px; }
 
 /* The on-course strip */
 .boat { background: var(--ap-bg-100); border: 1px solid var(--ap-line-100); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.boat .k { font-size: 12px; color: var(--ap-ink-muted); text-transform: uppercase; letter-spacing: .06em; }
+.boat .k { font-size: 13px; color: var(--ap-ink-muted); }
 .boat .big { font: 600 28px/1 var(--font-mono); font-variant-numeric: tabular-nums; }
 .boat .who { font: 700 20px/1.15 var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .boat .g { width: 18px; height: 18px; font-size: 9px; }
@@ -226,12 +224,14 @@ dialog h2 { margin: 0 0 10px; font: 600 20px var(--font-display); }
 .rec.between { border-color: var(--ap-success); }
 .rec.cur { background: var(--ap-bg-200); }
 .rec .ch { font: 500 13px var(--font-mono); min-height: 30px; padding: 0 8px; }
-.rec .ch.backup { border-color: var(--ap-amber); }
-.rec .ch.button { border-color: var(--ap-violet); }
 .rec .ch.used { box-shadow: inset 0 0 0 2px var(--ap-ink); }
-.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--ap-ink-muted); align-items: center; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--ap-ink-muted); align-items: center; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
-.sw { display: inline-block; width: 16px; height: 16px; border-radius: 4px; border: 1px solid var(--ap-line-200); }
+
+/* A warning over the run sheet (an uploader offline) */
+.warnbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 12px; border: 1px solid var(--ap-amber); background: var(--ap-amber-soft); font-size: 14px; line-height: 1.45; }
+.warnbar.bad { border-color: var(--ap-danger); background: var(--ap-danger-soft); }
+.warnbar .btn { color: var(--ap-ink); }
 
 /* Starting a hosted app that went to sleep. */
 .waking { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--ap-bg-000, #0d1117) 88%, transparent); }
