@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageFor, CLASS_LIST, crewOf, describeRule, eligible, eligibleClasses, suggestClasses, templateFor } from './classes.js';
+import { ageFor, boatsOfRaces, CLASS_LIST, crewOf, describeRule, eligible, eligibleClasses, sexOfRaces, suggestClasses, templateFor } from './classes.js';
 
 const t = (name: string) => templateFor(name)!;
 
@@ -64,6 +64,20 @@ describe('suggesting a class', () => {
     // Into masters at 35 (born 1992, racing in 2027), unless they raced senior K1W last time.
     expect(suggestClasses(event, { birthDate: '1992-05-01', sex: 'women' }, '2027-03-07', [{ name: '', boat: 'K1' }]).map((c) => c.name)).toEqual(['K1W Masters']);
     expect(suggestClasses(event, { birthDate: '1992-05-01', sex: 'women' }, '2027-03-07', [{ name: 'K1W', boat: 'K1' }]).map((c) => c.name)).toEqual(['K1W']);
+  });
+  it('follows the boats they usually race, even the first time', () => {
+    expect(suggestClasses(event, girl, '2027-03-07', [], ['K1W']).map((c) => c.name)).toEqual(['K1W U16']);
+    expect(suggestClasses(event, girl, '2027-03-07', [], ['K1W', 'C1W']).map((c) => c.name)).toEqual(['K1W U16', 'C1W Junior']);
+    // Raced C1 last time but no longer ticks it: only K1, and last time's K1 class where it still fits.
+    const last = [{ name: 'K1 Open', boat: 'K1' }, { name: 'C1W Junior', boat: 'C1' }];
+    expect(suggestClasses(event, girl, '2027-03-07', last, ['K1W']).map((c) => c.name)).toEqual(['K1 Open']);
+  });
+  it('works out women\'s or men\'s classes from what they race', () => {
+    expect(sexOfRaces(['K1M', 'C1M'])).toBe('men');
+    expect(sexOfRaces(['K1W', 'C2X'])).toBe('women');
+    expect(sexOfRaces(['C2X'])).toBeNull();
+    expect(() => sexOfRaces(['K1W', 'C1M'])).toThrow(/not both/);
+    expect(boatsOfRaces(['C2X', 'K1M', 'C1M'])).toEqual(['K1', 'C1', 'C2']);
   });
   it('suggests nothing for a boat the event doesn\'t offer them', () => {
     expect(suggestClasses(event, { birthDate: '1990-01-01', sex: 'men' }, '2027-03-07', [{ name: 'C1M', boat: 'C1' }])).toEqual([]);

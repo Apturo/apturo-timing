@@ -5,37 +5,57 @@
  */
 import { privacyLink } from './privacy.js';
 import { type MyPaddler, shownName } from '@apturo-timing/slalom-client';
+import { RACES } from '@apturo-timing/slalom-rules';
 import { $, app, esc, shell } from './shell.js';
 
-const SEX = { women: "Women's classes", men: "Men's classes" } as const;
+const raceLabel = (code: string) => RACES.find((r) => r.code === code)?.label ?? code;
 
 function form(p: Partial<MyPaddler>, first: boolean): string {
   const v = (x: unknown) => esc(x ?? '');
   return `<label>Name<input name="name" required maxlength="60" autocomplete="${first ? 'name' : 'off'}" value="${v(p.name)}"></label>
-    <div class="flex flex-wrap gap-3">
-      <label>Date of birth<input name="birthDate" type="date" required value="${v(p.birthDate)}"></label>
-      <label>Races in<select name="sex" required>${p.sex ? '' : '<option value="">Choose…</option>'}${(['women', 'men'] as const).map((s) => `<option value="${s}"${p.sex === s ? ' selected' : ''}>${SEX[s]}</option>`).join('')}</select></label>
-    </div>
+    <label>Date of birth<input name="birthDate" type="date" required value="${v(p.birthDate)}"></label>
+    <fieldset class="flex flex-col gap-1"><legend class="text-sm text-muted">Usually races <span class="q">(most tick one)</span></legend>
+      <div class="grid grid-cols-2 gap-x-6 gap-y-1">${RACES.map((r) => `<label class="check"><input type="checkbox" name="races" value="${r.code}" data-sex="${r.sex ?? ''}"${p.races?.includes(r.code) ? ' checked' : ''}> ${esc(r.label)}</label>`).join('')}</div>
+    </fieldset>
     <label>Club<input name="club" maxlength="60" value="${v(p.club)}" placeholder="Optional"></label>
     <fieldset class="flex flex-col gap-1"><legend class="text-sm text-muted">Name on public lists and results</legend>
       <label class="check"><input type="radio" name="showAs" value="full"${p.showAs !== 'initial' ? ' checked' : ''}> In full</label>
       <label class="check"><input type="radio" name="showAs" value="initial"${p.showAs === 'initial' ? ' checked' : ''}> First name and initial <span class="q" data-eg></span></label>
     </fieldset>
     <label class="check"><input type="checkbox" name="self"${p.self || first ? ' checked' : ''}> This is me</label>
-    <p class="q">The date of birth is only for suggesting classes (age groups go by the year you were born). Organisers never see it. ${privacyLink('Privacy')}</p>`;
+    <p class="q">Each event suggests the class that fits their age in these boats (K1M U16, K1M Junior…); they can still enter others. The date of birth is only for that (age groups go by the year you were born). Organisers never see it. ${privacyLink('Privacy')}</p>`;
 }
 
 function read(f: HTMLFormElement) {
   const el = (n: string) => f.elements.namedItem(n) as HTMLInputElement;
   return {
-    name: el('name').value.trim(), birthDate: el('birthDate').value, sex: el('sex').value as 'women' | 'men',
+    name: el('name').value.trim(), birthDate: el('birthDate').value,
+    races: [...f.querySelectorAll<HTMLInputElement>('input[name=races]:checked')].map((i) => i.value) as ('K1W' | 'K1M' | 'C1W' | 'C1M' | 'C2X')[],
     club: el('club').value.trim(), showAs: (f.querySelector<HTMLInputElement>('input[name=showAs]:checked')?.value ?? 'full') as 'full' | 'initial',
     self: el('self').checked,
   };
 }
 
+/** Ticking a women's class unticks the men's ones and the other way round: never both. */
+function oneSex(): void {
+  const f = $<HTMLFormElement>('dlgF');
+  f.addEventListener('change', (ev) => {
+    const t = ev.target as HTMLInputElement;
+    if (t.name !== 'races' || !t.checked || !t.dataset.sex) return;
+    for (const i of f.querySelectorAll<HTMLInputElement>('input[name=races]')) if (i.dataset.sex && i.dataset.sex !== t.dataset.sex) i.checked = false;
+  });
+}
+
+/** Nothing ticked: say so and keep the dialog open. */
+function noRaces(f: HTMLFormElement): boolean {
+  if (f.querySelector('input[name=races]:checked')) return false;
+  shell.note('Tick what they usually race: K1 men, C1 women…', true);
+  return true;
+}
+
 /** The example beside "First name and initial", from what's typed. */
 function liveExample(): void {
+  oneSex();
   const f = $<HTMLFormElement>('dlgF'), eg = f.querySelector<HTMLElement>('[data-eg]'), name = f.elements.namedItem('name') as HTMLInputElement | null;
   if (!eg || !name) return;
   const show = () => { eg.textContent = name.value.trim().includes(' ') ? `(${shownName(name.value, 'initial')})` : ''; };
@@ -67,7 +87,7 @@ export async function paddlersPage(): Promise<void> {
     <div class="panel flex flex-col gap-2">
       ${list.length ? list.map((p) => `<div class="flex flex-wrap items-center gap-3 border-b border-line py-2 last:border-0">
         <div class="flex-1"><b>${esc(p.name)}</b>${p.self ? ' <span class="q">(you)</span>' : ''}
-          <div class="q">${esc([p.sex ? SEX[p.sex] : '', p.birthDate ? `age ${age(p.birthDate)}` : '', p.club, p.showAs === 'initial' ? `shown as ${shownName(p.name, 'initial')}` : ''].filter(Boolean).join(' · '))}</div></div>
+          <div class="q">${p.races.length ? '' : '<span class="text-danger">Tick what they race (Change) </span>'}${esc([p.races.map(raceLabel).join(', '), p.birthDate ? `age ${age(p.birthDate)}` : '', p.club, p.showAs === 'initial' ? `shown as ${shownName(p.name, 'initial')}` : ''].filter(Boolean).join(' · '))}</div></div>
         <button data-edit="${p.id}">Change</button>
         ${p.self ? '' : `<button data-give="${p.id}" title="For a child old enough to have their own Apturo account">Move to their own account…</button>`}
         <button data-del="${p.id}">Delete</button></div>`).join('')
@@ -78,6 +98,7 @@ export async function paddlersPage(): Promise<void> {
   document.getElementById('backTo')?.addEventListener('click', () => sessionStorage.removeItem('backTo'));
   const add = () => {
     shell.dialog(list.length ? 'Add a paddler' : 'Add yourself', form({}, !hasSelf), 'Add', async (f) => {
+      if (noRaces(f)) return false;
       try { await shell.api().addPaddler(read(f)); shell.note('Added.'); void paddlersPage(); }
       catch (e) { if (!shell.signedOut(e)) shell.note(shell.errText(e), true); return false; }
     });
@@ -95,6 +116,7 @@ export async function paddlersPage(): Promise<void> {
   for (const b of app().querySelectorAll<HTMLButtonElement>('[data-edit]')) b.onclick = () => {
     const p = list.find((x) => x.id === b.dataset.edit)!;
     shell.dialog(`Change ${p.name}`, form(p, false), 'Save', async (f) => {
+      if (noRaces(f)) return false;
       try { await shell.api().updatePaddler(p.id, { ...read(f), version: p.version }); shell.note('Saved.'); void paddlersPage(); }
       catch (e) { if (!shell.signedOut(e)) { shell.note(shell.errText(e), true); void paddlersPage(); } }
     });

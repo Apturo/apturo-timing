@@ -12,7 +12,7 @@ beforeAll(async () => {
 });
 afterAll(async () => net?.close());
 
-const me = (name: string, birthDate: string, sex: 'women' | 'men', more: Record<string, unknown> = {}) => ({ name, birthDate, sex, club: 'Hutt', ...more });
+const me = (name: string, birthDate: string, sex: 'women' | 'men', more: Record<string, unknown> = {}) => ({ name, birthDate, races: [sex === 'women' ? 'K1W' : 'K1M'], club: 'Hutt', ...more });
 
 describe('your paddlers', () => {
   it('registers you and your children once, with a date of birth, and only you see them', async () => {
@@ -27,6 +27,14 @@ describe('your paddlers', () => {
     // Someone else's paddler is as if it didn't exist; a date of birth in the future is refused.
     expect((await kid.api('PUT', `/v1/me/paddlers/${child.json.id}`, { ...me('X', '2012-06-01', 'women'), version: 1 })).status).toBe(404);
     expect((await mum.api('POST', '/v1/me/paddlers', me('Baby', '2999-01-01', 'men'))).status).toBe(400);
+    // What they race: one or more, never both women's and men's; women's or men's classes follow from it.
+    const two = await mum.api('POST', '/v1/me/paddlers', me('Mere Ngata', '2010-03-01', 'women', { races: ['K1W', 'C2X', 'K1W'] }));
+    expect(two.json).toMatchObject({ races: ['K1W', 'C2X'], sex: 'women' });
+    const rua = await mum.api('POST', '/v1/me/paddlers', me('Rua', '2010-03-01', 'men', { races: ['C2X'] }));
+    expect(rua.json).toMatchObject({ races: ['C2X'], sex: null });
+    expect((await mum.api('POST', '/v1/me/paddlers', me('Both', '2010-03-01', 'men', { races: ['K1W', 'C1M'] }))).status).toBe(400);
+    expect((await mum.api('POST', '/v1/me/paddlers', me('None', '2010-03-01', 'men', { races: [] }))).status).toBe(400);
+    for (const id of [two.json.id, rua.json.id]) await mum.api('DELETE', `/v1/me/paddlers/${id}`);
     // Signed out: no paddlers.
     expect((await new (mum.constructor as any)(net).api('GET', '/v1/me/paddlers')).status).toBe(401);
   });

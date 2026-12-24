@@ -152,7 +152,10 @@ export const MyPaddler = z.object({
   name: z.string(),
   club: z.string(),
   birthDate: z.string().nullable(),
+  /** Women's or men's classes, from what they race (null: only mixed). */
   sex: Sex.nullable(),
+  /** What they usually race (K1W, K1M, C1W, C1M, C2X); empty for paddlers added before it was asked. */
+  races: z.array(z.string()),
   showAs: ShowAs,
   /** You yourself, rather than your child. */
   self: z.boolean(),
@@ -166,7 +169,10 @@ export const PaddlerRequest = z.object({
   name: z.string().trim().min(1).max(60),
   club: Text(60).default(''),
   birthDate: BirthDate,
-  sex: Sex,
+  /** What they usually race: K1W, K1M, C1W, C1M or C2X, one or more, not both women's and men's. */
+  races: z.array(z.enum(['K1W', 'K1M', 'C1W', 'C1M', 'C2X'])).min(1, 'Tick what they usually race').max(5)
+    .refine((r) => !(r.some((c) => c.endsWith('W')) && r.some((c) => c.endsWith('M'))), { message: 'Tick women\'s or men\'s classes, not both.' })
+    .transform((r) => [...new Set(r)]),
   showAs: ShowAs.default('full'),
   self: z.boolean().default(false),
 });

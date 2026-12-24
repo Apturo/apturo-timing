@@ -121,8 +121,10 @@ export const paddlers = slalom.table('paddlers', {
   /** Registered: the account that manages them (theirs, or a parent's). */
   personId: uuid('person_id').references(() => people.id, { onDelete: 'set null' }),
   birthDate: date('birth_date', { mode: 'string' }),
-  /** Races in women's or men's classes. */
+  /** Races in women's or men's classes (from `races`; null: only mixed, or not said). */
   sex: text('sex').$type<'women' | 'men'>(),
+  /** Registered: what they usually race (K1W, K1M, C1W, C1M, C2X), for suggesting classes. */
+  races: text('races').array().notNull().default(sql`'{}'::text[]`),
   /** How their name is shown in public: in full, or first name and initial. */
   showAs: text('show_as').$type<'full' | 'initial'>().notNull().default('full'),
   /** The account holder themself (at most one per account), rather than their child. */
