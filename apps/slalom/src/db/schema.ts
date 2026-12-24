@@ -60,6 +60,11 @@ export const events = slalom.table('events', {
   entriesCloseAt: ts('entries_close_at'),
   /** A junior race, say: the public page shows how many have entered each class, and bibs, clubs and classes only, never names. */
   hideNames: boolean('hide_names').notNull().default(false),
+  /** The set made from the entries (late entries are added to it), and when its start list went on the event page. */
+  entriesSetId: uuid('entries_set_id'),
+  startListPublishedAt: ts('start_list_published_at'),
+  /** When paddlers were emailed that the start list is out (once). */
+  startListNoticedAt: ts('start_list_noticed_at'),
 }, (t) => [uniqueIndex('events_slug_idx').on(t.slug)]);
 
 /**
@@ -377,6 +382,8 @@ export const entries = slalom.table('entries', {
   withdrawnAt: ts('withdrawn_at'),
   withdrawnBy: text('withdrawn_by'),
   version: v('version'),
+  /** Their run on the start list made from the entries. */
+  runId: uuid('run_id').references(() => runs.id, { onDelete: 'set null' }),
 }, (t) => [
   index('entries_event_idx').on(t.eventId, t.classId), index('entries_paddler_idx').on(t.paddlerId),
   uniqueIndex('entries_once_idx').on(t.classId, t.paddlerId).where(sql`${t.withdrawnAt} is null`),

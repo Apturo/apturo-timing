@@ -4,7 +4,7 @@ import {
   Run, RunSet, SlalomClass, type TimeCell, TimesResponse, TimingPoint, UndoResponse,
 } from './schemas.js';
 import type { z } from 'zod';
-import { type AddEntryRequest, type ChangeEntryRequest, type EnterRequest, EventPage, type EventPageRequest, MyPaddler, OrganiserEntries, OrganiserEntry, YourEntries, type PaddlerRequest, PublicEvent, PublicEvents, TransferCode, type UpdatePaddlerRequest } from './entries.js';
+import { LatePlace, MadeStartList, StartListPreview, type StartListRequest, type AddEntryRequest, type ChangeEntryRequest, type EnterRequest, EventPage, type EventPageRequest, MyPaddler, OrganiserEntries, OrganiserEntry, YourEntries, type PaddlerRequest, PublicEvent, PublicEvents, TransferCode, type UpdatePaddlerRequest } from './entries.js';
 
 export class SlalomError extends Error {
   constructor(readonly status: number, readonly body: unknown) {
@@ -135,6 +135,24 @@ export class SlalomClient {
   async addEntry(eventId: string, req: AddEntryRequest): Promise<OrganiserEntry> { return OrganiserEntry.parse(await this.request('POST', `/v1/events/${eventId}/entries`, req)); }
   async changeEntry(eventId: string, entryId: string, req: ChangeEntryRequest): Promise<OrganiserEntry> {
     return OrganiserEntry.parse(await this.request('PATCH', `/v1/events/${eventId}/entries/${entryId}`, req));
+  }
+
+  // ---------- the start list from the entries ----------
+
+  async previewStartList(eventId: string, req: StartListRequest): Promise<StartListPreview> {
+    return StartListPreview.parse(await this.request('POST', `/v1/events/${eventId}/start-list/preview`, req));
+  }
+  /** Make a new set whose start list is the entries (once per event). */
+  async makeStartList(eventId: string, req: StartListRequest): Promise<MadeStartList> {
+    return MadeStartList.parse(await this.request('POST', `/v1/events/${eventId}/start-list`, req));
+  }
+  /** Put a late entry on the start list: after its class's last start, with the next bib. */
+  async placeLate(eventId: string, entryId: string): Promise<LatePlace> {
+    return LatePlace.parse(await this.request('POST', `/v1/events/${eventId}/entries/${entryId}/place`, {}));
+  }
+  /** Put the start list on the event page (and email everyone entered, the first time), or take it off. */
+  async publishStartList(eventId: string, published: boolean): Promise<void> {
+    await this.request('POST', `/v1/events/${eventId}/start-list/publish`, { published });
   }
 
   // ---------- your paddlers (network mode) ----------

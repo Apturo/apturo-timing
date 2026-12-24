@@ -73,7 +73,7 @@ export interface Network {
 export async function startNetwork(env: Record<string, string> = {}): Promise<Network> {
   const port = await freePort();
   const ledgerUrl = `http://127.0.0.1:${port}`;
-  const ledger = await startTestLedger({ LEDGER_MODE: 'network', PUBLIC_URL: ledgerUrl, PORT: String(port), SIGNUP: 'open', LEDGER_ADMIN_TOKEN: 'test-admin-token-' + randomUUID() });
+  const ledger = await startTestLedger({ LEDGER_MODE: 'network', PUBLIC_URL: ledgerUrl, PORT: String(port), SIGNUP: 'open', LEDGER_ADMIN_TOKEN: 'test-admin-token-' + randomUUID(), DATABASE_POOL_MAX: '4' });
   const net = { ledger, ledgerUrl } as Network;
   const op = new Browser(net, ledgerUrl);
   const setup = new URL((await ledger.app.get(AuthService).createSetupLink()).url).hash.split('/').pop()!;

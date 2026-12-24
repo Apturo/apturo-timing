@@ -121,6 +121,11 @@ export const PublicEvent = z.object({
   classes: z.array(PublicClass),
   /** The person looking, if they're on the event: the run sheet's link is for them. */
   you: z.object({ role: z.enum(['lead', 'official']).nullable() }).nullable(),
+  /** The published start list, in start order; names are null when the event hides them. */
+  startList: z.object({
+    setName: z.string(),
+    rows: z.array(z.object({ bib: z.string(), name: z.string().nullable(), club: z.string(), className: z.string(), sched: z.string() })),
+  }).nullable().default(null),
 });
 export type PublicEvent = z.infer<typeof PublicEvent>;
 
@@ -221,9 +226,15 @@ export const OrganiserEntry = z.object({
   withdrawnAt: z.string().nullable(),
   withdrawnBy: z.string().nullable(),
   version: z.int(),
+  /** Their place on the start list made from the entries. */
+  run: z.object({ id: z.string(), bib: z.string(), sched: z.string() }).nullable().default(null),
 });
 export type OrganiserEntry = z.infer<typeof OrganiserEntry>;
-export const OrganiserEntries = z.object({ entries: Entries, list: z.array(OrganiserEntry) });
+
+/** The start list made from the entries: its set, and when it went on the event page. */
+export const EntriesStartList = z.object({ setId: z.string(), setName: z.string(), publishedAt: z.string().nullable() });
+export type EntriesStartList = z.infer<typeof EntriesStartList>;
+export const OrganiserEntries = z.object({ entries: Entries, list: z.array(OrganiserEntry), startList: EntriesStartList.nullable().default(null) });
 export type OrganiserEntries = z.infer<typeof OrganiserEntries>;
 
 /** An organiser enters someone: a name and class are enough (no account needed). */
@@ -242,3 +253,46 @@ export const ChangeEntryRequest = z.object({
   version: z.int().min(1),
 });
 export type ChangeEntryRequest = z.input<typeof ChangeEntryRequest>;
+
+// ---------- the start list from the entries ----------
+
+const Clock = z.string().trim().regex(/^(\d{1,2}:\d{2}(:\d{2})?)?$/, 'A start time looks like 10:00 or 10:00:30');
+
+/** How to make a set's start list from the entries. */
+export const StartListRequest = z.object({
+  /** The new set's name. */
+  setName: z.string().trim().min(1).max(40).default('Run 1'),
+  /** Classes in start order; entries in classes left out aren't on it. */
+  classOrder: z.array(Id).min(1).max(100),
+  /** Within each class: a draw, or the order people entered. */
+  order: z.enum(['draw', 'entered']).default('draw'),
+  /** The draw's seed: the same seed gives the same draw, so the preview is what's made. */
+  seed: z.int().min(0).max(2 ** 31),
+  firstBib: z.int().min(0).max(99999).default(1),
+  /** Bibs to skip, e.g. "7, 13, 20-25". */
+  skipBibs: Text(400).default(''),
+  /** Empty for no start times. */
+  firstStart: Clock.default(''),
+  /** Seconds between starts. */
+  interval: z.int().min(0).max(3600).default(60),
+  /** Extra seconds between classes. */
+  classGap: z.int().min(0).max(7200).default(0),
+  /** Warn when one paddler's starts are less than this many minutes apart. */
+  warnWithinMinutes: z.int().min(0).max(600).default(10),
+});
+export type StartListRequest = z.input<typeof StartListRequest>;
+
+export const StartListPreview = z.object({
+  rows: z.array(z.object({ entryId: z.string(), bib: z.string(), sched: z.string(), className: z.string(), name: z.string(), club: z.string() })),
+  warnings: z.array(z.object({ who: z.string(), text: z.string() })),
+  /** Entries in classes not in the order, left off. */
+  leftOut: z.int(),
+});
+export type StartListPreview = z.infer<typeof StartListPreview>;
+
+export const MadeStartList = z.object({ setId: z.string(), runs: z.int() });
+export type MadeStartList = z.infer<typeof MadeStartList>;
+
+/** A late entry's place: after the last start of its class, with the next bib; nobody else moves. */
+export const LatePlace = z.object({ runId: z.string(), bib: z.string(), sched: z.string(), clash: z.boolean() });
+export type LatePlace = z.infer<typeof LatePlace>;

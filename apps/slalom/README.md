@@ -72,6 +72,16 @@ The **entered list** on the public page shows names as each paddler chose (in fu
 
 API: `GET /v1/public/events/:slug/yours`, `POST /v1/public/events/:slug/entries`, `DELETE /v1/public/events/:slug/entries/:id`; `GET|POST /v1/events/:id/entries`, `PATCH /v1/events/:id/entries/:entry`.
 
+### The start list from the entries
+
+Once entries are in, a lead makes the first start list from them (**Make the start list…** on Entries, `#/events/<id>/start-list`), as a new set on the run sheet: the classes in start order (ticked and moved up or down), each class drawn or in the order people entered, the first bib and bibs to skip, the first start, the interval and an extra gap between classes. A live preview shows every start and warns when one paddler's starts are too close together (10 minutes by default: Ben Carter in K1M and C1M). The draw has a seed, so what's made is what was previewed. Registered paddlers go on it as copies (name, club, how their name is shown; never a date of birth); a C2 crew is one start-list paddler named for both. It's made once per event; change anything on the run sheet afterwards.
+
+A **late entry** goes on with **Add to start list**: after the last start of its class, with the next free bib, so nobody else's bib or start time moves. Its start time is the class's last plus the usual interval (the commonest gap within a class); the organiser is told when that isn't before the next class starts.
+
+**Put it on the event page** shows it there, live from the run sheet: bib, start time, class, name as each paddler chose it, club (no names when the event hides them). The first time, everyone who entered with an account is emailed their paddlers' bibs, classes and start times.
+
+API: `POST /v1/events/:id/start-list/preview`, `POST /v1/events/:id/start-list`, `POST /v1/events/:id/start-list/publish` (`{ published }`), `POST /v1/events/:id/entries/:entry/place`.
+
 ### How changes work
 
 Every value people can change is a **cell with its own version**: a run's bib, class, start time, run label, status, note and place in the start order each have one, and a competitor's name and club are their paddler's (so they change on all their runs). A change names the cell, the new value and the version you saw:

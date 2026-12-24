@@ -9,7 +9,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { z } from 'zod';
 import type { Person } from '../common/actor.js';
 import { DB, type Db } from '../db/db.module.js';
-import { classes, entries, events, paddlers } from '../db/schema.js';
+import { classes, entries, events, paddlers, runs, sets } from '../db/schema.js';
 import type { Tx } from '../race/cells.js';
 import { type EntryLine, Notices } from './notices.js';
 
@@ -206,27 +206,33 @@ export class EntriesService {
 
   // ---------- the organisers' side ----------
 
-  private organiserView = (r: { e: EntryRow; p: PaddlerRow; partnerName: string | null }): OrganiserEntry => ({
+  private organiserView = (r: { e: EntryRow; p: PaddlerRow; partnerName: string | null; run?: { id: string; bib: string; sched: string } | null }): OrganiserEntry => ({
+    run: r.run?.id ? { id: r.run.id, bib: r.run.bib, sched: r.run.sched } : null,
     id: r.e.id, classId: r.e.classId, paddlerId: r.e.paddlerId, name: r.p.name, club: r.p.club, partner: r.partnerName,
     account: r.p.eventId === null, byOrganiser: r.e.byOrganiser, late: r.e.late, enteredAt: r.e.enteredAt.toISOString(), enteredBy: r.e.enteredBy,
     withdrawnAt: r.e.withdrawnAt?.toISOString() ?? null, withdrawnBy: r.e.withdrawnBy, version: r.e.version,
   });
 
   private async one(db: Db | Tx, eventId: string, id: string): Promise<OrganiserEntry> {
-    const [r] = await db.select({ e: entries, p: paddlers, partnerName: partner.name }).from(entries)
-      .innerJoin(paddlers, eq(paddlers.id, entries.paddlerId)).leftJoin(partner, eq(partner.id, entries.partnerId))
+    const [r] = await db.select({ e: entries, p: paddlers, partnerName: partner.name, run: { id: runs.id, bib: runs.bib, sched: runs.sched } }).from(entries)
+      .innerJoin(paddlers, eq(paddlers.id, entries.paddlerId)).leftJoin(partner, eq(partner.id, entries.partnerId)).leftJoin(runs, eq(runs.id, entries.runId))
       .where(and(eq(entries.id, id), eq(entries.eventId, eventId)));
     if (!r) throw new NotFoundException('No such entry');
-    return this.organiserView(r);
+    return this.organiserView({ ...r, run: r.run?.id ? r.run as { id: string; bib: string; sched: string } : null });
   }
 
   /** Every entry of an event, withdrawn ones too, oldest first. Never a date of birth. */
   async list(eventId: string): Promise<OrganiserEntries> {
     const e = await this.event(this.db, eventId);
-    const rows = await this.db.select({ e: entries, p: paddlers, partnerName: partner.name }).from(entries)
-      .innerJoin(paddlers, eq(paddlers.id, entries.paddlerId)).leftJoin(partner, eq(partner.id, entries.partnerId))
+    const rows = await this.db.select({ e: entries, p: paddlers, partnerName: partner.name, run: { id: runs.id, bib: runs.bib, sched: runs.sched } }).from(entries)
+      .innerJoin(paddlers, eq(paddlers.id, entries.paddlerId)).leftJoin(partner, eq(partner.id, entries.partnerId)).leftJoin(runs, eq(runs.id, entries.runId))
       .where(eq(entries.eventId, eventId)).orderBy(asc(entries.enteredAt), asc(entries.id));
-    return { entries: { state: entriesState(e), closesAt: e.entriesCloseAt?.toISOString() ?? null }, list: rows.map(this.organiserView) };
+    const [s] = e.entriesSetId ? await this.db.select({ id: sets.id, name: sets.name }).from(sets).where(eq(sets.id, e.entriesSetId)) : [];
+    return {
+      entries: { state: entriesState(e), closesAt: e.entriesCloseAt?.toISOString() ?? null },
+      list: rows.map((r) => this.organiserView({ ...r, run: r.run?.id ? r.run as { id: string; bib: string; sched: string } : null })),
+      startList: s ? { setId: s.id, setName: s.name, publishedAt: e.startListPublishedAt?.toISOString() ?? null } : null,
+    };
   }
 
   /** An organiser enters someone with no account: a name and class are enough. Late after entries close; limits don't stop them. */

@@ -14,6 +14,7 @@ import {
 import { eventPageSettings } from './eventpage.js';
 import { entriesPage } from './entrieslist.js';
 import { paddlersPage } from './paddlers.js';
+import { startListPage } from './startlist.js';
 import { eventPage, eventsList, previewPage } from './public.js';
 import { shell } from './shell.js';
 
@@ -179,6 +180,8 @@ function route() {
   if (ep) { void eventPageSettings(ep[1]!); return; }
   const en = /^#\/events\/([0-9a-f-]{36})\/entries$/.exec(h);
   if (en) { void entriesPage(en[1]!); return; }
+  const sl = /^#\/events\/([0-9a-f-]{36})\/start-list$/.exec(h);
+  if (sl) { void startListPage(sl[1]!); return; }
   const m = /^#\/events\/([0-9a-f-]{36})(?:\/sets\/([0-9a-f-]{36}))?/.exec(location.hash);
   if (m) void openEvent(m[1]!, m[2] ?? null);
   else void eventsPage();
