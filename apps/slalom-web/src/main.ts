@@ -165,12 +165,14 @@ function route() {
   const dlg = $<HTMLDialogElement>('dlg');
   if (dlg.open) dlg.close();
   const h = location.hash;
-  const race = /^#\/events\/([0-9a-f-]{36})(?:\/(setup))?(?:\/sets\/([0-9a-f-]{36}))?$/.exec(h);
+  const race = /^#\/events\/([0-9a-f-]{36})(?:\/(setup)(?:\/(points|course|start-list|officials))?)?(?:\/sets\/([0-9a-f-]{36}))?$/.exec(h);
+  const part = (race?.[3] ?? 'points') as SetupPart;
   // The same race's run sheet and Setup: switch without fetching it again or dropping its live changes.
   if (race && ev && es && race[1] === evId && (mode === 'local' ? !!me : !!person)) {
     const wasSetup = showSetup;
     showSetup = race[2] === 'setup';
-    if (race[3] && ev.sets.some((s) => s.id === race[3])) viewSet = race[3];
+    if (showSetup && setupPart !== part) { setupPart = part; window.scrollTo(0, 0); }
+    if (race[4] && ev.sets.some((s) => s.id === race[4])) { if (viewSet !== race[4]) course = null; viewSet = race[4]; }
     if (wasSetup !== showSetup) { sel = null; if (showSetup) crewFor = ''; else freshLink = null; }
     render();
     if (wasSetup !== showSetup) window.scrollTo(0, 0);
@@ -199,7 +201,7 @@ function route() {
   if (en) { void entriesPage(en[1]!); return; }
   const sl = /^#\/events\/([0-9a-f-]{36})\/start-list$/.exec(h);
   if (sl) { void startListPage(sl[1]!); return; }
-  if (race) void openEvent(race[1]!, race[3] ?? null, race[2] === 'setup');
+  if (race) { setupPart = part; void openEvent(race[1]!, race[4] ?? null, race[2] === 'setup'); }
   else if (/^#\/events\/[0-9a-f-]{36}/.test(h)) location.replace(`#/events/${h.slice(9, 45)}`);
   else void eventsPage();
 }
@@ -631,7 +633,7 @@ function render() {
   document.title = `${e.name} · Apturo Slalom`;
   app.innerHTML = showSetup
     ? `<header class="appbar"><div class="wrap">${topBar()}${raceBar(ev, 'setup', true)}</div></header>
-      <main class="wrap flex flex-col gap-4 py-6">${tabs()}${setup(v)}</main>${footer()}`
+      <main class="wrap py-6">${setup(v)}</main>${footer()}`
     : `<header class="appbar"><div class="full">${topBar()}${raceBar(ev, 'run', true)}</div></header>
       <main class="full flex flex-col gap-4 py-5">
         ${tabs()}
@@ -651,7 +653,7 @@ function render() {
 
 function tabs(): string {
   if (!ev) return '';
-  return `<nav class="flex flex-wrap items-center gap-2" aria-label="Runs">${ev.sets.map((s) => `<a href="#/events/${evId}${showSetup ? '/setup' : ''}/sets/${s.id}" class="tab no-underline ${s.id === viewSet ? 'cur' : ''}">${s.id === ev!.event.liveSetId ? '<span class="dot" style="background:var(--ap-success)"></span>' : ''}${esc(s.name)}${s.id === ev!.event.liveSetId ? ' · live' : ''}</a>`).join('')}
+  return `<nav class="flex flex-wrap items-center gap-2" aria-label="Runs">${ev.sets.map((s) => `<a href="#/events/${evId}/sets/${s.id}" class="tab no-underline ${s.id === viewSet ? 'cur' : ''}">${s.id === ev!.event.liveSetId ? '<span class="dot" style="background:var(--ap-success)"></span>' : ''}${esc(s.name)}${s.id === ev!.event.liveSetId ? ' · live' : ''}</a>`).join('')}
     <button id="addSet" class="tab add">+ Run</button></nav>`;
 }
 
@@ -778,14 +780,119 @@ function legend(): string {
 
 // ---------- setup ----------
 
+type SetupPart = 'points' | 'course' | 'start-list' | 'officials';
+/** Which part of Setup is open. */
+let setupPart: SetupPart = 'points';
+
+/**
+ * Setup, on its own page: a side menu (timing points, the run's course and start list, officials)
+ * and the part chosen. Course and start list belong to one run, named in their heading, with the
+ * runs to switch between above them.
+ */
 function setup(v: View | null): string {
   if (!ev) return '';
   if (uploaders === null) void loadUploaders();
   if (sites === null) void loadSites();
-  const course = v ? `<form id="courseF" class="flex flex-col gap-2"><h3 class="font-semibold">${esc(v.set.name)}'s course</h3><div class="flex flex-wrap gap-3"><label class="f">Gates<input id="cGates" type="number" min="0" max="40" value="${v.set.gates.length}" style="width:90px"></label><label class="f grow">Sections<input id="cSecs" placeholder="1-4, 5-8, 9-12 (optional)" value="${esc(v.set.sections.map((s) => `${s.first}-${s.last}`).join(', '))}"></label></div><p class="q">Sections are the gates each judge can see. Leave blank for one.</p><div><button>Save course</button></div></form>` : '';
-  const paste = v ? `<form id="pasteF" class="flex flex-col gap-2"><h3 class="font-semibold">Add to ${esc(v.set.name)}'s start list</h3><p class="q">Paste from Excel with a header row: <b>Bib, Name, Club, Class, Start</b> (and Run for a label such as Rerun). Bibs are optional: boats without one are numbered after the highest bib. Lines already in the list are skipped. A paddler racing two classes is two lines.</p><textarea id="pasteT" placeholder="Bib	Name	Club	Class	Start&#10;11	Aroha Ngata	Hutt	K1W	10:12"></textarea><div><button class="on">Add</button></div></form>` : '';
-  const rest = `${course}${paste}${ev.classes.length ? `<div class="text-sm"><span class="q">Classes:</span> ${ev.classes.map((c) => `<span class="cl">${esc(c.name)}</span>`).join(' ')}</div>` : ''}${mode === 'network' ? peopleHtml() : ''}`;
-  return `${timingSetup()}${rest.trim() ? `<section class="panel flex flex-col gap-5" aria-label="Setup">${rest}</section>` : ''}`;
+  followFired();
+  if (setupPart === 'officials' && mode !== 'network') setupPart = 'points';
+  const body = setupPart === 'course' ? courseHtml(v)
+    : setupPart === 'start-list' ? startListHtml(v)
+      : setupPart === 'officials' ? `<div class="flex max-w-3xl flex-col gap-4"><h2 class="part-title">Officials</h2>${peopleHtml()}</div>`
+        : timingSetup();
+  return `<div class="setup">${setupNav(v)}<div class="spart">${body}</div></div>`;
+}
+
+function setupNav(v: View | null): string {
+  if (!ev) return '';
+  const all = ev.points.flatMap((p) => p.channels);
+  const left = all.filter((c) => !freshFire(c)).length;
+  const set = v?.set;
+  const sets = (k: SetupPart) => (k === 'course' || k === 'start-list') && viewSet ? `/sets/${viewSet}` : '';
+  const items: [SetupPart, string, string, string][] = [
+    ['points', 'Timing points', !ev.points.length ? 'None yet' : left ? `${left} channel${left === 1 ? '' : 's'} to check` : 'All channels checked', !ev.points.length || left ? 'attn' : 'ok'],
+    ['course', 'Course', set ? courseText(set.gates.length, Math.max(set.sections.length, set.gates.length ? 1 : 0)) : 'No runs yet', ''],
+    ['start-list', 'Start list', set ? `${v!.runs.length} boat${v!.runs.length === 1 ? '' : 's'} in ${set.name}` : 'No runs yet', ''],
+    ...(mode === 'network' ? [['officials', 'Officials', 'People and the officials\' link', ''] as [SetupPart, string, string, string]] : []),
+  ];
+  return `<nav class="snav" aria-label="Setup">${items.map(([k, label, sub, tone]) => `<a href="#/events/${evId}/setup/${k}${sets(k)}"${k === setupPart ? ' aria-current="true"' : ''}><b>${label}</b><span class="${tone}">${esc(sub)}</span></a>`).join('')}</nav>`;
+}
+
+const courseText = (gates: number, sections: number) => `${gates} gate${gates === 1 ? '' : 's'}${gates ? `, ${sections} section${sections === 1 ? '' : 's'}` : ''}`;
+
+/** The runs to choose between, for the parts that belong to one run, and adding one. */
+function runPicker(): string {
+  if (!ev) return '';
+  return `<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Which run">${ev.sets.map((x) => `<a href="#/events/${evId}/setup/${setupPart}/sets/${x.id}" class="tab no-underline${x.id === viewSet ? ' cur' : ''}"${x.id === viewSet ? ' aria-current="true"' : ''}>${x.id === ev!.event.liveSetId ? '<span class="dot" style="background:var(--ap-success)"></span>' : ''}${esc(x.name)}${x.id === ev!.event.liveSetId ? ' · live' : ''}</a>`).join('')}<button id="addSet" class="tab add">Add a run</button></div>`;
+}
+
+/** A course being changed and not saved yet (the gates and where sections start), for one run. */
+let course: { setId: string; n: number; cuts: number[] } | null = null;
+const MAX_GATES = 40;
+
+function savedCourse(set: RunSet) {
+  const n = set.gates.length;
+  return { n, cuts: set.sections.slice(1).map((x) => x.first).filter((g) => g > 1 && g <= n) };
+}
+function courseSections(n: number, cuts: number[]): { first: number; last: number }[] {
+  if (!n) return [];
+  const starts = [1, ...[...new Set(cuts)].filter((g) => g > 1 && g <= n).sort((a, b) => a - b)];
+  return starts.map((first, i) => ({ first, last: (starts[i + 1] ?? n + 1) - 1 }));
+}
+
+function courseHtml(v: View | null): string {
+  if (!v) return `<div class="flex flex-col gap-4"><h2 class="part-title">Course</h2><p class="q">No runs yet. Add one: each run has its own course and start list.</p><div><button id="addSet" class="on">Add a run</button></div></div>`;
+  const set = v.set;
+  const was = savedCourse(set);
+  const d = course?.setId === set.id ? course : { setId: set.id, ...was };
+  const secs = courseSections(d.n, d.cuts);
+  const changed = d.n !== was.n || JSON.stringify(courseSections(d.n, d.cuts)) !== JSON.stringify(courseSections(was.n, was.cuts));
+  const groups = secs.map((x, i) => `<div role="group" aria-label="Section ${i + 1}" class="csec"><span>Section ${i + 1}</span><div class="flex flex-wrap gap-1.5">${Array.from({ length: x.last - x.first + 1 }, (_, k) => {
+    const g = x.first + k;
+    const label = g === 1 ? 'Gate 1' : g === x.first ? `Gate ${g}: join to the section before` : `Gate ${g}: start a new section here`;
+    return `<button type="button" class="gbtn mono" data-cut="${g}" aria-label="${label}"${g === 1 ? ' disabled' : ''}>${g}</button>`;
+  }).join('')}</div></div>`).join('');
+  return `<div class="flex flex-col gap-4">${ev!.sets.length > 1 ? runPicker() : ''}
+    <div><h2 class="part-title">${esc(set.name)}'s course</h2><p class="text-muted">A section is the gates one judge can see. Tap a gate to start a new section there; tap it again to join them.</p></div>
+    <div class="panel flex flex-col gap-5">
+      <div class="flex flex-wrap items-center gap-3"><span class="font-semibold">Gates</span><button type="button" class="sq" data-gates="-1" aria-label="One gate fewer"${d.n ? '' : ' disabled'}>−</button><span class="mono text-[22px] font-semibold" aria-live="polite" style="min-width:44px;text-align:center">${d.n}</span><button type="button" class="sq" data-gates="1" aria-label="One gate more"${d.n >= MAX_GATES ? ' disabled' : ''}>+</button></div>
+      ${secs.length ? `<div class="flex flex-wrap gap-3.5">${groups}</div>` : '<p class="q">No gates: times only.</p>'}
+    </div>
+    <div class="flex flex-wrap items-center gap-3.5"><button id="courseSave" class="on"${changed ? '' : ' disabled'}>Save course</button>${changed ? '<button id="courseUndo">Put it back</button>' : ''}<span class="q">Judges' phones and the run sheet use these sections.</span></div>
+    ${ev!.sets.length > 1 ? '' : `<div>${runPicker()}</div>`}
+  </div>`;
+}
+
+function courseClick(b: HTMLElement): boolean {
+  const v = view();
+  if (!v) return false;
+  const was = savedCourse(v.set);
+  const d = course?.setId === v.set.id ? course : (course = { setId: v.set.id, ...was });
+  if (b.dataset.cut) {
+    const g = Number(b.dataset.cut);
+    if (g > 1) d.cuts = d.cuts.includes(g) ? d.cuts.filter((x) => x !== g) : [...d.cuts, g];
+  } else if (b.dataset.gates) {
+    d.n = Math.max(0, Math.min(MAX_GATES, d.n + Number(b.dataset.gates)));
+  } else if (b.id === 'courseUndo') {
+    course = null;
+  } else if (b.id === 'courseSave') {
+    const sections = courseSections(d.n, d.cuts);
+    void act([], (c) => c.setCourse(v.set.id, { gates: d.n, sections: sections.length > 1 ? sections : [] }, v.set.courseVersion), `${v.set.name}'s course saved.`)
+      .then((ok) => { if (ok) { course = null; render(); } });
+    return true;
+  } else return false;
+  render();
+  return true;
+}
+
+function startListHtml(v: View | null): string {
+  if (!v) return `<div class="flex flex-col gap-4"><h2 class="part-title">Start list</h2><p class="q">No runs yet. Add one: each run has its own course and start list.</p><div><button id="addSet" class="on">Add a run</button></div></div>`;
+  return `<div class="flex max-w-3xl flex-col gap-4">${runPicker()}
+    <form id="pasteF" class="flex flex-col gap-3"><h2 class="part-title">Add to ${esc(v.set.name)}'s start list</h2>
+      <p class="text-muted">${v.runs.length} boat${v.runs.length === 1 ? '' : 's'} in it now. Paste from Excel with a header row: <b>Bib, Name, Club, Class, Start</b> (and Run for a label such as Rerun). Bibs are optional: boats without one are numbered after the highest bib. Lines already in the list are skipped. A paddler racing two classes is two lines.</p>
+      <label class="f">Start list<textarea id="pasteT" placeholder="Bib	Name	Club	Class	Start&#10;11	Aroha Ngata	Hutt	K1W	10:12"></textarea></label>
+      <div><button class="on">Add</button></div></form>
+    ${ev!.classes.length ? `<div class="text-sm"><span class="q">Classes:</span> ${ev!.classes.map((c) => `<span class="cl">${esc(c.name)}</span>`).join(' ')}</div>` : ''}
+  </div>`;
 }
 
 // ---------- people (network mode) ----------
@@ -889,7 +996,15 @@ const CHECK_MS = 3 * 3600_000;
 const LISTEN_MS = 120_000;
 
 /** The timing point being added or edited in the side panel (null: nothing chosen yet). */
-interface Draft { pointId: string | null; role: PointRole; name: string; channels: Chan[] }
+interface Draft {
+  pointId: string | null; role: PointRole; name: string; channels: Chan[];
+  /** Asked for another channel: listen, and show the free ones, again. */
+  more: boolean;
+  /** A split: the timing point it comes after (null: where a new split goes, before the finish). */
+  after: string | null;
+}
+/** After a channel is caught, listen this much longer only: a backup firing with it is filled in too. */
+const WITH_MS = 3000;
 let td: Draft | null = null;
 /** Listening for fires (to fill the draft) until this time. */
 let armedUntil = 0;
@@ -924,7 +1039,7 @@ const nextRole = (): PointRole => (!ev?.points.some((p) => p.role === 'start') ?
 function startAdd(role: PointRole) {
   const keep = td && !td.pointId ? td.channels : [];
   const named = td && !td.pointId && td.name !== defaultName(td.role) ? td.name : defaultName(role);
-  td = { pointId: null, role, name: named, channels: keep };
+  td = { pointId: null, role, name: named, channels: keep, more: false, after: null };
   arm();
 }
 function arm() { armedUntil = Date.now() + LISTEN_MS; }
@@ -1000,7 +1115,8 @@ function onFired(fired: FiredResponse['fired']) {
     if (td.channels.some((c) => ck(c) === ck(f)) || td.channels.length >= MAX_CHANNELS) continue;
     td.channels.push({ uploaderId: f.uploaderId, channel: f.channel });
     added.push(`${KIND_LABEL[td.channels.length - 1]}: ${upName(f.uploaderId)} ${f.channel}`);
-    arm();
+    td.more = false;
+    armedUntil = Date.now() + WITH_MS;
   }
   if (added.length) note(`Got it. ${added.join('; ')}.`);
   if (changed) renderTiming();
@@ -1008,6 +1124,8 @@ function onFired(fired: FiredResponse['fired']) {
 
 /** Redraw just the timing section, keeping the focus and the caret where they were. */
 function renderTiming() {
+  const nav = document.querySelector('.snav');
+  if (nav && ev) nav.outerHTML = setupNav(view());
   const el = document.getElementById('timing');
   if (!el || !ev) return;
   const a = document.activeElement as HTMLInputElement | null;
@@ -1052,7 +1170,7 @@ function timingSetup(): string {
       <div class="tname"><b>${esc(p.name)}</b>${roleTag}</div>
       <div class="tchs"><div class="flex flex-wrap gap-2">${p.channels.map((c, i) => tchip(c, i)).join('') || '<span class="q">No channels yet</span>'}</div>
         ${p.channels.length ? `<div class="q">${ups}${last ? ` · last fired ${clockOf(last)}` : ''}</div>` : ''}</div>
-      <button type="button" class="tedit${editing ? ' on' : ''}" data-td-edit="${p.id}">${editing ? 'Editing' : 'Edit'}</button></li>`;
+      <button type="button" class="tedit" data-td-edit="${p.id}" aria-pressed="${editing}" aria-label="${editing ? 'Stop editing' : 'Edit'} ${esc(p.name)}">${editing ? 'Editing' : 'Edit'}</button></li>`;
   }).join('');
   const setups = (sites ?? []).filter((s) => s.configs.length);
   const fromSite = pts.length ? '' : sites === null ? '<p class="q">Looking for sites in the ledger…</p>' : setups.length
@@ -1063,43 +1181,66 @@ function timingSetup(): string {
     : `<p class="q">No timing points yet: a start and a finish, and any splits between them.</p>${fromSite}`;
   return `<section id="timing" class="tgrid" aria-label="Timing points">
     <div class="flex min-w-0 flex-col gap-4">
-      <div><h2 class="font-display text-[28px] font-bold leading-tight">Timing points</h2>${sub ? `<p class="text-muted">${sub}</p>` : ''}</div>
+      <div class="flex flex-wrap items-end gap-4"><div class="flex min-w-[260px] flex-1 flex-col gap-1"><h2 class="part-title">Timing points</h2>${sub ? `<p class="text-muted">${sub}</p>` : ''}</div>${td ? '' : '<button type="button" class="on" data-td-add>Add a timing point</button>'}</div>
       ${list}
     </div>
-    <aside class="flex min-w-0 flex-col gap-4">${panel()}${cards()}</aside>
+    <aside class="flex min-w-0 flex-col gap-4">${panel()}${!td || !td.channels.length || td.more ? cards(!!td) : ''}</aside>
   </section>`;
+}
+
+/** Where a split goes when it comes after a timing point: between it and the next one. */
+function positionAfter(afterId: string, selfId: string | null): number | null {
+  const pts = [...(ev?.points ?? [])].filter((p) => p.id !== selfId).sort((a, b) => a.position - b.position);
+  const i = pts.findIndex((p) => p.id === afterId);
+  if (i < 0) return null;
+  const a = pts[i]!, b = pts[i + 1];
+  return b ? (a.position + b.position) / 2 : a.position + 1;
+}
+/** The timing point a split comes after now (editing), or would by default (adding: before the first finish). */
+function afterNow(selfId: string | null): string | null {
+  const pts = [...(ev?.points ?? [])].sort((a, b) => a.position - b.position);
+  if (selfId) { const i = pts.findIndex((p) => p.id === selfId); return i > 0 ? pts[i - 1]!.id : null; }
+  const f = pts.findIndex((p) => p.role === 'finish');
+  return (f < 0 ? pts.at(-1) : pts[f - 1])?.id ?? null;
 }
 
 function panel(): string {
   const editing = td?.pointId ? ev?.points.find((p) => p.id === td!.pointId) : undefined;
   if (td?.pointId && !editing) td = null;
+  if (!td) return '';
   const has = (r: PointRole) => !!ev?.points.some((p) => p.role === r && p.id !== td?.pointId);
   const tabs = (['start', 'split', 'finish'] as PointRole[]).map((r) => {
     const set = !editing && r !== 'split' && has(r);
-    return `<button type="button" class="seg${td?.role === r ? ' cur' : ''}" data-td-role="${r}"${set ? ' title="This race has one already: add another only if you need it"' : ''}>${ROLE_NAME[r]}${set ? ' <span class="set">(set)</span>' : ''}</button>`;
+    return `<button type="button" class="seg${td?.role === r ? ' cur' : ''}" data-td-role="${r}" aria-pressed="${td?.role === r}"${set ? ' title="This race has one already: add another only if you need it"' : ''}>${ROLE_NAME[r]}${set ? ' <span class="set">(set)</span>' : ''}</button>`;
   }).join('');
-  const head = `<div class="flex items-center justify-between gap-3"><h3 class="font-display text-xl font-bold">${editing ? `Edit ${esc(editing.name)}` : 'Add a timing point'}</h3>${td ? '<button type="button" data-td-cancel>Cancel</button>' : ''}</div>`;
-  if (!td) {
-    return `<div class="panel tpanel flex flex-col gap-3">${head}<div class="segs">${tabs}</div><p class="q">Choose what to add, then make its channel fire (break the beam, press the button, cross the phone's line…), or pick a free channel below.</p></div>`;
-  }
+  const head = `<div class="flex items-center justify-between gap-3"><h3 class="font-display text-xl font-bold">${editing ? `Edit ${esc(editing.name)}` : 'Add a timing point'}</h3><button type="button" data-td-cancel>Cancel</button></div>`;
   const full = td.channels.length >= MAX_CHANNELS;
-  const listen = full ? ''
+  const listening = !full && (!td.channels.length || td.more);
+  const listen = !listening ? ''
     : armed()
-      ? `<div class="tlisten"><span class="pulse" aria-hidden="true"></span><b>${td.channels.length ? `Now its ${KIND_LABEL[td.channels.length]!.toLowerCase()} channel, if it has one` : 'Make it fire'}</b><span class="q">Break the beam, press the button or cross the phone's line. Listening to every uploader below. If a backup fires with it, both are filled in.</span></div>`
+      ? `<div class="tlisten" role="status"><span class="pulse" aria-hidden="true"></span><b>${td.channels.length ? `Make its ${KIND_LABEL[td.channels.length]!.toLowerCase()} channel fire` : 'Break the beam, press the button or cross the phone\'s line'}</b><span class="q">Listening to every uploader below. If a backup fires with it, both are filled in.</span></div>`
       : `<div class="tlisten off"><b>Not listening</b><span class="q">Nothing is picked up until you ask.</span><button type="button" data-td-listen>Listen for a channel</button></div>`;
   const chans = td.channels.length
-    ? `<div class="flex flex-wrap gap-2">${td.channels.map((c, i) => tchip(c, i, { remove: true })).join('')}</div><p class="q">${[...new Set(td.channels.map((c) => upName(c.uploaderId)))].map(esc).join(' + ')}. Main first; to change the order, take channels off and add them again.</p>`
+    ? `<div class="flex flex-col gap-2"><span class="lab">Channels</span>${td.channels.map((c, i) => `<div class="tdch"><div class="flex min-w-0 flex-1 flex-col gap-0.5"><span class="text-xs text-muted">${KIND_LABEL[Math.min(i, 2)]}</span><b class="truncate">${esc(upName(c.uploaderId))} <span class="mono">${esc(c.channel)}</span></b></div>${i > 0 ? `<button type="button" data-td-main="${esc(ck(c))}">Make main</button>` : ''}<button type="button" class="x" data-td-rm="${esc(ck(c))}" aria-label="Take ${esc(c.channel)} off">×</button></div>`).join('')}
+      ${!full && !td.more ? '<button type="button" data-td-more>Add another channel</button>' : ''}</div>`
     : '';
-  const changed = !!editing && (td.name.trim() !== editing.name || td.role !== editing.role || JSON.stringify(td.channels) !== JSON.stringify(editing.channels));
+  const changed = !!editing && (td.name.trim() !== editing.name || td.role !== editing.role || JSON.stringify(td.channels) !== JSON.stringify(editing.channels) || (td.role === 'split' && td.after !== afterNow(editing.id)));
+  const after = td.role === 'split' ? (() => {
+    const cur = td.after ?? afterNow(td.pointId);
+    const opts = [...(ev?.points ?? [])].sort((a, b) => a.position - b.position).filter((p) => p.id !== td!.pointId && p.role !== 'finish');
+    return opts.length ? `<div role="group" aria-label="Comes after" class="flex flex-col gap-2"><span class="lab">Comes after</span><div class="flex flex-wrap gap-2">${opts.map((p) => `<button type="button" class="seg${p.id === cur ? ' cur' : ''}" data-td-after="${p.id}" aria-pressed="${p.id === cur}">${esc(p.name)}</button>`).join('')}</div></div>` : '';
+  })() : '';
   const at = editing ? ev!.points.findIndex((p) => p.id === editing.id) : -1;
-  const actions = editing
-    ? `<div class="flex flex-wrap gap-2"><button class="on"${changed ? '' : ' disabled'}>Save</button><button type="button" data-td-move="-1"${at > 0 ? '' : ' disabled'} title="Boats reach it sooner">↑ Earlier</button><button type="button" data-td-move="1"${at < ev!.points.length - 1 ? '' : ' disabled'} title="Boats reach it later">↓ Later</button><span class="flex-1"></span><button type="button" class="danger" data-td-remove title="Not while a boat has a time here">Remove</button></div>`
-    : `<div><button class="on"${td.channels.length ? '' : ' disabled'}>Add ${esc(td.name.trim() || defaultName(td.role))}</button></div>`;
-  return `<form id="tdF" class="panel tpanel flex flex-col gap-3">${head}<div class="segs">${tabs}</div>${listen}${chans}
-    <label class="f">Name<input id="tdName" maxlength="40" value="${esc(td.name)}" placeholder="${esc(defaultName(td.role, td.pointId))}" autocomplete="off"></label>${actions}</form>`;
+  const order = editing && td.role !== 'split' && ev!.points.length > 1
+    ? `<div class="flex flex-wrap gap-2"><button type="button" data-td-move="-1"${at > 0 ? '' : ' disabled'} title="Boats reach it sooner">↑ Earlier</button><button type="button" data-td-move="1"${at < ev!.points.length - 1 ? '' : ' disabled'} title="Boats reach it later">↓ Later</button></div>` : '';
+  const save = editing
+    ? `<button class="on big"${changed ? '' : ' disabled'}>Save ${esc(td.name.trim() || editing.name)}</button><button type="button" class="danger" data-td-remove title="Not while a boat has a time here">Remove this timing point</button>`
+    : `<button class="on big"${td.channels.length ? '' : ' disabled'}>Add ${esc(td.name.trim() || defaultName(td.role))}</button>`;
+  return `<form id="tdF" class="panel tpanel flex flex-col gap-4" aria-label="${editing ? `Edit ${esc(editing.name)}` : 'Add a timing point'}">${head}<div class="segs" role="group" aria-label="What it times">${tabs}</div>${listen}${chans}
+    <label class="f">Name<input id="tdName" maxlength="40" value="${esc(td.name)}" placeholder="${esc(defaultName(td.role, td.pointId))}" autocomplete="off"></label>${after}${order}${save}</form>`;
 }
 
-function cards(): string {
+function cards(adding: boolean): string {
   const ups = cardUploaders();
   const cell = (u: ReadableUploader, ch: string) => {
     const c = { uploaderId: u.id, channel: ch };
@@ -1126,7 +1267,7 @@ function cards(): string {
     ? `<div class="panel flex flex-col gap-2"><input id="tdFind" placeholder="Name or device" value="${esc(findText)}" aria-label="Find an uploader" autocomplete="off"><div id="tdFound" class="flex flex-col gap-2">${foundList(found)}</div><button type="button" data-td-find>Close</button></div>`
     : '<button type="button" class="w-full" data-td-find>Find another uploader</button>';
   const none = uploaders !== null && !uploaders.length ? '<p class="q">This app can\'t read any uploaders yet. Check the ledger link: in network mode it needs a read-only key from the ledger\'s Connected apps.</p>' : '';
-  return `${ups.length ? '<h3 class="font-display text-xl font-bold">Or pick a free channel</h3>' : ''}${ups.map(card).join('')}${none}${find}`;
+  return `${ups.length ? `<h3 class="font-display text-xl font-bold">${adding ? 'Or pick a free channel' : 'Uploaders'}</h3>` : ''}${ups.map(card).join('')}${none}${find}`;
 }
 const foundList = (found: ReadableUploader[]) => found.map((u) => `<button type="button" class="found" data-td-found="${u.id}"><b>${esc(u.name)}</b>${u.device ? ` <span class="q">${esc(u.device)}</span>` : ''}${u.online ? ' <span class="text-sm text-success">● online</span>' : ''}</button>`).join('') || '<p class="q">None found.</p>';
 
@@ -1134,8 +1275,12 @@ async function saveDraft() {
   if (!td || !ev) return;
   const d = td;
   const name = d.name.trim() || defaultName(d.role, d.pointId);
+  const moveTo = d.role === 'split' && d.after && d.after !== afterNow(d.pointId) ? positionAfter(d.after, d.pointId) : null;
   if (!d.pointId) {
-    const ok = await act([], (c) => c.addPoint(evId, { name, role: d.role, channels: d.channels }), `${name} added.`);
+    const ok = await act([], async (c) => {
+      const made = await c.addPoint(evId, { name, role: d.role, channels: d.channels });
+      if (moveTo !== null) await c.changePoint(made.id, { field: 'position', value: moveTo, version: made.version });
+    }, `${name} added.`);
     if (ok) { td = null; armedUntil = 0; render(); }
     return;
   }
@@ -1145,7 +1290,8 @@ async function saveDraft() {
     let v = p.version;
     if (name !== p.name) v = (await c.changePoint(p.id, { field: 'name', value: name, version: v })).version;
     if (d.role !== p.role) v = (await c.changePoint(p.id, { field: 'role', value: d.role, version: v })).version;
-    if (JSON.stringify(d.channels) !== JSON.stringify(p.channels)) await c.changePoint(p.id, { field: 'channels', value: d.channels, version: v });
+    if (JSON.stringify(d.channels) !== JSON.stringify(p.channels)) v = (await c.changePoint(p.id, { field: 'channels', value: d.channels, version: v })).version;
+    if (moveTo !== null) await c.changePoint(p.id, { field: 'position', value: moveTo, version: v });
   }, `${name} saved.`);
   if (ok) { td = null; armedUntil = 0; render(); }
 }
@@ -1156,12 +1302,16 @@ function timingClick(btn: HTMLElement): boolean {
   if (d.tdRole) {
     const role = d.tdRole as PointRole;
     if (td?.pointId) { td.role = role; arm(); } else startAdd(role);
-  } else if (btn.hasAttribute('data-td-cancel')) { td = null; armedUntil = 0; }
+  } else if (btn.hasAttribute('data-td-add')) startAdd(nextRole());
+  else if (btn.hasAttribute('data-td-cancel')) { td = null; armedUntil = 0; }
+  else if (btn.hasAttribute('data-td-more') && td) { td.more = true; arm(); }
+  else if (d.tdMain && td) { const c = td.channels.find((x) => ck(x) === d.tdMain); if (c) td.channels = [c, ...td.channels.filter((x) => x !== c)]; }
+  else if (d.tdAfter && td) td.after = d.tdAfter;
   else if (btn.hasAttribute('data-td-listen')) arm();
   else if (d.tdEdit) {
     const p = ev?.points.find((x) => x.id === d.tdEdit);
     if (!p) return true;
-    td = td?.pointId === p.id ? null : { pointId: p.id, role: p.role, name: p.name, channels: p.channels.map((c) => ({ ...c })) };
+    td = td?.pointId === p.id ? null : { pointId: p.id, role: p.role, name: p.name, channels: p.channels.map((c) => ({ ...c })), more: false, after: afterNow(p.id) };
     if (td) arm(); else armedUntil = 0;
   } else if (d.tdRm && td) { td.channels = td.channels.filter((c) => ck(c) !== d.tdRm); arm(); }
   else if (d.tdPick) {
@@ -1170,7 +1320,7 @@ function timingClick(btn: HTMLElement): boolean {
     const t = td!;
     if (t.channels.some((c) => c.uploaderId === uploaderId && c.channel === channel)) t.channels = t.channels.filter((c) => !(c.uploaderId === uploaderId && c.channel === channel));
     else if (t.channels.length >= MAX_CHANNELS) { note('A timing point has at most three channels: main, backup and manual. Take one off first.', true); return true; }
-    else t.channels.push({ uploaderId, channel });
+    else { t.channels.push({ uploaderId, channel }); t.more = false; }
     arm();
   } else if (d.tdOtherb) { otherFor = d.tdOtherb; renderTiming(); document.getElementById('tdOther')?.focus(); return true; }
   else if (btn.hasAttribute('data-td-find')) { finding = !finding; findText = ''; renderTiming(); if (finding) document.getElementById('tdFind')?.focus(); return true; }
@@ -1200,9 +1350,13 @@ function timingInput(t: HTMLInputElement): boolean {
   if (t.id === 'tdName' && td) {
     td.name = t.value;
     // Only the Add button's label changes: keep typing undisturbed.
-    const b = document.querySelector<HTMLButtonElement>('#tdF button.on');
+    const b = document.querySelector<HTMLButtonElement>('#tdF button.on.big');
     if (b && !td.pointId) b.textContent = `Add ${t.value.trim() || defaultName(td.role)}`;
-    if (b && td.pointId) { const p = ev?.points.find((x) => x.id === td!.pointId); b.disabled = !!p && t.value.trim() === p.name && td.role === p.role && JSON.stringify(td.channels) === JSON.stringify(p.channels); }
+    if (b && td.pointId) {
+      const p = ev?.points.find((x) => x.id === td!.pointId);
+      b.textContent = `Save ${t.value.trim() || p?.name || ''}`;
+      b.disabled = !!p && t.value.trim() === p.name && td.role === p.role && JSON.stringify(td.channels) === JSON.stringify(p.channels) && (td.role !== 'split' || td.after === afterNow(p.id));
+    }
     return true;
   }
   if (t.id === 'tdFind') {
@@ -1377,7 +1531,7 @@ function newSetDialog() {
         name: val(f, 'name'), course: { gates: course.gates, sections: course.sections },
         ...(from ? { copyFrom: { setId: from, order: val(f, 'order') as 'start' | 'reverse', bibs: val(f, 'bibs') as 'keep' | 'fresh', firstBib: Number(val(f, 'firstBib') || 1) } } : {}),
       });
-      location.hash = `#/events/${evId}${showSetup ? '/setup' : ''}/sets/${r.set.id}`;
+      location.hash = showSetup ? `#/events/${evId}/setup/${setupPart === 'start-list' ? 'start-list' : 'course'}/sets/${r.set.id}` : `#/events/${evId}/sets/${r.set.id}`;
       return true;
     } catch (e) { note(errText(e), true); return false; }
   });
@@ -1409,6 +1563,7 @@ app.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   const btn = t.closest<HTMLElement>('button');
   if (btn && btn.closest('#timing') && timingClick(btn)) return;
+  if (btn && setupPart === 'course' && showSetup && courseClick(btn)) return;
   if (btn?.id === 'undoB') { void undo(); return; }
   if (btn?.dataset.crew) { void crewAction(btn); return; }
   if (btn?.id === 'addSet') { newSetDialog(); return; }
@@ -1487,10 +1642,6 @@ app.addEventListener('submit', (e) => {
   } else if (f.id === 'siteF') {
     const [siteId, configId] = ($('siteSel') as HTMLSelectElement).value.split('|');
     if (siteId && configId) void act([], (c) => c.useConfig(evId, { siteId, configId }), 'Timing points added from the site\'s setup.');
-  } else if (f.id === 'courseF' && v) {
-    const sections = parseSections(($('cSecs') as HTMLInputElement).value);
-    if (!sections) { note('Sections look like 1-4, 5-8, 9-12', true); return; }
-    void act([], (c) => c.setCourse(v.set.id, { gates: Number(($('cGates') as HTMLInputElement).value || 0), sections }, v.set.courseVersion), 'Course saved.');
   } else if (f.id === 'pasteF' && v) {
     const text = ($('pasteT') as HTMLTextAreaElement).value;
     if (!text.trim()) return;
