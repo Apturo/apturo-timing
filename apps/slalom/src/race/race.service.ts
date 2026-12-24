@@ -5,10 +5,11 @@ import {
   delayFrom, fillBibs, nextBib, parseBibList, parseClock, parseEntryList, parseMinutes, renumber, type Row, scheduleFrom,
 } from '@apturo-timing/race-sheet';
 import {
-  type AddRunsRequest, type AddRunsResponse, Bib, type CellChange, ChannelRef, type ChangesResponse, type CopyCompetitors, type Course,
+  type AddRunsRequest, type AddRunsResponse, Bib, type CellChange, ClassRule, ChannelRef, type ChangesResponse, type CopyCompetitors, type Course,
   type CreateEventRequest, type CreatePointRequest, type CreateSetRequest, type EntryRow, type EventDetail, type EventSummary, type Gate,
   Role, type Run, RunStatus, type RunSet, Sched, type Section, type SlalomClass, type TimingPoint,
 } from '@apturo-timing/slalom-client';
+import { templateFor } from '@apturo-timing/slalom-rules';
 import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { DB, type Db } from '../db/db.module.js';
@@ -17,6 +18,7 @@ import { LedgerLink } from '../ledger-link.js';
 import { PenaltiesService } from '../penalties/penalties.service.js';
 import { ChangeBus } from '../times/bus.js';
 import { TimesService } from '../times/times.service.js';
+import { toPage } from '../events/pages.js';
 import { cellKey, forceCell, historySeq, record, refuseStale, type Tx, type Who, writeCell } from './cells.js';
 
 type EventRow = typeof events.$inferSelect;
@@ -27,11 +29,19 @@ const toEvent = (e: EventRow): EventSummary => ({
   id: e.id, name: e.name, date: e.date, timeZone: e.timeZone, liveSetId: e.liveSetId, createdBy: e.createdBy,
   createdAt: e.createdAt.toISOString(), version: e.version, liveVersion: e.liveVersion,
   siteId: e.siteId, siteName: e.siteName, configId: e.configId, configName: e.configName, configVersion: e.configVersion,
+  slug: e.slug, published: !!e.publishedAt,
 });
 const toPoint = (p: typeof timingPoints.$inferSelect): TimingPoint => ({
   id: p.id, name: p.name, role: p.role, channels: p.channels, position: p.position, version: p.version,
 });
-const toClass = (c: typeof classes.$inferSelect): SlalomClass => ({ id: c.id, name: c.name, position: c.position, version: c.version });
+const toClass = (c: typeof classes.$inferSelect): SlalomClass => ({
+  id: c.id, name: c.name, position: c.position, version: c.version, rule: c.rule ?? null, limit: c.entryLimit ?? null,
+});
+/** A ready-made class's rule, for a class of that name (K1W U16…). */
+const ruleFor = (name: string): ClassRule | null => {
+  const t = templateFor(name);
+  return t ? { boat: t.boat, category: t.category, minAge: t.minAge, maxAge: t.maxAge, ageBy: t.ageBy } : null;
+};
 const toRun = (r: RunRow, p: PaddlerRow): Run => ({
   id: r.id, setId: r.setId, bib: r.bib, paddlerId: p.id, name: p.name, club: p.club, classId: r.classId, sched: r.sched,
   label: r.label, status: r.status, note: r.note,
@@ -136,7 +146,7 @@ export class RaceService {
     const t = await this.times.forEvent(id, ss.map((s) => s.id));
     const pts = points.map(toPoint);
     const p = await this.penalties.forEvent(id, { sets: ss, runs: rs, points: pts, times: t.times, elapsed: t.elapsed });
-    return { event: toEvent(e), points: pts, classes: cls.map(toClass), sets: ss, runs: rs, ...t, ...p, historySeq: seq };
+    return { event: toEvent(e), points: pts, classes: cls.map(toClass), sets: ss, runs: rs, ...t, ...p, page: toPage(e), historySeq: seq };
   }
 
   // ---------- events ----------
@@ -208,7 +218,7 @@ export class RaceService {
     const pts = await tx.select().from(timingPoints).where(eq(timingPoints.eventId, fromId));
     if (pts.length) await tx.insert(timingPoints).values(pts.map((p) => ({ eventId: toId, name: p.name, role: p.role, channels: p.channels, position: p.position })));
     const cls = await tx.select().from(classes).where(eq(classes.eventId, fromId));
-    if (cls.length) await tx.insert(classes).values(cls.map((c) => ({ eventId: toId, name: c.name, position: c.position })));
+    if (cls.length) await tx.insert(classes).values(cls.map((c) => ({ eventId: toId, name: c.name, position: c.position, rule: c.rule, entryLimit: c.entryLimit })));
     for (const s of await this.setsOf(tx, fromId)) {
       const [n] = await tx.insert(sets).values({ eventId: toId, name: s.name, position: s.position }).returning();
       await this.writeCourse(tx, n!.id, { gates: s.gates, sections: s.sections });
@@ -325,17 +335,17 @@ export class RaceService {
 
   // ---------- classes ----------
 
-  async addClass(eventId: string, actor: string, name: string): Promise<SlalomClass> {
+  async addClass(eventId: string, actor: string, req: { name: string; rule?: ClassRule | null; limit?: number | null }): Promise<SlalomClass> {
     await this.eventRow(this.db, eventId);
     return this.db.transaction(async (tx) => {
-      const [c] = await this.newClasses(tx, eventId, actor, [name]);
-      if (!c) throw new ConflictException({ message: `There's already a class called ${name}` });
+      const [c] = await this.newClasses(tx, eventId, actor, [req.name], { rule: req.rule, limit: req.limit });
+      if (!c) throw new ConflictException({ message: `There's already a class called ${req.name}` });
       return c;
     });
   }
 
   /** Add the classes not in the event yet (by name, ignoring case), in the order given. */
-  private async newClasses(tx: Tx, eventId: string, actor: string, names: string[]): Promise<SlalomClass[]> {
+  private async newClasses(tx: Tx, eventId: string, actor: string, names: string[], with1: { rule?: ClassRule | null; limit?: number | null } = {}): Promise<SlalomClass[]> {
     const have = await tx.select().from(classes).where(eq(classes.eventId, eventId));
     const known = new Set(have.map((c) => c.name.toLowerCase()));
     let pos = Math.max(0, ...have.map((c) => c.position));
@@ -343,8 +353,10 @@ export class RaceService {
     for (const n of names) {
       if (!n || known.has(n.toLowerCase())) continue;
       known.add(n.toLowerCase());
-      const [c] = await tx.insert(classes).values({ eventId, name: n, position: ++pos }).returning();
-      await record(tx, { eventId, actor, reason: 'added' }, cellKey('class', c!.id), null, { name: n }, 1);
+      // A ready-made class (K1W U16…) knows who can enter it, unless the rule was given.
+      const rule = with1.rule !== undefined ? with1.rule : ruleFor(n);
+      const [c] = await tx.insert(classes).values({ eventId, name: n, position: ++pos, rule, entryLimit: with1.limit ?? null }).returning();
+      await record(tx, { eventId, actor, reason: 'added' }, cellKey('class', c!.id), null, { name: n, rule, limit: with1.limit ?? null }, 1);
       out.push(toClass(c!));
     }
     return out;
@@ -360,7 +372,9 @@ export class RaceService {
     const cl = await this.classRow(id);
     const value = c.field === 'name' ? check(z.string().trim().min(1).max(24), c.value)
       : c.field === 'position' ? check(z.number(), c.value)
-        : (() => { throw new BadRequestException('A class\'s name or position can be changed'); })();
+        : c.field === 'rule' ? check(ClassRule.nullable(), c.value)
+          : c.field === 'limit' ? check(z.int().min(1).max(10000).nullable(), c.value)
+            : (() => { throw new BadRequestException('A class\'s name, position, rule or limit can be changed'); })();
     try {
       await this.db.transaction((tx) => writeCell(tx, { eventId: cl.eventId, actor }, 'class', id, c.field, value, c.version, `the class ${cl.name}'s ${c.field}`));
     } catch (e) {

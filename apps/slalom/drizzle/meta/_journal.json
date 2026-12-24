@@ -43,6 +43,13 @@
       "when": 1797990048010,
       "tag": "0005_sites",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798066916805,
+      "tag": "0006_event_pages",
+      "breakpoints": true
     }
   ]
 }

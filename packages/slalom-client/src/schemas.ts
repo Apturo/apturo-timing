@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { EventPage } from './entries.js';
 
 // The slalom app's API. Every value people can change is a cell with a version: a change names
 // the cell, the new value and the version the person saw (docs/slalom-plan.md).
@@ -39,6 +40,9 @@ export const EventSummary = z.object({
   configId: z.string().nullable().default(null),
   configName: z.string().nullable().default(null),
   configVersion: z.int().nullable().default(null),
+  /** Its event page's short address, and whether it's on the public events list. */
+  slug: z.string().nullable().default(null),
+  published: z.boolean().default(false),
 });
 export type EventSummary = z.infer<typeof EventSummary>;
 
@@ -51,7 +55,22 @@ export const TimingPoint = z.object({
 });
 export type TimingPoint = z.infer<typeof TimingPoint>;
 
-export const SlalomClass = z.object({ id: z.string(), name: z.string(), position: z.number(), version: z.int() });
+/** Who can enter a class (docs/slalom-plan.md, packages/slalom-rules): null limits are no limit. */
+export const ClassRule = z.object({
+  boat: z.string().trim().min(1).max(8).nullable(),
+  category: z.enum(['women', 'men', 'mixed', 'open']).nullable(),
+  minAge: z.int().min(0).max(120).nullable(),
+  maxAge: z.int().min(0).max(120).nullable(),
+  ageBy: z.enum(['year', 'day']),
+}).refine((r) => r.minAge === null || r.maxAge === null || r.minAge <= r.maxAge, { message: 'The youngest age is more than the oldest', path: ['minAge'] });
+export type ClassRule = z.infer<typeof ClassRule>;
+
+export const SlalomClass = z.object({
+  id: z.string(), name: z.string(), position: z.number(), version: z.int(),
+  /** Who can enter it (null: anyone), and the most entries it takes (null: no limit). */
+  rule: ClassRule.nullable().default(null),
+  limit: z.int().nullable().default(null),
+});
 export type SlalomClass = z.infer<typeof SlalomClass>;
 
 export const Gate = z.object({ number: z.int().min(1).max(40), kind: GateKind });
@@ -187,6 +206,8 @@ export const EventDetail = z.object({
   /** Gates with at least one mark. */
   gates: z.array(GateResult),
   results: z.array(RunResult),
+  /** The event page's details (null from an older app). */
+  page: EventPage.nullable().default(null),
   historySeq: HistorySeq,
 });
 export type EventDetail = z.infer<typeof EventDetail>;
@@ -213,7 +234,12 @@ export const SetLiveRequest = z.object({ setId: z.uuid().nullable(), version: Ve
 export const CreatePointRequest = z.object({ name: Name, role: Role, channels: z.array(ChannelRef).max(8).default([]) });
 export type CreatePointRequest = z.input<typeof CreatePointRequest>;
 
-export const CreateClassRequest = z.object({ name: z.string().trim().min(1).max(24) });
+export const CreateClassRequest = z.object({
+  name: z.string().trim().min(1).max(24),
+  /** Who can enter; left out, a ready-made class's rule (K1W U16…) when the name is one. */
+  rule: ClassRule.nullable().optional(),
+  limit: z.int().min(1).max(10000).nullable().optional(),
+});
 
 export const Course = z.object({
   /** A number of gates (all downstream), or each gate. */

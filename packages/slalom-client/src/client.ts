@@ -4,6 +4,7 @@ import {
   Run, RunSet, SlalomClass, type TimeCell, TimesResponse, TimingPoint, UndoResponse,
 } from './schemas.js';
 import type { z } from 'zod';
+import { EventPage, type EventPageRequest, PublicEvent, PublicEvents } from './entries.js';
 
 export class SlalomError extends Error {
   constructor(readonly status: number, readonly body: unknown) {
@@ -106,6 +107,20 @@ export class SlalomClient {
 
   /** Mark a gate for a run as yourself. */
   async mark(req: MarkRequest): Promise<PenaltyMark> { return PenaltyMark.parse(await this.request('POST', '/v1/marks', req)); }
+
+  // ---------- the event page and the public events list ----------
+
+  /** Save the event page's details (and name, date and time zone) together, if nobody changed them since `version`. Leads only. */
+  async setEventPage(eventId: string, req: EventPageRequest): Promise<EventPage> { return EventPage.parse(await this.request('PUT', `/v1/events/${eventId}/page`, req)); }
+  /** Put the event on the public list, or take it off. Leads only. */
+  async publish(eventId: string, published: boolean, version: number): Promise<EventPage> {
+    return EventPage.parse(await this.request('POST', `/v1/events/${eventId}/publish`, { published, version }));
+  }
+  /** The event page as the public will see it (also for a draft): for the event's own people. */
+  async preview(eventId: string): Promise<PublicEvent> { return PublicEvent.parse(await this.request('GET', `/v1/events/${eventId}/preview`)); }
+  /** Published events: upcoming soonest first, then past ones. Anyone. */
+  async publicEvents(): Promise<PublicEvents> { return PublicEvents.parse(await this.request('GET', '/v1/public/events')); }
+  async publicEvent(slug: string): Promise<PublicEvent> { return PublicEvent.parse(await this.request('GET', `/v1/public/events/${encodeURIComponent(slug)}`)); }
 
   // ---------- signing in and people (network mode) ----------
 

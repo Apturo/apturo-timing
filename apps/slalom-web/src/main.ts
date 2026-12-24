@@ -11,6 +11,9 @@ import {
   type EventDetail, type EventPeople, type EventSummary, type GateResult, type Me, type Marker, type PenaltyMark, type PenaltyValue, type RecoverList, type Run,
   type RunResult, type RunSet, type RunTime, SlalomClient, SlalomError, type TimingPoint,
 } from '@apturo-timing/slalom-client';
+import { eventPageSettings } from './eventpage.js';
+import { eventPage, eventsList, previewPage } from './public.js';
+import { shell } from './shell.js';
 
 // ---------- small helpers ----------
 
@@ -128,9 +131,13 @@ const clock = (ms: number) => { const s = Math.max(0, Math.ceil(ms / 1000)); ret
 // ---------- routing ----------
 
 window.addEventListener('hashchange', route);
-void start();
+// Once the whole module has loaded (start() fills in the shell with functions defined further down).
+queueMicrotask(() => void start());
 
 async function start() {
+  Object.assign(shell, {
+    api, page, note, errText, signedOut, dialog, route, mode: () => mode, person: () => person,
+  } satisfies typeof shell);
   await loadInfo();
   try {
     const m = await api().me();
@@ -150,11 +157,23 @@ function signedOut(e: unknown): boolean {
 
 function route() {
   closeAll();
+  // A dialog belongs to the page it was opened on.
+  const dlg = $<HTMLDialogElement>('dlg');
+  if (dlg.open) dlg.close();
   es?.close(); es = null;
+  const h = location.hash;
+  // The public side needs no sign-in (and no name typed): the events list and event pages.
+  const pub = /^#\/e\/([A-Za-z0-9-]{1,80})$/.exec(h);
+  if (pub) { void eventPage(pub[1]!.toLowerCase()); return; }
+  if (h === '#/events' || (mode === 'network' && !person && (h === '' || h === '#/'))) { void eventsList(); return; }
   if (mode === 'network' && !person) { signInPage(); return; }
   if (mode === 'local' && !me) { nameForm(); return; }
   const j = /^#\/join\/(sj_[A-Za-z0-9_-]+)$/.exec(location.hash);
   if (j && mode === 'network') { void joinEvent(j[1]!); return; }
+  const pv = /^#\/preview\/([0-9a-f-]{36})$/.exec(h);
+  if (pv) { void previewPage(pv[1]!); return; }
+  const ep = /^#\/events\/([0-9a-f-]{36})\/page$/.exec(h);
+  if (ep) { void eventPageSettings(ep[1]!); return; }
   const m = /^#\/events\/([0-9a-f-]{36})(?:\/sets\/([0-9a-f-]{36}))?/.exec(location.hash);
   if (m) void openEvent(m[1]!, m[2] ?? null);
   else void eventsPage();
@@ -162,11 +181,12 @@ function route() {
 
 const bar = (middle = '') => `<header class="flex flex-wrap items-center gap-4 border-b border-line px-6 py-3">
   <a href="#/" class="flex items-baseline gap-2 no-underline text-ink"><span class="font-display text-lg font-bold">Apturo</span><span class="text-sm text-muted">Slalom</span></a>
+  <nav class="flex items-center gap-3 text-sm"><a href="#/events">Events</a>${mode === 'local' || person ? '<a href="#/">Your races</a>' : ''}</nav>
   ${middle}
   <span class="flex-1"></span>
   ${mode === 'network'
-    ? (person ? `<span class="text-sm text-muted">You: <b class="text-ink">${esc(person.name)}</b></span><button id="signOutB" class="tab">Sign out</button>` : '')
-    : `<button id="rename" class="tab" title="Your name is recorded against every change you make">You: <b>${esc(me)}</b></button>`}
+    ? (person ? `<span class="text-sm text-muted">You: <b class="text-ink">${esc(person.name)}</b></span><button id="signOutB" class="tab">Sign out</button>` : '<button id="signInB" class="tab">Sign in</button>')
+    : me ? `<button id="rename" class="tab" title="Your name is recorded against every change you make">You: <b>${esc(me)}</b></button>` : ''}
 </header>`;
 const page = (body: string) => `${bar()}<main class="mx-auto max-w-3xl px-6 py-8">${body}</main>`;
 
@@ -463,7 +483,7 @@ function render() {
   const caret = focusId ? [focus!.selectionStart, focus!.selectionEnd] as const : null;
   const typed = typedIn(app);
   const ledger = led ? `<span class="flex items-center gap-2 text-sm text-muted" title="${esc(led.problem ?? led.url)}"><span class="dot" style="background:${led.canRead ? 'var(--ap-success)' : 'var(--ap-danger)'}"></span>${led.canRead ? 'Ledger connected' : 'Ledger not connected'}</span>` : '';
-  app.innerHTML = `${bar(`<span class="text-sm text-muted">${esc(e.name)}${e.date ? ` · ${esc(e.date)}` : ''}</span>${ledger}<button id="setupB" class="tab${showSetup ? ' cur' : ''}">Setup</button><button id="undoB" title="Take back your own last change (Ctrl+Z)">Undo</button>`)}
+  app.innerHTML = `${bar(`<span class="text-sm text-muted">${esc(e.name)}${e.date ? ` · ${esc(e.date)}` : ''}</span>${ledger}<button id="setupB" class="tab${showSetup ? ' cur' : ''}">Setup</button><a class="tab no-underline" href="#/events/${evId}/page" title="Its public page: details, entries, classes">Event page</a><button id="undoB" title="Take back your own last change (Ctrl+Z)">Undo</button>`)}
   <div class="flex flex-col gap-4 px-6 py-5">
     ${tabs()}
     ${v ? liveBar(v) + strip(v) + selBar(v) + table(v) + legend() : ''}
