@@ -231,16 +231,16 @@ A start or finish column listens to several channels in priority order, for exam
 
 **Which time is used.** The highest-priority channel that fired. If the primary beam missed, the backup beam's time is used; if both missed, the button's. A time appears as soon as the first impulse arrives and is replaced if a higher-priority one follows within the window.
 
-**Showing the source.** The cell's colour shows where its time came from, as in Canoe123. There are no labels or chips in the cell, which keeps the sheet compact:
+**Showing the source.** A short word beside the time says where it came from. Words read the same for everyone, where colours don't:
 
-| Source | Cell colour |
+| Source | Beside the time |
 | --- | --- |
-| Primary beam | Normal |
-| Backup beam | Amber |
-| Push button | Violet |
-| Keyed in from a stopwatch | Pink |
+| Primary beam | Nothing |
+| Backup beam | backup |
+| Push button or a tap | manual |
+| Keyed in from a stopwatch | keyed in |
 
-Hovering over a time names the channel it came from. To see every channel's time for a crossing, or to use a different one (for example if a splash broke the primary beam just before the boat), the operator right-clicks the cell and chooses Recover time. Elapsed times aren't flagged; the colour of the start and finish cells already shows it.
+Hovering over a time names the channel it came from. To see every channel's time for a crossing, or to use a different one (for example if a splash broke the primary beam just before the boat), the operator right-clicks the cell and chooses Recover time. Elapsed times aren't flagged; the words beside the start and finish already show it.
 
 **Voiding.** Voiding a crossing voids all its impulses together, so a splash that broke both beams is one click.
 

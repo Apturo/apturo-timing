@@ -49,8 +49,9 @@ td.c{cursor:pointer;min-width:136px}
 td.c:hover{background:var(--btn)}
 tr.course td{background:var(--course)}
 tr.out td{color:var(--q)}
-td.next{box-shadow:inset 0 0 0 2px var(--acc);background:var(--accbg)!important}
-.nx{color:var(--acc);font-weight:600;font-size:13px}
+/* The cell the next time lands in: a green "Next finish" label (green = live/next). */
+.nx{display:inline-block;padding:2px 8px;border-radius:6px;border:1px solid var(--ap-success);color:var(--ap-success);background:var(--ap-success-soft);font-weight:600;font-size:13px;white-space:nowrap}
+.nx.clr{border:0;background:none;padding:0;color:var(--q);font-weight:400;font-style:italic}
 .tm{display:inline-block;padding:2px 6px;border-radius:6px;cursor:grab;border:1px solid transparent}
 .tm.pin{border-color:var(--ink)}
 .tm.sel,.ti.sel{background:var(--acc);color:#fff}
@@ -105,9 +106,9 @@ dialog .grp{justify-content:flex-end;margin-top:10px}
 details{margin-top:14px;font-size:14px}
 details li{margin:2px 0}
 :root{--amb:light-dark(#fff1cf,#4a3a0c);--ambi:light-dark(#8a5a00,#ffd27a);--vio:light-dark(#ece4ff,#33285c);--vioi:light-dark(#5b3fc4,#c9b8ff);--handbg:light-dark(#ffe3ee,#4a1430)}
-td.c.k-backup,.ti.k-backup,.sw.backup{background:var(--amb)!important}
-td.c.k-button,.ti.k-button,.sw.button{background:var(--vio)!important}
-td.c.k-hand,.ti.k-hand,.sw.handc{background:var(--handbg)!important}
+/* Where a time came from is a word beside it, not a colour: backup, manual, keyed in. */
+.src{margin-left:6px;font:400 12px var(--font-sans);color:var(--ap-ink-muted)}
+.legend .src{margin-left:0}
 /* A recovered time's channel kind (backup, button) in Recover time. */
 .ktag{font-size:11px;font-weight:600;border:1px solid;border-radius:4px;padding:0 4px;margin-left:4px;vertical-align:1px}
 .ktag.backup,.ktag.not{color:var(--ambi)}.ktag.button{color:var(--vioi)}.ktag.hand{color:var(--acc)}
@@ -312,7 +313,8 @@ a.promo.card{text-align:left;margin-left:auto;margin-right:auto}
    The design system's look for the race sheet and the pages not redone yet (2026-12-22): the
    shared classes above (panels, buttons, the live bar, the ready check, set tabs, tables,
    dialogs) restyled with the design's tokens, so every page reads as one app. The race sheet's
-   own meanings stay: backup amber, button violet, keyed-in pink, the pink next-time markers.
+   own meanings: where a time came from is a word beside it (backup, manual, keyed in), and the
+   cell the next time lands in has a green "Next …" label, the same as the slalom app.
    --------------------------------------------------------------------------------------------- */
 :root{--line:var(--ap-line-100);--q:var(--ap-ink-muted);--warn:var(--ap-danger);--ok:var(--ap-success);--okbg:var(--ap-success-soft)}
 h1{font:600 28px/1.15 var(--font-display);letter-spacing:-.02em}
@@ -402,8 +404,7 @@ td.bibc.due::after{content:"";position:absolute;right:6px;top:50%;width:8px;heig
 td.bibc.due-go::after{animation:duepulse 1s ease-in-out infinite}
 @keyframes duepulse{50%{transform:scale(1.6);opacity:.55}}
 /* A paused column's marker: its new times land on no boat until it's clicked again. */
-td.next.paused{box-shadow:inset 0 0 0 2px var(--ambi,#b7791f);background:var(--amb,rgba(183,121,31,.15))!important}
-td.next.paused .nx{color:var(--ambi,#b7791f)}
+td.next.paused .nx,.nx.paused{border:1px dashed var(--ambi,#b7791f);color:var(--ambi,#b7791f);background:var(--amb,rgba(183,121,31,.15))}
 .pausednote{color:var(--ambi,#b7791f);margin-left:6px}
 /* Recover time: the probable time, and the crossing closest to it. */
 .recprob{margin-top:6px}
