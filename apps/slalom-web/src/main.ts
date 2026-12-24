@@ -636,8 +636,9 @@ function render() {
       <main class="wrap py-6">${setup(v)}</main>${footer()}`
     : `<header class="appbar"><div class="full">${topBar()}${raceBar(ev, 'run', true)}</div></header>
       <main class="full flex flex-col gap-4 py-5">
-        ${tabs()}
-        ${v ? liveBar(v) + strip(v) + selBar(v) + table(v) + legend() : `<div class="panel flex flex-col gap-3"><p>${ev.sets.length ? 'Choose a run above.' : 'No runs yet.'} ${ev.points.length ? '' : 'Add the start and finish under Setup, then a run with its start list.'}</p><div><a class="btn on" href="#/events/${evId}/setup">Open Setup</a></div></div>`}
+        ${runsRow(v)}
+        ${offlineWarning()}
+        ${v ? strip(v) + selBar(v) + table(v) + legend() : `<div class="panel flex flex-col gap-3"><p>${ev.sets.length ? 'Choose a run above.' : 'No runs yet.'} ${ev.points.length ? '' : 'Add the start and finish under Setup, then a run with its start list.'}</p><div><a class="btn on" href="#/events/${evId}/setup">Open Setup</a></div></div>`}
       </main>`;
   putBack(typed);
   window.scrollTo(0, y);
@@ -651,18 +652,28 @@ function render() {
   tick();
 }
 
-function tabs(): string {
+/** One row for the runs (the one shown, which is live) and Add a run, with Stop or Make live on the right. */
+function runsRow(v: View | null): string {
   if (!ev) return '';
-  return `<nav class="flex flex-wrap items-center gap-2" aria-label="Runs">${ev.sets.map((s) => `<a href="#/events/${evId}/sets/${s.id}" class="tab no-underline ${s.id === viewSet ? 'cur' : ''}">${s.id === ev!.event.liveSetId ? '<span class="dot" style="background:var(--ap-success)"></span>' : ''}${esc(s.name)}${s.id === ev!.event.liveSetId ? ' · live' : ''}</a>`).join('')}
-    <button id="addSet" class="tab add">+ Run</button></nav>`;
+  const live = ev.event.liveSetId;
+  const liveName = ev.sets.find((x) => x.id === live)?.name;
+  const runs = ev.sets.map((x) => `<a href="#/events/${evId}/sets/${x.id}" class="tab no-underline${x.id === viewSet ? ' cur' : ''}"${x.id === viewSet ? ' aria-current="true"' : ''}>${x.id === live ? '<span class="dot" style="background:var(--ap-success)"></span>' : ''}${esc(x.name)}${x.id === live ? ' · live' : ''}</a>`).join('');
+  const right = !v ? ''
+    : live === v.set.id
+      ? `<button id="stopB" class="stop" title="Times are still kept, but go on no boat">Stop ${esc(v.set.name)}…</button>`
+      : `<span class="text-sm text-muted">${live ? `${esc(liveName)} is live.` : 'Nothing is live: new times are kept but go on no boat.'}</span><button id="liveB"${live ? '' : ' class="on"'}>Make ${esc(v.set.name)} live</button>`;
+  return `<div class="flex flex-wrap items-center gap-2"><nav class="flex flex-wrap items-center gap-2" aria-label="Runs">${runs}<button id="addSet" class="tab add">Add a run</button></nav><span class="flex-1"></span>${right}</div>`;
 }
 
-function liveBar(v: View): string {
-  const live = ev!.event.liveSetId;
-  const liveName = ev!.sets.find((s) => s.id === live)?.name;
-  return `<div class="flex flex-wrap items-center gap-3">${live === v.set.id
-    ? `<span class="flex items-center gap-2 text-sm"><span class="dot" style="background:var(--ap-success)"></span><span><b>${esc(v.set.name)} is live</b>: new times land on its boats.</span></span><button id="stopB" class="stop" title="Times are still kept, but go on no boat">Stop</button>`
-    : `<span class="text-sm text-muted">${live ? `${esc(liveName)} is live.` : 'Nothing is live: new times are kept but go on no boat.'}</span><button id="liveB" class="on">Make ${esc(v.set.name)} live</button>`}</div>`;
+/** Over the sheet while the race's timing is in trouble: an uploader it uses offline, or the ledger out of reach. */
+function offlineWarning(): string {
+  if (!ev) return '';
+  const s = timingState(ev);
+  if (!s || s.tone === 'ok') return '';
+  const what = s.tone === 'bad'
+    ? '<b>The ledger isn\'t connected.</b> New times won\'t show here until it is.'
+    : `<b>${esc(s.offline.length === 1 ? `${s.offline[0]!.name} is offline` : `${s.offline.map((u) => u.name).join(', ')} are offline`)}.</b> New times from ${s.offline.length === 1 ? 'it' : 'them'} won't show here until ${s.offline.length === 1 ? 'it\'s' : 'they\'re'} back.`;
+  return `<div class="warnbar${s.tone === 'bad' ? ' bad' : ''}" role="alert"><span class="flex-[1_1_320px]">${what}</span><a class="btn no-underline" href="#/events/${evId}/setup/points">Check timing points</a></div>`;
 }
 
 /** Boats on the course (started, not finished, within 15 minutes) and the next start with its countdown. */
@@ -684,10 +695,10 @@ function strip(v: View): string {
     const i = v.runs.indexOf(nextRun);
     const after = v.runs.slice(i + 1).find((r) => !r.status);
     const sched = nextRun.sched ? todMs(nextRun.sched) : null;
-    cards.push(`<div class="boat" style="border-color:var(--ap-line-200)"><div class="flex items-baseline justify-between"><span class="k">${mk!.paused ? 'Start paused' : 'Next start'}${nextRun.sched ? ` · ${esc(nextRun.sched)}` : ''}</span>${sched !== null && !mk!.paused ? `<span class="big" data-count-to="${sched}"></span>` : ''}</div><div class="who">${esc(nextRun.bib)} · ${esc(nextRun.name)}</div><div class="q">${after ? `Then ${esc(after.bib)} · ${esc(after.name)}${after.sched ? ` at ${esc(after.sched)}` : ''}` : 'The last boat in this run'}</div></div>`);
+    cards.push(`<div class="boat"><div class="flex items-baseline justify-between"><span class="k">${mk!.paused ? 'Start paused' : 'Next start'}${nextRun.sched ? `, due ${esc(nextRun.sched)}` : ''}</span>${sched !== null && !mk!.paused ? `<span class="big" data-count-to="${sched}"></span>` : ''}</div><div class="who">${esc(nextRun.bib)} · ${esc(nextRun.name)}</div><div class="q">${after ? `Then ${esc(after.bib)} · ${esc(after.name)}${after.sched ? ` at ${esc(after.sched)}` : ''}` : 'The last boat in this run'}</div></div>`);
   }
   if (!cards.length) return '';
-  return `<section class="grid gap-3" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))" aria-label="On the course now">${cards.join('')}</section>`;
+  return `<section class="grid gap-3.5" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))" aria-label="On the course now">${cards.join('')}</section>`;
 }
 
 /** Running times and the countdown, updated ten times a second without redrawing the sheet. */
@@ -729,7 +740,7 @@ function table(v: View): string {
   const lanes = set.sections.length > 0;
   const two = n > 0;
   const rs = two ? ' rowspan="2"' : '';
-  const head1 = `<tr><th${rs}>Bib</th><th${rs}>Name</th>${showClass ? `<th${rs}>Class</th>` : ''}${points.map((p) => `<th${rs}>${esc(p.name)}</th>`).join('')}<th${rs} class="r">Elapsed</th>${secs.map((s) => `<th colspan="${s.last - s.first + 1}" class="sec first last">${lanes ? `Section ${s.number}` : 'Gates'}</th>`).join('')}<th${rs} class="r">Pen</th><th${rs} class="r">Total</th><th${rs} class="r">Rank${showClass ? ' in class' : ''}</th></tr>`;
+  const head1 = `<tr><th${rs}>Bib</th><th${rs}>Name</th>${showClass ? `<th${rs}>Class</th>` : ''}${points.map((p) => `<th${rs}>${esc(p.name)}</th>`).join('')}<th${rs} class="r">Elapsed</th>${secs.map((s) => `<th colspan="${s.last - s.first + 1}" class="sec first last">${lanes ? `Section ${s.number}` : 'Gates'}</th>`).join('')}<th${rs} class="r">Pen</th><th${rs} class="r">Total</th><th${rs} class="r"${showClass ? ' title="Rank in class"' : ''}>Rank</th></tr>`;
   const head2 = two ? `<tr class="gn">${secs.map((s) => Array.from({ length: s.last - s.first + 1 }, (_, i) => `<th class="gh${i === 0 ? ' first' : ''}${s.first + i === s.last ? ' last' : ''}">${s.first + i}</th>`).join('')).join('')}</tr>` : '';
   const firsts = new Set(secs.map((s) => s.first)), lasts = new Set(secs.map((s) => s.last));
   const rows = v.runs.map((r) => {
@@ -740,11 +751,11 @@ function table(v: View): string {
     const cls = r.status ? 'out' : started && !finished ? 'on' : '';
     const cells = points.map((p) => timeCell(v, r, p)).join('');
     const el = v.elapsed(r.id);
-    const elapsed = r.status ? `<span class="pill ${r.status.toLowerCase()}">${r.status}</span>` : el ? `<span class="num">${esc(el.seconds)}</span>${el.hand ? ' <span class="q" title="A keyed-in time is in it">hand</span>' : ''}` : '';
+    const elapsed = r.status ? `<span class="pill ${r.status.toLowerCase()}">${r.status}</span>` : el ? `<span class="num">${esc(el.seconds)}</span>${el.hand ? ' <span class="src" title="A keyed-in time is in it">keyed in</span>' : ''}` : '';
     const gates = set.gates.map((g) => {
       const gr = v.gate(r.id, g.number), my = v.myMark(r.id, g.number);
       const k = `g:${r.id}:${g.number}`;
-      return `<td class="gc${firsts.has(g.number) ? ' first' : ''}${lasts.has(g.number) ? ' last' : ''}${isJust(k) ? ' just' : ''}" data-gate="${g.number}" title="Gate ${g.number}. ${esc(votesText(gr))}${my?.value !== undefined && my.value !== null ? `. Your mark: ${my.value}` : ''}${out.has(g.number) ? '. Outstanding: the boat has gone past and nobody has marked it' : ''}">${chip(gr, out.has(g.number), my?.value)}</td>`;
+      return `<td class="gc${firsts.has(g.number) ? ' first' : ''}${lasts.has(g.number) ? ' last' : ''}${isJust(k) ? ' just' : ''}" data-gate="${g.number}" title="Gate ${g.number}. ${esc(votesText(gr))}${my?.value !== undefined && my.value !== null ? `. Your mark: ${my.value}` : ''}${out.has(g.number) ? '. Needs a mark: the boat has gone past and nobody has marked it' : ''}">${chip(gr, out.has(g.number), my?.value)}</td>`;
     }).join('');
     const marked = ev!.gates.some((g) => g.runId === r.id);
     const waiting = res?.waitingOn.length ? `Waiting on ${res.waitingOn.map((s) => (lanes ? `section ${s}` : 'gates')).join(', ')}` : 'Some gates aren\'t marked yet';
@@ -756,26 +767,34 @@ function table(v: View): string {
   return `<div class="sheet overflow-x-auto rounded-xl border border-line"><table class="rs"><thead>${head1}${head2}</thead><tbody>${rows}</tbody></table></div>${empty}`;
 }
 
+/** Where a time came from, in words beside it (a main channel's time has none). */
+const SOURCE: Record<string, string> = { backup: 'backup', button: 'manual', hand: 'keyed in' };
+
 function timeCell(v: View, r: Run, p: TimingPoint): string {
   const t = v.time(r.id, p.id);
   const mk = v.marker(p.id);
   const k = `t:${r.id}:${p.id}`;
   const cls = ['t'];
-  if (t?.time && t.kind && t.kind !== 'primary') cls.push(`k-${t.kind}`);
-  if (mk?.runId === r.id) cls.push(mk.paused ? 'paused' : 'next');
+  const marked = mk?.runId === r.id;
+  if (marked) cls.push(mk.paused ? 'paused' : 'next');
   if (t?.cleared) cls.push('cleared');
   if (sel?.runId === r.id && sel.pointId === p.id) cls.push('sel');
   if (isJust(k)) cls.push('just');
   let text = '';
-  if (t?.time) text = esc(t.time);
-  else if (t?.cleared) text = '×';
+  const src = t?.time && t.kind && SOURCE[t.kind] ? ` <span class="src">${SOURCE[t.kind]}</span>` : '';
+  if (t?.time) text = `${esc(t.time)}${src}`;
+  else if (marked) {
+    const due = p.role === 'start' && r.sched ? `, due ${esc(r.sched)}` : '';
+    text = mk.paused ? `<span class="mk paused">${esc(p.name)} paused</span>` : `<span class="mk">${p.role === 'start' ? `Next${due || ' start'}` : `Next ${esc(p.name.toLowerCase())}`}</span>`;
+  } else if (t?.cleared) text = '×';
   else if (p.role === 'start' && r.sched) { cls.push('sched'); text = esc(r.sched); }
-  const title = t?.time ? `${t.kind === 'hand' ? 'Keyed in' : t.kind === 'primary' ? 'Main' : t.kind === 'backup' ? 'Backup' : 'Manual'}${t.how && t.how !== 'auto' ? `, ${t.how}` : ''}. Drag to another boat to move it; right-click for more.` : mk?.runId === r.id ? (mk.paused ? 'Paused: new times are kept but land on no boat. Click to resume.' : 'The next time lands here. Click to pause.') : 'Click to make the next time land here. Right-click for more.';
+  const title = t?.time ? `${t.kind === 'hand' ? 'Keyed in' : t.kind === 'primary' ? 'Main' : t.kind === 'backup' ? 'Backup' : 'Manual'}${t.how && t.how !== 'auto' ? `, ${t.how}` : ''}. Drag to another boat to move it; right-click for more.` : marked ? (mk.paused ? 'Paused: new times are kept but land on no boat. Click to resume.' : 'The next time lands here. Click to pause.') : 'Click to make the next time land here. Right-click for more.';
   return `<td class="${cls.join(' ')}" data-pt="${p.id}"${t?.time ? ' draggable="true"' : ''} title="${esc(title)}">${text}</td>`;
 }
 
+/** The key: the gate marks only, on one line. */
 function legend(): string {
-  return `<div class="legend"><span><span class="g z"></span>clear</span><span><span class="g t">2</span>touch</span><span><span class="g m">50</span>missed</span><span><span class="g"></span>not marked yet</span><span><span class="g o"></span>outstanding (the boat has gone past, nobody has marked it)</span><span><span class="g z q"></span>judges disagree</span><span class="ml-4"><span class="sw" style="background:var(--k-backup)"></span>backup</span><span><span class="sw" style="background:var(--k-button)"></span>manual (a button or a tap)</span><span><span class="sw" style="background:var(--k-hand)"></span>keyed in</span><span><span class="sw" style="box-shadow:inset 0 0 0 2px var(--ap-marker)"></span>next time lands here</span><span><span class="sw" style="box-shadow:inset 0 0 0 1px var(--ap-blue);background:var(--ap-blue-soft)"></span>someone else just changed it</span></div>`;
+  return `<div class="legend"><span><span class="g z"></span>clear</span><span><span class="g t">2</span>touch</span><span><span class="g m">50</span>missed</span><span><span class="g"></span>not there yet</span><span><span class="g o"></span>needs a mark</span><span><span class="g z q"></span>judges disagree</span></div>`;
 }
 
 // ---------- setup ----------
@@ -1472,8 +1491,8 @@ async function recover(v: View, r: Run, p: TimingPoint) {
   const where = (g: RecoverList['crossings'][number]) => (g.runId === r.id ? 'in this cell' : g.bib ? `on bib ${esc(g.bib)}` : g.voided ? 'voided' : `on no boat${g.unplaced ? ` · ${esc(g.unplaced)}` : ''}`);
   const rows = list.crossings.map((g) => {
     const chans = g.channels.length > 1
-      ? g.channels.map((c) => `<button class="ch ${c.kind}${c.used ? ' used' : ''}" data-x="${g.id}" data-seq="${c.seq}" title="${({ primary: 'Main', backup: 'Backup', button: 'Manual', hand: 'Keyed in' } as Record<string, string>)[c.kind] ?? c.kind}: ${esc(c.channel)}">${esc(c.time)}</button>`).join('<span class="q">›</span>')
-      : `<button class="ch ${g.kind === 'hand' ? '' : g.kind}" data-x="${g.id}">${g.runId === r.id ? 'In use' : 'Use this'}</button>`;
+      ? g.channels.map((c) => `<button class="ch${c.used ? ' used' : ''}" data-x="${g.id}" data-seq="${c.seq}" title="${({ primary: 'Main', backup: 'Backup', button: 'Manual', hand: 'Keyed in' } as Record<string, string>)[c.kind] ?? c.kind}: ${esc(c.channel)}">${esc(c.time)} <span class="src">${({ primary: 'main', backup: 'backup', button: 'manual', hand: 'keyed in' } as Record<string, string>)[c.kind] ?? esc(c.kind)}</span></button>`).join('<span class="q">›</span>')
+      : `<button class="ch" data-x="${g.id}">${g.runId === r.id ? 'In use' : 'Use this'}${g.kind && SOURCE[g.kind] ? ` <span class="src">${SOURCE[g.kind]}</span>` : ''}</button>`;
     return `<div class="rec${g.between ? ' between' : ''}${g.runId === r.id ? ' cur' : ''}"><span class="mono" style="min-width:130px">${esc(g.time)}</span><span class="q" style="min-width:120px">${where(g)}${g.typed ? ` · keyed in by ${esc(g.keyedBy)}: ${esc(g.typed)}` : ''}</span><span class="ml-auto flex flex-wrap items-center gap-1">${chans}</span></div>`;
   }).join('');
   b.innerHTML = `<h2>Recover time: bib ${esc(r.bib)}'s ${esc(p.name)}</h2>
@@ -1567,8 +1586,13 @@ app.addEventListener('click', (e) => {
   if (btn?.id === 'undoB') { void undo(); return; }
   if (btn?.dataset.crew) { void crewAction(btn); return; }
   if (btn?.id === 'addSet') { newSetDialog(); return; }
-  if (btn?.id === 'stopB' || btn?.id === 'liveB') {
-    void act([], (c) => c.setLive(evId, btn.id === 'stopB' ? null : viewSet, ev!.event.liveVersion));
+  if (btn?.id === 'stopB') {
+    const name = ev?.sets.find((x) => x.id === ev?.event.liveSetId)?.name ?? 'this run';
+    dialog(`Stop ${name}?`, `<p>New times are still kept in the ledger, but go on no boat until you make a run live again.</p>`, `Stop ${name}`, () => act([], (c) => c.setLive(evId, null, ev!.event.liveVersion), `${name} stopped.`));
+    return;
+  }
+  if (btn?.id === 'liveB') {
+    void act([], (c) => c.setLive(evId, viewSet, ev!.event.liveVersion));
     return;
   }
   if (btn?.dataset.act) {
