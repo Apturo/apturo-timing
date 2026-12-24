@@ -128,7 +128,7 @@ export async function paddlersPage(): Promise<void> {
       const c = await shell.api().transferCode(p.id);
       shell.dialog(`Move ${p.name} to their own account`, `<p>Once ${esc(p.name.split(' ')[0])} has signed in with their own Apturo account, they open <b>Your paddlers</b>, choose <b>I have a code…</b> and type:</p>
         <p class="text-center font-mono text-3xl tracking-widest">${esc(c.code)}</p>
-        <p class="q">It works once, for a week. Their details and entries move with them, and they'll no longer be on your list. Asking again makes a new code.</p>`, 'Done', async () => true);
+        <p class="q">It works once, for a week. Their details and entries move with them, and they'll no longer be on your list. Asking again makes a new code.</p>`, '', async () => true);
     } catch (e) { if (!shell.signedOut(e)) shell.note(shell.errText(e), true); }
   };
   for (const b of app().querySelectorAll<HTMLButtonElement>('[data-del]')) b.onclick = () => {

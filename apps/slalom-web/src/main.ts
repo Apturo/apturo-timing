@@ -1435,7 +1435,10 @@ function menuAt(x: number, y: number, items: ([string, () => void] | '-')[]) {
 /** A form in the dialog; `ok` returns false to keep it open. */
 function dialog(title: string, body: string, okLabel: string, ok: (f: HTMLFormElement) => Promise<boolean | void>) {
   const d = $<HTMLDialogElement>('dlg'), f = $<HTMLFormElement>('dlgF');
-  f.innerHTML = `<h2>${esc(title)}</h2><div class="flex flex-col gap-3">${body}</div><div class="mt-4 flex justify-end gap-2"><button value="cancel" formnovalidate>Cancel</button><button value="ok" class="on">${esc(okLabel)}</button></div>`;
+  if (d.open) d.close();
+  f.innerHTML = `<h2>${esc(title)}</h2><div class="flex flex-col gap-3">${body}</div><div class="mt-4 flex justify-end gap-2">${okLabel
+    ? `<button value="cancel" formnovalidate>Cancel</button><button value="ok" class="on">${esc(okLabel)}</button>`
+    : '<button value="cancel" formnovalidate class="on">Close</button>'}</div>`;
   f.onsubmit = async (e) => {
     const sub = (e as SubmitEvent).submitter as HTMLButtonElement | null;
     if (sub?.value !== 'ok') return;
@@ -1443,7 +1446,7 @@ function dialog(title: string, body: string, okLabel: string, ok: (f: HTMLFormEl
     if ((await ok(f)) !== false) d.close();
   };
   d.showModal();
-  f.querySelector<HTMLElement>('input,select,textarea')?.focus();
+  (f.querySelector<HTMLElement>('input,select,textarea') ?? (okLabel ? null : f.querySelector<HTMLElement>('button[value=cancel]')))?.focus();
 }
 const val = (f: HTMLFormElement, name: string) => (f.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement).value.trim();
 

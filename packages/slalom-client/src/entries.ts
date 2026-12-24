@@ -192,6 +192,8 @@ const Id = z.uuid();
 /** One of your entries at an event. */
 export const YourEntry = z.object({
   id: z.string(), classId: z.string(), className: z.string(), partner: z.string().nullable(), late: z.boolean(), enteredAt: z.string(), version: z.int(),
+  /** Their bib and start time, once the start list is on the event page. */
+  run: z.object({ bib: z.string(), sched: z.string() }).nullable().default(null),
 });
 export type YourEntry = z.infer<typeof YourEntry>;
 

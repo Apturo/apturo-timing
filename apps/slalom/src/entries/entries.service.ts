@@ -101,6 +101,9 @@ export class EntriesService {
         .from(entries).innerJoin(classes, eq(classes.id, entries.classId))
         .where(and(inArray(entries.paddlerId, ids), ne(entries.eventId, e.id), isNull(entries.withdrawnAt))).orderBy(desc(entries.enteredAt)).limit(200),
     ]);
+    // Bibs and start times only once the start list is on the event page.
+    const runIds = e.startListPublishedAt ? here.map((h) => h.e.runId).filter((id): id is string => !!id) : [];
+    const placed = new Map((runIds.length ? await db.select({ id: runs.id, bib: runs.bib, sched: runs.sched }).from(runs).where(inArray(runs.id, runIds)) : []).map((r) => [r.id, r]));
     const date = e.date ?? today();
     const rules = cls.map(ruleOf);
     const name = new Map(cls.map((c) => [c.id, c.name]));
@@ -117,6 +120,7 @@ export class EntriesService {
           entries: here.filter((h) => h.e.paddlerId === m.id || h.e.partnerId === m.id).sort((a, b) => order(a.e.classId) - order(b.e.classId)).map(({ e: x, partnerName, mainName }): YourEntry => ({
             id: x.id, classId: x.classId, className: name.get(x.classId) ?? '', partner: (x.paddlerId === m.id ? partnerName : mainName) ?? null,
             late: x.late, enteredAt: x.enteredAt.toISOString(), version: x.version,
+            run: x.runId && placed.has(x.runId) ? { bib: placed.get(x.runId)!.bib, sched: placed.get(x.runId)!.sched } : null,
           })),
         };
       }),
