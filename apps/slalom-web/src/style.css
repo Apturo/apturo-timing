@@ -320,12 +320,32 @@ table.plain th { font: 600 11px var(--font-sans); letter-spacing: .06em; text-tr
 table.plain .num { text-align: right; }
 .qr { background: #fff; border-radius: 10px; padding: 8px; max-width: 360px; margin: 0 auto; }
 .qr svg { display: block; width: 100%; height: auto; }
-main a:not(.panel):not(.tab):not(.btn):not(.snav a) { color: var(--ap-blue); }
-main a:not(.panel):not(.tab):not(.btn):not(.snav a):hover { text-decoration: underline; }
+main a:not(.panel):not(.tab):not(.btn):not(.snav a):not(.leadrow) { color: var(--ap-blue); }
+main a:not(.panel):not(.tab):not(.btn):not(.snav a):not(.leadrow):hover { text-decoration: underline; }
 textarea.words { min-height: 76px; font-family: var(--font-sans); font-size: 14px; }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--ap-line-200); border-radius: 999px; font-size: 13px; }
 .chip.late { border-color: var(--ap-amber); color: var(--ap-amber); background: var(--ap-amber-soft); }
 button.link { background: none; border: 0; padding: 0 2px; min-height: 0; height: auto; color: var(--ap-ink-muted); cursor: pointer; }
 button.link:hover { color: var(--ap-danger); }
+/* The public event page: your paddlers, the lead's way in, the start list (two-line rows on phones) */
+.paddlers .prow { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; min-height: 60px; padding: 8px 0; border-top: 1px solid var(--ap-line-100); }
+.paddlers .who { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.paddlers .who b { font-size: 16px; }
+.paddlers .prow > button, .paddlers .prow > .cl { flex: none; }
+.leadrow { display: flex; align-items: center; min-height: 48px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--ap-line-200); font-weight: 500; color: var(--ap-ink); text-decoration: none; }
+.leadrow:hover { border-color: var(--ap-ink-muted); }
+.sl-list, .sl-more { display: none; }
+@media (max-width: 640px) {
+  .sl-table { display: none; }
+  .sl-list { display: block; list-style: none; margin: 0; padding: 0; }
+  .sl-list:not(.all) li:nth-child(n+8) { display: none; }
+  .sl-list li { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 0; border-top: 1px solid var(--ap-line-100); }
+  .sl-list .bib { width: 24px; text-align: right; font-size: 14px; color: var(--ap-ink-muted); }
+  .sl-list .t { font-size: 15px; font-weight: 600; }
+  .sl-list .who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .sl-list .n { font-size: 16px; font-weight: 500; overflow-wrap: anywhere; }
+  .sl-list .c { font-size: 13px; color: var(--ap-ink-muted); }
+  .sl-more { display: block; width: 100%; }
+}
 ol.entered { list-style: decimal; padding-left: 1.6em; columns: 2 16em; }
 ol.entered li { break-inside: avoid; }

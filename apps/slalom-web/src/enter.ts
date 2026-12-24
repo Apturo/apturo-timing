@@ -6,45 +6,69 @@
 import type { PublicEvent, YourEntries, YourPaddlerAtEvent } from '@apturo-timing/slalom-client';
 import { privacyLink } from './privacy.js';
 import { crewOf } from '@apturo-timing/slalom-rules';
-import { $, esc, shell } from './shell.js';
+import { $, esc, shell, when } from './shell.js';
 
 const first = (name: string) => name.split(' ')[0] ?? name;
 
 export async function fillEnter(e: PublicEvent, rerender: () => void): Promise<void> {
   const slot = document.getElementById('enterSlot');
   if (!slot || !e.slug) return;
+  const open = e.entries.state === 'open';
   if (shell.mode() !== 'network') { slot.innerHTML = '<p class="q">Ask the organisers to enter.</p>'; return; }
   if (!shell.person()) {
     slot.innerHTML = `<p>Enter with an Apturo account: it's free, uses a passkey instead of a password, and remembers your details for next time. Parents enter their children from their own account.</p>
-      <div><button id="enterSignIn" class="on">Sign in to enter</button></div>`;
+      <div class="mt-3"><button id="enterSignIn" class="on">Sign in to enter</button></div>`;
     $('enterSignIn').onclick = () => { location.href = `/auth/sign-in?next=${encodeURIComponent(location.pathname + location.hash)}`; };
     return;
   }
   let y: YourEntries;
   try { y = await shell.api().yourEntries(e.slug); } catch (err) { if (!shell.signedOut(err)) slot.innerHTML = `<p class="text-danger">${esc(shell.errText(err))}</p>`; return; }
   if (!y.paddlers.length) {
+    if (!open) { slot.closest('section')?.remove(); return; }
     sessionStorage.setItem('backTo', JSON.stringify({ hash: location.hash, name: e.name }));
-    slot.innerHTML = `<p>First add who's racing (you, your children or both) under <b>Your paddlers</b>. Then come back here to enter them.</p><div><a class="btn on" href="#/paddlers">Add paddlers</a></div>`;
+    slot.innerHTML = `<p>First add who's racing (you, your children or both) under <b>Your paddlers</b>. Then come back here to enter them.</p><div class="mt-3"><a class="btn on" href="#/paddlers">Add paddlers</a></div>`;
     return;
   }
   const byId = new Map(e.classes.map((c) => [c.id, c]));
-  slot.innerHTML = `<div class="flex flex-col gap-2">${y.paddlers.map((p) => `<div class="flex flex-wrap items-center gap-2 border-t border-line pt-2">
-      <b class="min-w-32">${esc(p.name)}</b>
-      ${p.entries.map((x) => `<span class="chip">${esc(x.className)}${x.partner ? ` with ${esc(x.partner)}` : ''} <button class="link" data-withdraw="${x.id}" title="Withdraw from ${esc(x.className)}">×</button></span>`).join('')}
-      ${p.eligible.some((id) => !p.entries.some((x) => x.classId === id))
-        ? `<button data-enter="${p.id}" class="${p.entries.length ? '' : 'on'}">${p.entries.length ? 'Enter another class…' : `Enter ${esc(first(p.name))}…`}</button>`
-        : p.eligible.length ? '' : `<span class="q">None of the classes fit ${esc(first(p.name))}'s age and classes.</span>`}
-    </div>`).join('')}
-    <p class="q">Not who you expected? Change details, add a child or move them to their own account under <a href="#/paddlers">Your paddlers</a>.</p></div>`;
+  const canEnter = (p: YourPaddlerAtEvent) => p.eligible.some((id) => !p.entries.some((x) => x.classId === id));
+  // One solid button: the first paddler not entered yet.
+  const firstNew = open ? y.paddlers.find((p) => !p.entries.length && canEnter(p))?.id : undefined;
+  const line = (p: YourPaddlerAtEvent) => {
+    if (p.entries.length) {
+      const placed = p.entries.filter((x) => x.run);
+      return placed.length ? placed.map((x) => `Bib ${esc(x.run!.bib)}, starts ${esc(x.run!.sched.slice(0, 5))}${p.entries.length > 1 ? ` (${esc(x.className)})` : ''}`).join(' · ') : 'Entered';
+    }
+    return p.eligible.length ? 'Not entered' : `None of the classes fit ${esc(first(p.name))}'s age and classes`;
+  };
+  slot.innerHTML = `<div class="paddlers">${y.paddlers.map((p) => `<div class="prow">
+      <div class="who"><b>${esc(p.name)}</b><span class="q">${line(p)}</span></div>
+      ${p.entries.map((x) => `<span class="cl" title="${x.partner ? `With ${esc(x.partner)}` : ''}">${esc(x.className)}</span>`).join('')}
+      ${!open ? '' : p.entries.length ? `<button data-change="${p.id}" aria-label="Change ${esc(p.name)}'s entry">Change</button>`
+        : canEnter(p) ? `<button data-enter="${p.id}"${p.id === firstNew ? ' class="on"' : ''}>Enter ${esc(first(p.name))}</button>` : ''}
+    </div>`).join('')}</div>
+    <p class="q mt-3">Not who you expected? Change details, add a child or move them to their own account under <a href="#/paddlers">Your paddlers</a>.</p>`;
 
-  for (const b of slot.querySelectorAll<HTMLButtonElement>('[data-withdraw]')) b.onclick = () => {
-    const x = y.paddlers.flatMap((p) => p.entries.map((en) => ({ p, en }))).find((o) => o.en.id === b.dataset.withdraw)!;
-    shell.dialog(`Withdraw ${x.p.name} from ${x.en.className}?`, '<p>You can enter again while entries are open.</p>', 'Withdraw', async () => {
-      try { await shell.api().withdraw(e.slug!, x.en.id); shell.note('Withdrawn.'); rerender(); }
+  const find = (id: string | undefined) => y.paddlers.find((p) => p.id === id)!;
+  for (const b of slot.querySelectorAll<HTMLButtonElement>('[data-enter]')) b.onclick = () => enterDialog(e, y, find(b.dataset.enter), byId, rerender);
+  for (const b of slot.querySelectorAll<HTMLButtonElement>('[data-change]')) b.onclick = () => changeDialog(e, y, find(b.dataset.change), byId, rerender);
+}
+
+/** A paddler's entries: withdraw from a class, or enter another. */
+function changeDialog(e: PublicEvent, y: YourEntries, p: YourPaddlerAtEvent, byId: Map<string, PublicEvent['classes'][number]>, rerender: () => void): void {
+  const more = p.eligible.some((id) => !p.entries.some((x) => x.classId === id));
+  shell.dialog(`${p.name}'s entries`, `<div class="paddlers">${p.entries.map((x) => `<div class="prow">
+      <div class="who"><b>${esc(x.className)}</b><span class="q">${x.partner ? `With ${esc(x.partner)}` : x.run ? `Bib ${esc(x.run.bib)}, starts ${esc(x.run.sched.slice(0, 5))}` : 'Entered'}</span></div>
+      <button type="button" data-withdraw="${x.id}">Withdraw</button></div>`).join('')}</div>
+    <p class="q">You can withdraw until entries close${more ? ', and enter again' : ''}.</p>`, more ? 'Enter another class' : '', async () => {
+    setTimeout(() => enterDialog(e, y, p, byId, rerender));
+  });
+  for (const b of $<HTMLFormElement>('dlgF').querySelectorAll<HTMLButtonElement>('[data-withdraw]')) b.onclick = () => {
+    const x = p.entries.find((en) => en.id === b.dataset.withdraw)!;
+    shell.dialog(`Withdraw ${p.name} from ${x.className}?`, `<p>${x.partner ? `${esc(x.partner)} comes out of the ${esc(x.className)} too. ` : ''}You can enter again while entries are open.</p>`, 'Withdraw', async () => {
+      try { await shell.api().withdraw(e.slug!, x.id); shell.note('Withdrawn.'); rerender(); }
       catch (err) { if (!shell.signedOut(err)) shell.note(shell.errText(err), true); return false; }
     });
   };
-  for (const b of slot.querySelectorAll<HTMLButtonElement>('[data-enter]')) b.onclick = () => enterDialog(e, y, y.paddlers.find((p) => p.id === b.dataset.enter)!, byId, rerender);
 }
 
 function enterDialog(e: PublicEvent, y: YourEntries, p: YourPaddlerAtEvent, byId: Map<string, PublicEvent['classes'][number]>, rerender: () => void): void {
@@ -59,11 +83,11 @@ function enterDialog(e: PublicEvent, y: YourEntries, p: YourPaddlerAtEvent, byId
   shell.dialog(`Enter ${p.name}`, `
     <fieldset class="flex flex-col gap-1"><legend class="text-sm text-muted">Classes ${esc(first(p.name))} can enter</legend>${p.eligible.map(row).join('')}</fieldset>
     <div id="crewBox" hidden class="flex flex-col gap-2">
-      <label>Partner in the C2<select name="partner">${others.map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}<option value="">Someone else…</option></select></label>
-      <label id="partnerNameL"${others.length ? ' hidden' : ''}>Partner's name<input name="partnerName" maxlength="60" autocomplete="off"></label>
+      <label class="f">Partner in the C2<select name="partner">${others.map((o) => `<option value="${o.id}">${esc(o.name)}</option>`).join('')}<option value="">Someone else…</option></select></label>
+      <label class="f" id="partnerNameL"${others.length ? ' hidden' : ''}>Partner's name<input name="partnerName" maxlength="60" autocomplete="off"></label>
     </div>
     <p class="q">${e.hideNames ? 'Names aren\'t shown on this event\'s page: only how many have entered each class.' : `${esc(p.shown)} will be on the event's public entered list with their club and class.`}
-      Entries close ${esc(new Date(e.entries.closesAt!).toLocaleDateString('en-NZ', { day: 'numeric', month: 'long' }))}; until then you can withdraw here.
+      Entries close ${esc(when(e.entries.closesAt, e.timeZone))}; until then you can withdraw here.
       Organisers see the name, club and class, never the date of birth. ${privacyLink('How entries are kept')}</p>`, 'Enter', async (f) => {
     const classIds = [...f.querySelectorAll<HTMLInputElement>('input[name=cls]:checked:not(:disabled)')].map((i) => i.value);
     if (!classIds.length) { shell.note('Tick a class first.', true); return false; }

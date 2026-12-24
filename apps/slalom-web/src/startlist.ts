@@ -26,17 +26,17 @@ export async function startListPage(eventId: string): Promise<void> {
       <p class="q">From the ${[...count.values()].reduce((a, b) => a + b, 0)} entries of ${esc(d.event.name)}, as a new set on the run sheet. Change anything there afterwards; late entries are added to it from Entries.</p></div>
     <div class="grid gap-4 md:grid-cols-[22rem_1fr]">
       <form id="slF" class="panel flex flex-col gap-3">
-        <label>Name of the set<input name="setName" value="Run 1" maxlength="40"></label>
+        <label class="f">Name of the set<input name="setName" value="Run 1" maxlength="40"></label>
         <fieldset class="flex flex-col gap-1"><legend class="text-sm text-muted">Classes, in start order</legend><div id="clsList" class="flex flex-col gap-1"></div></fieldset>
         <fieldset class="flex flex-col gap-1"><legend class="text-sm text-muted">Within each class</legend>
           <label class="check"><input type="radio" name="order" value="draw" checked> A draw <button type="button" id="redraw" class="ml-2">Draw again</button></label>
           <label class="check"><input type="radio" name="order" value="entered"> The order they entered</label></fieldset>
-        <div class="flex gap-3"><label>First bib<input name="firstBib" type="number" min="0" value="1" class="w-24"></label>
-          <label class="flex-1">Bibs to skip<input name="skipBibs" placeholder="e.g. 13, 20-25"></label></div>
-        <div class="flex gap-3"><label>First start<input name="firstStart" placeholder="10:00" class="w-28"></label>
-          <label>Every (seconds)<input name="interval" type="number" min="0" value="60" class="w-24"></label></div>
-        <div class="flex gap-3"><label>Extra gap between classes (seconds)<input name="classGap" type="number" min="0" value="0" class="w-24"></label></div>
-        <label>Warn when one paddler's starts are less than (minutes)<input name="warnWithinMinutes" type="number" min="0" value="10" class="w-24"></label>
+        <div class="flex gap-3"><label class="f">First bib<input name="firstBib" type="number" min="0" value="1" class="w-24"></label>
+          <label class="f flex-1">Bibs to skip<input name="skipBibs" placeholder="e.g. 13, 20-25"></label></div>
+        <div class="flex gap-3"><label class="f">First start<input name="firstStart" placeholder="10:00" class="w-28"></label>
+          <label class="f">Every (seconds)<input name="interval" type="number" min="0" value="60" class="w-24"></label></div>
+        <div class="flex gap-3"><label class="f">Extra gap between classes (seconds)<input name="classGap" type="number" min="0" value="0" class="w-24"></label></div>
+        <label class="f">Warn when one paddler's starts are less than (minutes)<input name="warnWithinMinutes" type="number" min="0" value="10" class="w-24"></label>
         <button id="makeB" class="on">Make the start list</button>
       </form>
       <div id="pv" class="panel flex flex-col gap-2"><p class="q">Working out the preview…</p></div>

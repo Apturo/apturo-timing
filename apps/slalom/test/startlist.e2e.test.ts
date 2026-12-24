@@ -81,6 +81,8 @@ describe('the start list from the entries', () => {
 
   it('publishes it on the event page with names as chosen, emails everyone who entered once, and hides names when asked', async () => {
     expect(ok(await stranger.api('GET', `/v1/public/events/${slug}`)).startList).toBeNull();
+    const hineAt = async () => ok(await mum.api('GET', `/v1/public/events/${slug}/yours`)).paddlers.find((p: any) => p.id === hine).entries;
+    expect((await hineAt()).every((x: any) => x.run === null)).toBe(true);
     net.slalom.mail.sent.length = 0;
     expect((await lead.api('POST', `/v1/events/${eventId}/start-list/publish`, { published: true })).status).toBe(204);
     const sl = ok(await stranger.api('GET', `/v1/public/events/${slug}`)).startList;
@@ -94,6 +96,8 @@ describe('the start list from the entries', () => {
     expect(m.text).toContain('Aroha Ngata & Hine Ngata: bib 5, C2X, starts 10:08');
     expect(net.slalom.mail.last('rua@example.org')!.text).toContain('Tama Smith: bib 3, K1M, starts 10:04');
     expect(net.slalom.mail.sent).toHaveLength(2);
+    // Your paddlers see their bibs and start times on the event page once it's public.
+    expect((await hineAt()).map((x: any) => [x.className, x.run])).toEqual([['K1W', { bib: '1', sched: '10:00:00' }], ['C2X', { bib: '5', sched: '10:08:00' }]]);
     ok(await lead.api('POST', `/v1/events/${eventId}/start-list/publish`, { published: false }), 204);
     expect(ok(await stranger.api('GET', `/v1/public/events/${slug}`)).startList).toBeNull();
     ok(await lead.api('POST', `/v1/events/${eventId}/start-list/publish`, { published: true }), 204);
