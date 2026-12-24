@@ -81,7 +81,7 @@ Press **Make live**. New times now go to this set. Only one set is live at a tim
 
 ### 5. Watch the times arrive
 
-Two markers show where the next start and the next finish will land. As boats go, the times fill in and the elapsed time appears. Cell colours show where a time came from: normal for the main beam, amber for the backup beam, violet for the push button and pink for a time typed in by hand.
+Two markers show where the next start and the next finish will land. As boats go, the times fill in and the elapsed time appears. A word beside a time says where it came from: nothing for the main beam, *backup* for the backup beam, *manual* for the push button and *keyed in* for a time typed in by hand.
 
 ### 6. Fix what goes wrong
 

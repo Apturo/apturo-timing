@@ -45,6 +45,9 @@ const uuid = () => crypto.randomUUID();
 const KINDS = ['primary', 'backup', 'button'] as const;
 /** What people read for a channel's kind, whatever the device: main (a beam, a phone's line…), backup, manual (a push button, a tap…). */
 const KIND_WORD: Record<string, string> = { primary: 'main', backup: 'backup', button: 'manual' };
+/** The word beside a time that didn't come from its column's main channel (no colours: words read the same for everyone). */
+const SOURCE: Record<string, string> = { backup: 'backup', button: 'manual', hand: 'keyed in' };
+const srcTag = (kind: string) => (SOURCE[kind] ? `<span class="src">${SOURCE[kind]}</span>` : '');
 const LOCKED_MSG = 'This row is locked because its time was copied. Click the padlock to unlock it.';
 const FINISHED_MSG = 'This event is finished and read-only. Press Reopen to make corrections.';
 
@@ -1421,7 +1424,7 @@ function render() {
   </div>`;
   h += selBar(R);
   h += `<div class="sheet scroll"><table id="t">${sheetTable(R)}</table></div>
-    <p class="legend"><span class="sw"></span>Main <span class="sw backup"></span>Backup <span class="sw button"></span>Manual (a button or a tap) <span class="sw handc"></span>Keyed in by hand <span class="sw wb"></span>Out of order <span class="sw wm"></span>Probably missed · right-click a cell to see every channel's time and pick another</p>`;
+    <p class="legend">A time from a backup channel says <span class="src">backup</span>, from a button or a tap <span class="src">manual</span>, typed in <span class="src">keyed in</span> · <span class="sw wb"></span>Out of order <span class="sw wm"></span>Probably missed · right-click a cell to see every channel's time and pick another</p>`;
   $('#app').innerHTML = h;
 
   if (key) {
@@ -1471,10 +1474,10 @@ function sheetTable(R: Replay): string {
         const pinned = !!pl && 'row' in pl && pl.pinned && !pl.kept;
         const age = Math.min(...g.imps.map((m) => (recent.has(m.seq) ? (tnow - recent.get(m.seq)!) / 1000 : 9)));
         const how = g.hand ? `Keyed in by hand${g.used.note ? ': ' + esc(g.used.note) : ''}` : `From ${esc(chLabel(g.used))} (${KIND_WORD[g.kind] ?? g.kind})`;
-        h += `<td class="c k-${g.kind}${wc}" ${attrs}${w ? ` data-warn="${wt}"` : ''}>${w ? `<span class="wico" title="${wt}" aria-label="${wt}">!</span>` : ''}<div class="cw"><span class="tm${pinned && !r.locked ? ' pin' : ''}${sel === g.key ? ' sel' : ''}${age < 3 ? ' new' : ''}" style="${age < 3 ? `animation-delay:-${age.toFixed(2)}s` : ''}" draggable="${r.locked || e.state.finished ? 'false' : 'true'}" data-g="${esc(g.key)}" title="${w ? wt + '. ' : ''}${how}${pinned ? ', pinned' : ''}">${g.time.text}${dayTag(R, g)}</span>${r.locked || e.state.finished ? '' : `<button class="vx" data-void="${esc(g.key)}" aria-label="Void ${g.time.text}">×</button>`}</div></td>`;
+        h += `<td class="c k-${g.kind}${wc}" ${attrs}${w ? ` data-warn="${wt}"` : ''}>${w ? `<span class="wico" title="${wt}" aria-label="${wt}">!</span>` : ''}<div class="cw"><span class="tm${pinned && !r.locked ? ' pin' : ''}${sel === g.key ? ' sel' : ''}${age < 3 ? ' new' : ''}" style="${age < 3 ? `animation-delay:-${age.toFixed(2)}s` : ''}" draggable="${r.locked || e.state.finished ? 'false' : 'true'}" data-g="${esc(g.key)}" title="${w ? wt + '. ' : ''}${how}${pinned ? ', pinned' : ''}">${g.time.text}${dayTag(R, g)}</span>${srcTag(g.kind)}${r.locked || e.state.finished ? '' : `<button class="vx" data-void="${esc(g.key)}" aria-label="Void ${g.time.text}">×</button>`}</div></td>`;
       } else if (nx || picked) {
         const paused = nx && R.held.has(c.id), clr = !nx && R.cleared(r.id, c.id);
-        h += `<td class="c next${paused ? ' paused' : ''}${clr ? ' cleared' : ''}${wc}" ${attrs} title="${w ? wt + '. ' : ''}${paused ? `${esc(c.name)} is paused: new times are kept but land on no boat. Click to resume.` : nx ? `The next ${esc(c.name)} time lands here. Click to pause ${esc(c.name)}.` : clr ? 'Cleared: no automatic time lands here. Key in the right time below.' : ''}"><span class="nx">${paused ? `${esc(c.name)} paused` : clr ? 'cleared: key in below' : `next ${esc(c.name)}`}</span>${w && !clr ? ' <span class="wtxt">missed?</span>' : ''}</td>`;
+        h += `<td class="c next${paused ? ' paused' : ''}${clr ? ' cleared' : ''}${wc}" ${attrs} title="${w ? wt + '. ' : ''}${paused ? `${esc(c.name)} is paused: new times are kept but land on no boat. Click to resume.` : nx ? `The next ${esc(c.name)} time lands here. Click to pause ${esc(c.name)}.` : clr ? 'Cleared: no automatic time lands here. Key in the right time below.' : ''}"><span class="nx${paused ? ' paused' : clr ? ' clr' : ''}">${paused ? `${esc(c.name)} paused` : clr ? 'cleared: key in below' : `Next ${esc(c.name.toLowerCase())}`}</span>${w && !clr ? ' <span class="wtxt">missed?</span>' : ''}</td>`;
       } else {
         const clr = R.cleared(r.id, c.id) && !e.state.finished;
         h += `<td class="c${wc}${clr ? ' cleared' : ''}" ${attrs}${w || clr ? ` title="${clr ? 'Cleared: no automatic time lands here. Click to key in a time, or right-click for Recover time.' : ''}${w ? (clr ? ' ' : '') + wt : ''}"` : ''}>${w ? '<span class="wtxt">missed?</span>' : clr ? '<span class="clr">cleared</span>' : c === R.start && dns ? '<span class="q">DNS</span>' : c === R.finish && dnf ? '<span class="q">DNF</span>' : ''}</td>`;
