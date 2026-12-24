@@ -48,6 +48,16 @@ Every race can have a **public page**, one link (and QR code) for its whole life
 
 Anyone can see the events list and published pages without signing in (`GET /v1/public/events`, `GET /v1/public/events/:slug`).
 
+### Your paddlers (network mode)
+
+People who race register once with their Apturo account, under **Your paddlers** (`#/paddlers`): themselves, and any children they enter. Each has a name, club, date of birth, men's or women's classes, and how their name is shown in public (in full, or first name and initial). The date of birth is only for suggesting classes; organisers never see it, and it never leaves the hosted app. Changes from two devices at once are refused like any other (the second sees the first's).
+
+- **Move to their own account:** a one-time code (a week, used once) moves a child to the account they sign in with, details and entries included.
+- **Deleting** a paddler clears their date of birth and details; their name stays on start lists and results already made.
+- **Deleted Apturo accounts:** once an hour the app asks the ledger which accounts were deleted since last time (`GET /v1/read/deleted-accounts`, ids only) and deletes what it keeps about those people: their paddlers' dates of birth, their sign-ins and their places on events.
+
+API: `GET|POST /v1/me/paddlers`, `PUT|DELETE /v1/me/paddlers/:id`, `POST /v1/me/paddlers/:id/transfer`, `POST /v1/me/paddlers/claim`.
+
 ### How changes work
 
 Every value people can change is a **cell with its own version**: a run's bib, class, start time, run label, status, note and place in the start order each have one, and a competitor's name and club are their paddler's (so they change on all their runs). A change names the cell, the new value and the version you saw:

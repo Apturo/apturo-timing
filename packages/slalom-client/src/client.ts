@@ -4,7 +4,7 @@ import {
   Run, RunSet, SlalomClass, type TimeCell, TimesResponse, TimingPoint, UndoResponse,
 } from './schemas.js';
 import type { z } from 'zod';
-import { EventPage, type EventPageRequest, PublicEvent, PublicEvents } from './entries.js';
+import { EventPage, type EventPageRequest, MyPaddler, type PaddlerRequest, PublicEvent, PublicEvents, TransferCode, type UpdatePaddlerRequest } from './entries.js';
 
 export class SlalomError extends Error {
   constructor(readonly status: number, readonly body: unknown) {
@@ -121,6 +121,17 @@ export class SlalomClient {
   /** Published events: upcoming soonest first, then past ones. Anyone. */
   async publicEvents(): Promise<PublicEvents> { return PublicEvents.parse(await this.request('GET', '/v1/public/events')); }
   async publicEvent(slug: string): Promise<PublicEvent> { return PublicEvent.parse(await this.request('GET', `/v1/public/events/${encodeURIComponent(slug)}`)); }
+
+  // ---------- your paddlers (network mode) ----------
+
+  async myPaddlers(): Promise<MyPaddler[]> { return MyPaddler.array().parse(await this.request('GET', '/v1/me/paddlers')); }
+  async addPaddler(req: PaddlerRequest): Promise<MyPaddler> { return MyPaddler.parse(await this.request('POST', '/v1/me/paddlers', req)); }
+  async updatePaddler(id: string, req: UpdatePaddlerRequest): Promise<MyPaddler> { return MyPaddler.parse(await this.request('PUT', `/v1/me/paddlers/${id}`, req)); }
+  /** Delete a paddler: their date of birth goes; their name stays on start lists and results already made. */
+  async removePaddler(id: string): Promise<void> { await this.request('DELETE', `/v1/me/paddlers/${id}`); }
+  /** A one-time code to move a paddler to another account (a child's own, say). */
+  async transferCode(id: string): Promise<TransferCode> { return TransferCode.parse(await this.request('POST', `/v1/me/paddlers/${id}/transfer`, {})); }
+  async claimPaddler(code: string): Promise<MyPaddler> { return MyPaddler.parse(await this.request('POST', '/v1/me/paddlers/claim', { code })); }
 
   // ---------- signing in and people (network mode) ----------
 

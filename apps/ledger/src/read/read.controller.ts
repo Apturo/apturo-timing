@@ -1,7 +1,8 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { ONLINE_WITHIN_MS, type ReadableSite, type ReadableUploader, type UploaderChannels } from '@apturo-timing/ledger-client';
+import { users } from '@apturo-timing/auth/schema';
+import { type DeletedAccounts, ONLINE_WITHIN_MS, type ReadableSite, type ReadableUploader, type UploaderChannels } from '@apturo-timing/ledger-client';
 import { CreateReadKeyRequest, type NewReadKey, type ReadKey } from '@apturo-timing/race-sheet';
-import { and, asc, eq, inArray, isNull, max, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, max, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { type AuthedRequest, SiteAdminGuard } from '../auth/guards.js';
 import { ZodPipe } from '../common/zod.pipe.js';
@@ -52,6 +53,20 @@ export class ReadController {
         select channel, received_at from ledger.impulses where uploader_id = ${id} order by seq desc limit 5000
       ) recent where channel <> 'TEST' group by channel order by max(received_at) desc limit 64`);
     return { channels: rows.rows.map((r) => ({ channel: r.channel, lastAt: new Date(r.at).toISOString() })) };
+  }
+
+  /**
+   * Accounts deleted after `since`, oldest first (at most 1,000 at a time): an app that signs
+   * people in with the ledger (the slalom app) deletes what it keeps about them too, such as a
+   * paddler's date of birth. Only ids, never names or emails.
+   */
+  @Get('deleted-accounts')
+  async deletedAccounts(@Query('since') since?: string): Promise<DeletedAccounts> {
+    const from = since ? new Date(since) : null;
+    if (!from || Number.isNaN(from.getTime())) throw new BadRequestException('since must be a time, e.g. 2027-01-01T00:00:00Z');
+    const rows = await this.db.select({ id: users.id, at: users.deletedAt }).from(users)
+      .where(and(isNotNull(users.deletedAt), gt(users.deletedAt, from))).orderBy(asc(users.deletedAt)).limit(1000);
+    return { accounts: rows.map((r) => r.id), until: (rows.at(-1)?.at ?? from).toISOString() };
   }
 
   @Get('uploaders')

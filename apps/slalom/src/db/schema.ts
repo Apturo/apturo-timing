@@ -91,9 +91,13 @@ export const classes = slalom.table('classes', {
 }, (t) => [uniqueIndex('classes_event_name_idx').on(t.eventId, sql`lower(${t.name})`)]);
 
 /**
- * A person who races. For now typed in or pasted by an organiser (`event_id` is the event they
- * were typed in for, so the same name and club in one event is the same person: Ben Carter in
- * K1 men and C1 men). Accounts, dates of birth and entries come with phase 2.
+ * A person who races. Two kinds:
+ * - **On an event's start list**, typed in or pasted by an organiser, or made from an entry
+ *   (`event_id` is the event; the same name and club in one event is the same person: Ben Carter
+ *   in K1 men and C1 men). `registered_id`: the registered paddler it was made from.
+ * - **Registered** with an Apturo account (`person_id`, no event): a paddler, or a parent's child,
+ *   with a date of birth for suggesting classes. Kept for every later event. Deleting it, or the
+ *   account, clears the date of birth (`deleted_at`); names already on start lists and results stay.
  */
 export const paddlers = slalom.table('paddlers', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -102,7 +106,25 @@ export const paddlers = slalom.table('paddlers', {
   club: text('club').notNull().default(''),
   createdAt: ts('created_at').notNull().defaultNow(),
   version: v('version'),
-}, (t) => [index('paddlers_event_idx').on(t.eventId)]);
+  /** Registered: the account that manages them (theirs, or a parent's). */
+  personId: uuid('person_id').references(() => people.id, { onDelete: 'set null' }),
+  birthDate: date('birth_date', { mode: 'string' }),
+  /** Races in women's or men's classes. */
+  sex: text('sex').$type<'women' | 'men'>(),
+  /** How their name is shown in public: in full, or first name and initial. */
+  showAs: text('show_as').$type<'full' | 'initial'>().notNull().default('full'),
+  /** The account holder themself (at most one per account), rather than their child. */
+  isSelf: boolean('is_self').notNull().default(false),
+  deletedAt: ts('deleted_at'),
+  /** A one-time code (hashed) to move this paddler to another account, and when it expires. */
+  transferHash: text('transfer_hash'),
+  transferUntil: ts('transfer_until'),
+  /** On a start list: the registered paddler it was made from. */
+  registeredId: uuid('registered_id'),
+}, (t) => [
+  index('paddlers_event_idx').on(t.eventId), index('paddlers_person_idx').on(t.personId),
+  uniqueIndex('paddlers_self_idx').on(t.personId).where(sql`${t.isSelf}`), uniqueIndex('paddlers_transfer_idx').on(t.transferHash),
+]);
 
 /** A set of runs: one timed and judged run per competitor (Run 1, Semi-final, Final…). */
 export const sets = slalom.table('sets', {
@@ -330,4 +352,10 @@ export const eventLinks = slalom.table('event_links', {
   tokenHash: text('token_hash').notNull().unique(),
   madeBy: text('made_by').notNull(),
   madeAt: ts('made_at').notNull().defaultNow(),
+});
+
+/** Jobs the app does now and then, and how far each got (e.g. accounts the ledger deleted, up to when). */
+export const housekeeping = slalom.table('housekeeping', {
+  name: text('name').primaryKey(),
+  until: ts('until').notNull(),
 });
