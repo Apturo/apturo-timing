@@ -12,6 +12,7 @@ import {
   type RunResult, type RunSet, type RunTime, SlalomClient, SlalomError, type TimingPoint,
 } from '@apturo-timing/slalom-client';
 import { eventPageSettings } from './eventpage.js';
+import { entriesPage } from './entrieslist.js';
 import { paddlersPage } from './paddlers.js';
 import { eventPage, eventsList, previewPage } from './public.js';
 import { shell } from './shell.js';
@@ -176,6 +177,8 @@ function route() {
   if (h === '#/paddlers') { void paddlersPage(); return; }
   const ep = /^#\/events\/([0-9a-f-]{36})\/page$/.exec(h);
   if (ep) { void eventPageSettings(ep[1]!); return; }
+  const en = /^#\/events\/([0-9a-f-]{36})\/entries$/.exec(h);
+  if (en) { void entriesPage(en[1]!); return; }
   const m = /^#\/events\/([0-9a-f-]{36})(?:\/sets\/([0-9a-f-]{36}))?/.exec(location.hash);
   if (m) void openEvent(m[1]!, m[2] ?? null);
   else void eventsPage();
@@ -190,7 +193,7 @@ const bar = (middle = '') => `<header class="flex flex-wrap items-center gap-4 b
     ? (person ? `<span class="text-sm text-muted">You: <b class="text-ink">${esc(person.name)}</b></span><button id="signOutB" class="tab">Sign out</button>` : '<button id="signInB" class="tab">Sign in</button>')
     : me ? `<button id="rename" class="tab" title="Your name is recorded against every change you make">You: <b>${esc(me)}</b></button>` : ''}
 </header>`;
-const page = (body: string) => `${bar()}<main class="mx-auto max-w-3xl px-6 py-8">${body}</main>`;
+const page = (body: string, wide = false) => `${bar()}<main class="mx-auto ${wide ? 'max-w-5xl' : 'max-w-3xl'} px-6 py-8">${body}</main>`;
 
 function nameForm() {
   app.innerHTML = page(`<form id="nameF" class="panel flex flex-col gap-3">

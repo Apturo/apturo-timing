@@ -55,7 +55,7 @@ function render(): void {
       ${area('fees', 'Fees and how to pay them', p.fees, '$20 a class, paid to the club\'s account before the day')}
       ${area('bring', 'What to bring', p.bring)}
       ${area('contact', 'Contact', p.contact, 'Who to ask, and how')}
-      <h2 class="font-display text-xl font-semibold">Entries</h2>
+      <h2 class="font-display text-xl font-semibold">Entries <a class="text-sm font-normal" href="#/events/${id}/entries">See who has entered</a></h2>
       <label class="check"><input type="checkbox" name="takeEntries" ${p.entriesCloseAt ? 'checked' : ''}> Paddlers enter online, from this page</label>
       <div class="flex flex-wrap items-end gap-3"><label class="f">Entries close at the end of<input name="closeDay" type="date" value="${esc(closeDay)}"></label><span class="q pb-2">${esc(zone || 'UTC')} time${p.suggestedClose ? `. Suggested: ${esc(dateIn(p.suggestedClose, p.timeZone))}, two weeks before` : ''}</span></div>
       <p class="q">After that only the race's leads can add, change or withdraw entries (marked late). Change the date to reopen entries.</p>

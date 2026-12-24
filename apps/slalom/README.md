@@ -58,6 +58,18 @@ People who race register once with their Apturo account, under **Your paddlers**
 
 API: `GET|POST /v1/me/paddlers`, `PUT|DELETE /v1/me/paddlers/:id`, `POST /v1/me/paddlers/:id/transfer`, `POST /v1/me/paddlers/claim`.
 
+### Entering
+
+While entries are open, paddlers enter on the event's public page, signed in with their Apturo account: each of **your paddlers** is offered the classes they can enter (by age, counted as each class says, and men's or women's classes), narrowest first, with the classes they raced at their last event ticked (moving up an age group once they've outgrown one). A C2 needs a partner: another of your paddlers, or a name. A crew shows on both paddlers, and either can withdraw it. They can withdraw until entries close.
+
+The server refuses anything else, whatever the page sends: closed entries, a class the paddler can't enter, a full class (one entry at a time per event, so limits hold), someone else's paddler.
+
+The **entered list** on the public page shows names as each paddler chose (in full, or first name and initial), club and partner, class by class; with **hide names** only the numbers.
+
+**Organisers** (`#/events/<id>/entries`, for the event's people; changes by its leads) see everyone with how and when they entered and withdrawn entries, never a date of birth. Leads add someone with no account (a name and class; marked **late** after entries close; limits don't stop them), move an entry to another class, withdraw it or bring it back, each under the entry's version.
+
+API: `GET /v1/public/events/:slug/yours`, `POST /v1/public/events/:slug/entries`, `DELETE /v1/public/events/:slug/entries/:id`; `GET|POST /v1/events/:id/entries`, `PATCH /v1/events/:id/entries/:entry`.
+
 ### How changes work
 
 Every value people can change is a **cell with its own version**: a run's bib, class, start time, run label, status, note and place in the start order each have one, and a competitor's name and club are their paddler's (so they change on all their runs). A change names the cell, the new value and the version you saw:

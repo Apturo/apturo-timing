@@ -4,7 +4,7 @@ import {
   Run, RunSet, SlalomClass, type TimeCell, TimesResponse, TimingPoint, UndoResponse,
 } from './schemas.js';
 import type { z } from 'zod';
-import { EventPage, type EventPageRequest, MyPaddler, type PaddlerRequest, PublicEvent, PublicEvents, TransferCode, type UpdatePaddlerRequest } from './entries.js';
+import { type AddEntryRequest, type ChangeEntryRequest, type EnterRequest, EventPage, type EventPageRequest, MyPaddler, OrganiserEntries, OrganiserEntry, YourEntries, type PaddlerRequest, PublicEvent, PublicEvents, TransferCode, type UpdatePaddlerRequest } from './entries.js';
 
 export class SlalomError extends Error {
   constructor(readonly status: number, readonly body: unknown) {
@@ -121,6 +121,21 @@ export class SlalomClient {
   /** Published events: upcoming soonest first, then past ones. Anyone. */
   async publicEvents(): Promise<PublicEvents> { return PublicEvents.parse(await this.request('GET', '/v1/public/events')); }
   async publicEvent(slug: string): Promise<PublicEvent> { return PublicEvent.parse(await this.request('GET', `/v1/public/events/${encodeURIComponent(slug)}`)); }
+
+  // ---------- entering ----------
+
+  /** Your paddlers at a published event: what each can enter, what's suggested, and their entries. */
+  async yourEntries(slug: string): Promise<YourEntries> { return YourEntries.parse(await this.request('GET', `/v1/public/events/${encodeURIComponent(slug)}/yours`)); }
+  async enter(slug: string, req: EnterRequest): Promise<YourEntries> { return YourEntries.parse(await this.request('POST', `/v1/public/events/${encodeURIComponent(slug)}/entries`, req)); }
+  /** Withdraw one of your entries (until entries close). */
+  async withdraw(slug: string, entryId: string): Promise<YourEntries> { return YourEntries.parse(await this.request('DELETE', `/v1/public/events/${encodeURIComponent(slug)}/entries/${entryId}`)); }
+
+  /** Every entry of an event, withdrawn ones too (the event's people). */
+  async entries(eventId: string): Promise<OrganiserEntries> { return OrganiserEntries.parse(await this.request('GET', `/v1/events/${eventId}/entries`)); }
+  async addEntry(eventId: string, req: AddEntryRequest): Promise<OrganiserEntry> { return OrganiserEntry.parse(await this.request('POST', `/v1/events/${eventId}/entries`, req)); }
+  async changeEntry(eventId: string, entryId: string, req: ChangeEntryRequest): Promise<OrganiserEntry> {
+    return OrganiserEntry.parse(await this.request('PATCH', `/v1/events/${eventId}/entries/${entryId}`, req));
+  }
 
   // ---------- your paddlers (network mode) ----------
 
