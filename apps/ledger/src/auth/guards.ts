@@ -7,7 +7,7 @@ import { RateLimiter, tooMany } from '../common/rate-limit.js';
 import { LEDGER_CONFIG, type LedgerConfig } from '../config.js';
 import { DB, type Db } from '../db/db.module.js';
 import { uploaderKeys } from '../db/schema.js';
-import { OidcService } from '../oidc/oidc.service.js';
+import { type AppScope, OidcService } from '../oidc/oidc.service.js';
 import { bearer, keyPrefix, sameHash, sameSecret, sha256 } from './keys.js';
 
 export interface UploaderRequest extends Request {
@@ -57,6 +57,8 @@ export interface AuthedRequest extends Request {
   sessionId?: string;
   /** Came in with LEDGER_ADMIN_TOKEN (scripts), not a person's session. */
   viaToken?: boolean;
+  /** A connected app is asking for this person (AppMay). */
+  viaApp?: boolean;
 }
 
 const APP_MAY = Symbol('app-may');
@@ -65,7 +67,7 @@ const APP_MAY = Symbol('app-may');
  * token it got when they signed in. It can do only what that person could do here themselves.
  * Every route without this refuses such tokens.
  */
-export const AppMay = (scope: 'uploaders') => SetMetadata(APP_MAY, scope);
+export const AppMay = (scope: AppScope) => SetMetadata(APP_MAY, scope);
 
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
@@ -103,11 +105,12 @@ export class AccessGuard implements CanActivate {
     if (token?.startsWith('ato_')) {
       // A connected app acting for someone. Wrong ones aren't counted against its address: everyone
       // using the app shares that, tokens run out as a matter of course, and they can't be guessed.
-      const scope = this.reflector.get<'uploaders' | undefined>(APP_MAY, ctx.getHandler());
+      const scope = this.reflector.get<AppScope | undefined>(APP_MAY, ctx.getHandler());
       if (!scope) throw new ForbiddenException('Apps can\'t do this for someone: open the ledger itself');
       const who = await this.oidc.personFor(token, scope);
       if (!who) throw new UnauthorizedException('This sign-in has ended. Sign in to the app again.');
       req.user = who.user;
+      req.viaApp = true;
       const c = requestContext();
       if (c) c.actor = { id: who.user.id, name: who.user.displayName, via: who.app };
       return true;

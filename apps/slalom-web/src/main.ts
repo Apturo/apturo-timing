@@ -220,6 +220,7 @@ let problemCount = 0;
 const uploadersUi = initUploaders({
   fetch: wakingFetch, background: backgroundFetch, me: () => me,
   onCount: (n) => { problemCount = n; const el = document.getElementById('upCount'); if (el) el.innerHTML = countHtml(n); },
+  onSites: () => { sites = null; },
 });
 
 const nav = (compact: boolean) => navHtml({ mode, person, me, problems: problemCount }, compact);
@@ -442,7 +443,7 @@ async function eventsPage() {
         ${list.length ? `<optgroup label="Like an earlier race">${list.map((e) => `<option value="ev|${e.id}">${esc(e.name)}${e.date ? ` · ${esc(day(e.date))}` : ''}</option>`).join('')}</optgroup>` : ''}
         <option value="">Set up the timing by hand</option>
       </select></label>
-      <p class="q">${setups.length ? 'A site\'s setup brings the start, splits and finish with their uploaders and channels, as saved for the site in the ledger. ' : ''}${list.length ? 'An earlier race brings its timing points, classes and runs with their courses, never start lists or times. ' : ''}${setups.length ? '' : 'Sites with a saved setup in the ledger appear here, so you don\'t have to set the uploaders up each time.'}</p>
+      <p class="q">${setups.length ? 'A site\'s setup brings the start, splits and finish with their uploaders and channels, as saved under Sites. ' : ''}${list.length ? 'An earlier race brings its timing points, classes and runs with their courses, never start lists or times. ' : ''}${setups.length ? '' : 'Sites with a saved setup appear here (make them under Sites, or save one from a race\'s Setup), so you don\'t have to set the uploaders up each time.'}</p>
       <div><button class="on">Create</button></div>
     </form>
     ${mode === 'network' ? '<details class="mt-4"><summary class="q cursor-pointer">Download a race from another slalom app…</summary>' : ''}
@@ -1276,14 +1277,14 @@ function timingSetup(): string {
   }).join('');
   const setups = (sites ?? []).filter((s) => s.configs.length);
   const fromSite = pts.length ? '' : sites === null ? '<p class="q">Looking for sites in the ledger…</p>' : setups.length
-    ? `<form id="siteF" class="panel flex flex-col gap-3"><b>Use a site's setup</b><div class="flex flex-wrap items-end gap-3"><select id="siteSel" class="grow" aria-label="Site's setup">${setups.map((s) => `<optgroup label="${esc(s.name)}">${s.configs.map((c) => `<option value="${s.id}|${c.id}"${e.siteId === s.id && e.configId === c.id ? ' selected' : ''}>${esc(s.name)} · ${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select><button class="on">Use it</button></div><p class="q">Brings the start, splits and finish with their uploaders and channels, as saved for the site in the ledger. Or add them one at a time.</p></form>`
+    ? `<form id="siteF" class="panel flex flex-col gap-3"><b>Use a site's setup</b><div class="flex flex-wrap items-end gap-3"><select id="siteSel" class="grow" aria-label="Site's setup">${setups.map((s) => `<optgroup label="${esc(s.name)}">${s.configs.map((c) => `<option value="${s.id}|${c.id}"${e.siteId === s.id && e.configId === c.id ? ' selected' : ''}>${esc(s.name)} · ${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select><button class="on">Use it</button></div><p class="q">Brings the start, splits and finish with their uploaders and channels, as saved under Sites. Or add them one at a time.</p></form>`
     : '<p class="q">No site has a saved setup yet. Add the timing points one at a time.</p>';
   const list = pts.length
     ? `${bar}<ol class="tlist">${rows}</ol><p class="q">In the order boats reach them. If the main channel misses a boat, the backup's time is used, then the manual one.</p>`
     : `<p class="q">No timing points yet: a start and a finish, and any splits between them.</p>${fromSite}`;
   return `<section id="timing" class="tgrid" aria-label="Timing points">
     <div class="flex min-w-0 flex-col gap-4">
-      <div class="flex flex-wrap items-end gap-4"><div class="flex min-w-[260px] flex-1 flex-col gap-1"><h2 class="part-title">Timing points</h2>${sub ? `<p class="text-muted">${sub}</p>` : ''}</div>${td ? '' : '<button type="button" class="on" data-td-add>Add a timing point</button>'}</div>
+      <div class="flex flex-wrap items-end gap-4"><div class="flex min-w-[260px] flex-1 flex-col gap-1"><h2 class="part-title">Timing points</h2>${sub ? `<p class="text-muted">${sub}</p>` : ''}</div>${td ? '' : `${pts.length ? '<button type="button" data-td-save title="Keep these timing points for the next race at this place">Save as a site\'s setup</button>' : ''}<button type="button" class="on" data-td-add>Add a timing point</button>`}</div>
       ${clocksHtml(ev)}${list}
     </div>
     <aside class="flex min-w-0 flex-col gap-4">${panel()}${!td || !td.channels.length || td.more ? cards(!!td) : ''}</aside>
@@ -1427,6 +1428,7 @@ function timingClick(btn: HTMLElement): boolean {
     arm();
   } else if (d.tdOtherb) { otherFor = d.tdOtherb; renderTiming(); document.getElementById('tdOther')?.focus(); return true; }
   else if (btn.hasAttribute('data-td-find')) { finding = !finding; findText = ''; renderTiming(); if (finding) document.getElementById('tdFind')?.focus(); return true; }
+  else if (btn.hasAttribute('data-td-save')) { if (ev) void uploadersUi.saveSetup(ev); return true; }
   else if (btn.hasAttribute('data-td-pair')) {
     uploadersUi.add(async (u) => {
       await fetchUploaders();

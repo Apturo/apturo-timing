@@ -1,6 +1,6 @@
 # Plan: uploaders and the clock check in the slalom app
 
-Status: agreed (2026-12-25). The Ledger link goes in step 4, before Sites moves. **Step 1 built** (PR #75). **Step 2 built** (the clock check; missed impulses come with the Uploaders pages in step 4, where they can be cleared). **Step 3 built** (the `uploaders` permission, and the slalom app's routes that use it). **Step 4 built** (the shared Uploaders pages, Add an uploader in Setup, the Ledger link gone, and the apps that can change your uploaders on the ledger's Account page).
+Status: agreed (2026-12-25). The Ledger link goes in step 4, before Sites moves. **Step 1 built** (PR #75). **Step 2 built** (the clock check; missed impulses come with the Uploaders pages in step 4, where they can be cleared). **Step 3 built** (the `uploaders` permission, and the slalom app's routes that use it). **Step 4 built** (the shared Uploaders pages, Add an uploader in Setup, the Ledger link gone, and the apps that can change your uploaders on the ledger's Account page). **Step 5 built** (Sites, and Save as a site's setup).
 
 ## The aim
 
@@ -21,7 +21,7 @@ So the slalom app gets its own **Uploaders** pages, with the same menu, layout a
 | Ledger | Slalom app now | Slalom app after |
 | --- | --- | --- |
 | Timing: Events, Sites, **Uploaders** | Racing: Your races, Events, Your paddlers | Racing: the same |
-| | Timing: Ledger ↗ | Timing: **Uploaders** (Sites joins it in step 5) |
+| | Timing: Ledger ↗ | Timing: **Sites** (step 5), **Uploaders** |
 
 As in the ledger, Uploaders carries a red count when some of yours need looking at. The Ledger link goes.
 
@@ -98,7 +98,16 @@ Each step is its own pull request to main. Ledger changes are released before th
 2. **The clock check:** the read API, the shared comparison, then Setup, the race bar, Make live and the run sheet.
 3. **Acting as the signed-in person:** the `uploaders` permission in the ledger, and the slalom app keeping its token. Gets a security review of its own.
 4. **Uploaders in the slalom app:** the shared pages, the menu, Add an uploader in Setup, and the Ledger link removed.
-5. **Later: Sites**, moved across the same way, with "Save as a site's setup" from a race. Until then a race can still use any saved setup, but changing one means going to the ledger's address.
+5. **Sites**, moved across the same way, with "Save as a site's setup" from a race.
+
+## Sites
+
+The ledger's Sites pages are in the shared package too, and the slalom app's menu has **Sites** above Uploaders. The slalom app says *setup* and *timing point* where the ledger says *configuration* and *column*.
+
+- **Its own permission.** People agreed to the app looking after their uploaders, so changing sites is a second one, `sites`, asked for at the same time from now on. Someone signed in from before keeps their uploaders, and can look at sites until they sign in again. An operator allows an app both with the same tick under Connected apps.
+- **The same rules as in the ledger:** anyone signed in can add a site or change its setups, every change is a new version that can be restored, and races keep their own copy. A setup can't be made from a ledger event through an app, since events stay closed to apps.
+- **Save as a site's setup**, in a race's Setup, keeps its timing points at a site: a new setup, a new version of one there, or at a new site.
+- **Known limit:** the ledger stops others changing a site's setups while a *ledger* event is on there. It can't see slalom races, so they don't. Nothing is lost by it: a race under way never changes when a setup does.
 
 ## Tests that matter
 

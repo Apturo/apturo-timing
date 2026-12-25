@@ -361,6 +361,9 @@ importers:
       '@apturo-timing/ledger-client':
         specifier: workspace:*
         version: link:../../packages/ledger-client
+      '@apturo-timing/race-sheet':
+        specifier: workspace:*
+        version: link:../../packages/race-sheet
       '@apturo-timing/slalom-client':
         specifier: workspace:*
         version: link:../../packages/slalom-client
@@ -539,6 +542,9 @@ importers:
       '@apturo-timing/ledger-client':
         specifier: workspace:*
         version: link:../ledger-client
+      '@apturo-timing/race-sheet':
+        specifier: workspace:*
+        version: link:../race-sheet
 
   tools/simulators:
     dependencies:

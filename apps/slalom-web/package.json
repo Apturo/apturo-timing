@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@apturo-timing/ledger-client": "workspace:*",
+    "@apturo-timing/race-sheet": "workspace:*",
     "@apturo-timing/slalom-client": "workspace:*",
     "@apturo-timing/slalom-rules": "workspace:*",
     "@apturo-timing/uploader-pages": "workspace:*",

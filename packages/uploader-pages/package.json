@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "description": "The Uploaders pages (list, pairing, status, impulses, admins), drawn by both the ledger console and the slalom app.",
+  "description": "The Uploaders and Sites pages, drawn by both the ledger console and the slalom app.",
   "type": "module",
   "exports": {
     ".": {
@@ -22,6 +22,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@apturo-timing/ledger-client": "workspace:*"
+    "@apturo-timing/ledger-client": "workspace:*",
+    "@apturo-timing/race-sheet": "workspace:*"
   }
 }
