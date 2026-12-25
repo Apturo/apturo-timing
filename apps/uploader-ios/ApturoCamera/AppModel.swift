@@ -21,6 +21,8 @@ final class AppModel {
   private(set) var mode: TimingMode?
   var status = UploaderStatus()
   var crossings: [CrossingRecord] = LocalFiles.pruned(LocalFiles.loadCrossings())
+  /// People the camera lost near the line today, with no time: worth checking against the race sheet.
+  var lost: [CrossingRecord] = LocalFiles.pruned(LocalFiles.loadCrossings(LocalFiles.lostFile))
   /// Ids the ledger has stored.
   var delivered: Set<String> = []
   /// Recording: the line is fixed and crossings (and Tap) record times. Otherwise lining up.
@@ -50,7 +52,9 @@ final class AppModel {
 
   init() {
     camera.setup = settings.setup
+    LocalFiles.deletePictures(notIn: crossings + lost)
     camera.onCrossing = { [weak self] c, frames in self?.recordCrossing(c, frames: frames) }
+    camera.onLost = { [weak self] l, frames in self?.recordLost(l, frames: frames) }
     camera.onHeads = { [weak self] h in
       guard let self, self.settings.showDetections else { return }
       self.heads = h
@@ -201,13 +205,34 @@ final class AppModel {
     let id = UUID().uuidString.lowercased()
     Task {
       await record(
-        id: id, host: c.time, channel: CameraChannel.line, flags: [CameraFlag.camera], raw: c.raw,
-        kind: .head, lineX: settings.setup.lineX)
+        id: id, host: c.time, channel: CameraChannel.line, 
+        flags: [CameraFlag.camera] + (c.estimate == nil ? [] : [CameraFlag.estimated]), raw: c.raw,
+        kind: .head, lineX: settings.setup.lineX, estimated: c.estimate != nil)
       if !frames.isEmpty {
         FrameWriter.save(frames, id: id) { saved in
           guard let i = self.crossings.firstIndex(where: { $0.id == id }) else { return }
           self.crossings[i].frames = saved
           LocalFiles.saveCrossings(self.crossings)
+        }
+      }
+    }
+  }
+
+  /// Someone was lost from sight near the line and there's no time for them. Nothing is sent.
+  private func recordLost(_ l: LostHead, frames: [(offsetMs: Double, buffer: CVPixelBuffer)]) {
+    guard recording else { return }
+    let id = UUID().uuidString.lowercased(), lineX = settings.setup.lineX
+    Task {
+      let (seconds, synced) = await uploader?.ledgerSeconds(atHost: l.time) ?? (phoneWallSeconds(atHost: l.time), false)
+      let raw = String(format: "lost %@ d=%.2f n=%d y=%.2f", l.reason.rawValue, l.distance, l.samples, l.y)
+      lost.insert(CrossingRecord(id: id, kind: .lost, deviceTime: timeOfDay(seconds), recordedAt: Date(), raw: raw, synced: synced, lineX: lineX), at: 0)
+      lost = Array(lost.prefix(200))
+      LocalFiles.saveCrossings(lost, to: LocalFiles.lostFile)
+      if !frames.isEmpty {
+        FrameWriter.save(frames, id: id) { saved in
+          guard let i = self.lost.firstIndex(where: { $0.id == id }) else { return }
+          self.lost[i].frames = saved
+          LocalFiles.saveCrossings(self.lost, to: LocalFiles.lostFile)
         }
       }
     }
@@ -239,7 +264,7 @@ final class AppModel {
     crossings.first { $0.kind == .simulated && $0.channel == channel }
   }
 
-  private func record(id: String, host: Double, channel: String, flags: [String], raw: String, kind: CrossingRecord.Kind, lineX: Double? = nil) async {
+  private func record(id: String, host: Double, channel: String, flags: [String], raw: String, kind: CrossingRecord.Kind, lineX: Double? = nil, estimated: Bool = false) async {
     let (seconds, synced) = await uploader?.ledgerSeconds(atHost: host) ?? (phoneWallSeconds(atHost: host), false)
     let time = timeOfDay(seconds)
     var number: Int?
@@ -256,7 +281,7 @@ final class AppModel {
     } catch {
       status.lastError = "Couldn't save a time: \(error.localizedDescription)"
     }
-    crossings.insert(CrossingRecord(id: id, kind: kind, deviceTime: time, recordedAt: Date(), raw: raw, synced: synced, channel: kind == .simulated ? channel : nil, lineX: lineX, delivered: delivered.contains(id)), at: 0)
+    crossings.insert(CrossingRecord(id: id, kind: kind, deviceTime: time, recordedAt: Date(), raw: raw, synced: synced, channel: kind == .simulated ? channel : nil, estimated: estimated ? true : nil, lineX: lineX, delivered: delivered.contains(id)), at: 0)
     LocalFiles.saveCrossings(crossings)
     flashing = true
     Task {
@@ -271,11 +296,15 @@ final class AppModel {
 
   func deleteAllPictures() {
     crossings = LocalFiles.deleteAllFrames(crossings)
+    lost = LocalFiles.deleteAllFrames(lost)
     LocalFiles.saveCrossings(crossings)
+    LocalFiles.saveCrossings(lost, to: LocalFiles.lostFile)
   }
 
   func clearList() {
     crossings = LocalFiles.deleteAllFrames([])
+    lost = []
     LocalFiles.saveCrossings(crossings)
+    LocalFiles.saveCrossings(lost, to: LocalFiles.lostFile)
   }
 }

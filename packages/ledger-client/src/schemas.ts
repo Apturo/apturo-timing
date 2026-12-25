@@ -15,7 +15,7 @@ export const Channel = z.string().regex(/^[A-Za-z0-9_-]{1,16}$/, 'channel: 1 to 
  * Flags describe the impulse as the device or uploader saw it. Common ones:
  * `manual` (manual impulse on the device), `keyed` (time keyed in by a person),
  * `cleared` (deleted on the device), `invalid` (device marked it invalid),
- * `test` (a test impulse, see TEST_FLAG).
+ * `test` (a test impulse, see TEST_FLAG), `estimated` (see ESTIMATED_FLAG).
  */
 export const Flag = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/, 'flag: lowercase letters, digits and -');
 
@@ -36,6 +36,12 @@ export const isTestImpulse = (i: { flags: readonly string[] }): boolean => i.fla
  * goes on race sheets like any other; the flag only says where it came from.
  */
 export const SIMULATED_FLAG = 'simulated';
+
+/**
+ * The device lost sight of the competitor at the line and worked the time out from how they were
+ * moving (a camera). It's used like any other time; race sheets say so beside it.
+ */
+export const ESTIMATED_FLAG = 'estimated';
 
 export const DeviceTime = z
   .string()

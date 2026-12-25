@@ -192,11 +192,12 @@ extension CrossingRecord {
   /// What made this time, in a few words.
   var headline: String {
     switch kind {
-    case .head: "Head crossed"
+    case .head: estimated == true ? "Head crossed, estimated" : "Head crossed"
     case .motion: "Something crossed"
     case .tap: "Tapped"
     case .test: "Test impulse"
     case .simulated: "Simulated \(channel ?? "")"
+    case .lost: "Lost near the line"
     }
   }
 }

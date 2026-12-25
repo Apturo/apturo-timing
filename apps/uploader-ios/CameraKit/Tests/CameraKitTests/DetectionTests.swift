@@ -236,3 +236,147 @@ struct SyntheticScene {
     #expect(out.count == 1)
   }
 }
+
+/// Heads that drop out of sight, often right at the line.
+@Suite struct LostHeadTests {
+  /// Looks at a head `every` seconds from t = 0, going from 0.2 at `speed`, hidden while `hidden` says so.
+  func run(
+    speed: Double = 0.5, every: Double = 1.0 / 20, until: Double = 3, setup: LineSetup = LineSetup(), crossed: Bool = true,
+    x: ((Double) -> Double)? = nil, hidden: (Double) -> Bool
+  ) -> (found: [DetectedCrossing], lost: [LostHead]) {
+    let tr = HeadTracker()
+    var out: [DetectedCrossing] = []
+    for k in 0..<Int(until / every) {
+      let t = Double(k) * every
+      let at = x?(t) ?? 0.2 + speed * t
+      let seen = !hidden(t) && at < 0.8
+      out += tr.add(time: t, heads: seen ? [HeadPoint(x: at, y: 0.5, size: 0.03, confidence: 0.9)] : [], setup: setup, crossed: { _ in crossed })
+    }
+    out += tr.tick(now: until + 5, setup: setup, crossed: { _ in crossed })
+    return (out, tr.takeLost())
+  }
+
+  // At 0.5 widths a second from 0.2, the line at 0.5 is reached at 0.6 s.
+
+  @Test func aShortDropoutAtTheLineIsAnOrdinaryTime() throws {
+    let c = try #require(run { $0 > 0.52 && $0 < 0.68 }.found.first)
+    #expect(abs(c.time - 0.6) < 1e-6)
+    #expect(c.estimate == nil)
+  }
+
+  @Test func aLongerDropoutIsJoinedUpAndMarked() throws {
+    let r = run { $0 > 0.42 && $0 < 0.78 }
+    #expect(r.found.count == 1)
+    let c = try #require(r.found.first)
+    #expect(abs(c.time - 0.6) < 1e-6)
+    guard case .across(let gap)? = c.estimate else { Issue.record("not marked as estimated"); return }
+    #expect(abs(gap - 0.4) < 1e-6)
+    #expect(c.raw.hasSuffix("est=across 0.40s"))
+  }
+
+  @Test func lostBeforeTheLineForGood() throws {
+    let r = run { $0 > 0.42 }
+    #expect(r.found.count == 1)
+    let c = try #require(r.found.first)
+    #expect(abs(c.time - 0.6) < 1e-6)
+    guard case .ahead(let gap)? = c.estimate else { Issue.record("not marked as estimated"); return }
+    #expect(abs(gap - 0.2) < 1e-6)
+    #expect(r.lost.isEmpty)
+  }
+
+  @Test func lostThenSeenAgainLongAfterTheLineIsTimedOnce() throws {
+    let r = run { $0 > 0.42 && $0 < 1.1 }
+    #expect(r.found.count == 1)
+    #expect(abs(try #require(r.found.first).time - 0.6) < 1e-6)
+  }
+
+  @Test func noEstimateUnlessSomethingWentThroughTheLine() {
+    let r = run(crossed: false) { $0 > 0.42 }
+    #expect(r.found.isEmpty)
+    #expect(r.lost.map(\.reason) == [.nothingCrossed])
+    #expect(abs(r.lost[0].distance - 0.1) < 1e-6)
+  }
+
+  @Test func someoneWhoStopsShortIsNotTimed() {
+    // Slows to a stop at 0.46 and is then lost.
+    let r = run(x: { t in t < 0.4 ? 0.2 + 0.6 * t : min(0.46, 0.44 + 0.1 * (t - 0.4)) }) { $0 > 0.8 }
+    #expect(r.found.isEmpty)
+    #expect(r.lost.map(\.reason) == [.notSteady])
+  }
+
+  @Test func someoneWhoTurnsBackIsNotTimed() {
+    let r = run(x: { t in t < 0.5 ? 0.2 + 0.5 * t : 0.45 - 0.5 * (t - 0.5) }) { $0 > 0.7 }
+    #expect(r.found.isEmpty)
+  }
+
+  @Test func lostTooEarlyOrBarelySeenIsNotTimed() {
+    let early = run { $0 > 0.12 }
+    #expect(early.found.isEmpty)
+    #expect(early.lost.isEmpty) // far from the line: nothing to say
+    let once = run { !($0 > 0.47 && $0 < 0.52) }
+    #expect(once.found.isEmpty)
+    #expect(once.lost.map(\.reason) == [.tooFewLooks])
+  }
+
+  @Test func fastHeadsOnASlowPhoneStayJoinedUp() throws {
+    // Eight looks a second at someone crossing the picture in under a second: 0.15 between looks,
+    // more than a head's reach from where it was last seen.
+    let c = try #require(run(speed: 1.2, every: 0.125) { _ in false }.found.first)
+    #expect(abs(c.time - 0.25) < 1e-6)
+  }
+
+  @Test func aSlowPhoneIsGivenTimeToCatchUp() {
+    // The picture has moved on by a second, but nothing after the head's last sighting has been looked at yet.
+    let tr = HeadTracker()
+    for k in 0..<9 { _ = tr.add(time: Double(k) * 0.05, heads: [HeadPoint(x: 0.2 + 0.025 * Double(k), y: 0.5, size: 0.03, confidence: 0.9)], setup: LineSetup()) }
+    #expect(tr.tick(now: 1.1, setup: LineSetup()).isEmpty)
+    // Then it's found past the line after all: an ordinary time.
+    var out: [DetectedCrossing] = []
+    for k in 9..<16 { out += tr.add(time: Double(k) * 0.05, heads: [HeadPoint(x: 0.2 + 0.025 * Double(k), y: 0.5, size: 0.03, confidence: 0.9)], setup: LineSetup()) }
+    #expect(out.count == 1 && out[0].estimate == nil)
+  }
+
+  @Test func goodCrossingsSayHowFarOutAnEstimateWouldHaveBeen() throws {
+    let c = try #require(run { _ in false }.found.first)
+    #expect(abs(try #require(c.check)) < 1e-6)
+    #expect(c.raw.contains("chk="))
+  }
+
+  @Test func theDetectorOnlyEstimatesWhenThePictureShowsSomethingCrossing() {
+    for through in [true, false] {
+      let d = CrossingDetector(setup: LineSetup())
+      var out: [DetectedCrossing] = []
+      for k in 0..<240 {
+        let t = Double(k) / 60
+        let on = through && t > 0.5 && t < 0.9
+        out += d.feedMotion(MotionSample(time: t, band: t < 1.5 ? 0.4 : 0, line: on ? 0.5 : 0, upstream: t < 0.8 ? 0.4 : 0, downstream: on ? 0.5 : 0))
+        if k % 3 == 0 { out += d.feedHeads(time: t, heads: t < 0.45 ? [HeadPoint(x: 0.2 + 0.5 * t, y: 0.5, size: 0.03, confidence: 0.9)] : []) }
+      }
+      #expect(out.count == (through ? 1 : 0))
+      #expect(d.takeLost().count == (through ? 0 : 1))
+    }
+  }
+
+  /// How good estimates are on heads that bob and surge, seen 12 times a second.
+  @Test func estimatesAreCloseOnUnevenMovement() {
+    var rng = SeededRandom(state: 21)
+    var errors: [Double] = [], missed = 0
+    for _ in 0..<300 {
+      let v = Double.random(in: 0.25...0.9, using: &rng), phase = Double.random(in: 0...6.28, using: &rng)
+      let start = Double.random(in: 0.15...0.25, using: &rng)
+      // Speed surges about 10% either way with each stroke, 1.2 strokes a second.
+      let x = { (t: Double) in start + v * t + v * 0.1 / 7.5 * sin(7.5 * t + phase) }
+      var truth = 0.0
+      while x(truth) < 0.5 { truth += 0.0005 }
+      let blind = Double.random(in: 0.05...0.25, using: &rng)
+      let r = run(every: 1.0 / 12, x: { x($0) + Double.random(in: -0.003...0.003, using: &rng) }) { $0 > truth - blind }
+      if let c = r.found.first { errors.append(abs(c.time - truth)) } else { missed += 1 }
+    }
+    errors.sort()
+    let mid = errors[errors.count / 2], p95 = errors[errors.count * 95 / 100]
+    print("estimates: \(errors.count) of 300, half within \(mid) s, 95% within \(p95) s, none for \(missed)")
+    #expect(mid < 0.03)
+    #expect(p95 < 0.08)
+    #expect(missed < 60)
+  }
+}

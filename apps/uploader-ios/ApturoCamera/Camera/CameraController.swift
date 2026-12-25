@@ -54,6 +54,8 @@ final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDele
 
   /// Called on the main queue.
   var onCrossing: ((DetectedCrossing, [(offsetMs: Double, buffer: CVPixelBuffer)]) -> Void)?
+  /// Someone lost near the line, with no time.
+  var onLost: ((LostHead, [(offsetMs: Double, buffer: CVPixelBuffer)]) -> Void)?
   var onHeads: (([HeadPoint]) -> Void)?
   var onStats: ((Stats) -> Void)?
 
@@ -213,12 +215,22 @@ final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDele
     if awake, t - lastCopyAt >= 1.0 / 40, let copy = copier.copy(pb) {
       lastCopyAt = t
       recent.append((t, copy))
-      // About 0.7 s of copies: enough for the frames either side of a crossing
-      // reported up to half a second late, without holding much memory.
-      recent.removeAll { t - $0.time > 0.7 }
+      keepRecent(t)
       if setup.mode.usesHeads && !visionBusy { look(at: copy, time: t, setup: setup) }
     }
     stats(t, pb, awake: awake)
+  }
+
+  /// Copies from the last 1.4 s, for the pictures either side of a crossing: an estimated one is
+  /// reported up to about 1.2 s late. Only every other one after 0.7 s, to save memory.
+  private func keepRecent(_ t: Double) {
+    var kept = -Double.infinity
+    recent.removeAll { f in
+      if t - f.time > 1.4 { return true }
+      if t - f.time > 0.7, f.time - kept < 0.045 { return true }
+      kept = f.time
+      return false
+    }
   }
 
   private func look(at buffer: CVPixelBuffer, time: Double, setup: LineSetup) {
@@ -238,12 +250,18 @@ final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDele
 
   private func deliver(_ crossings: [DetectedCrossing]) {
     for c in crossings {
-      // The copied frames nearest before and after the crossing.
-      let before = recent.last { $0.time <= c.time }
-      let after = recent.first { $0.time > c.time }
-      let frames = [before, after].compactMap { $0 }.map { (offsetMs: ($0.time - c.time) * 1000, buffer: $0.buffer) }
+      let frames = pictures(around: c.time)
       DispatchQueue.main.async { self.onCrossing?(c, frames) }
     }
+    for l in detector.takeLost() {
+      let frames = pictures(around: l.time)
+      DispatchQueue.main.async { self.onLost?(l, frames) }
+    }
+  }
+
+  /// The copied frames nearest before and after a moment.
+  private func pictures(around t: Double) -> [(offsetMs: Double, buffer: CVPixelBuffer)] {
+    [recent.last { $0.time <= t }, recent.first { $0.time > t }].compactMap { $0 }.map { (offsetMs: ($0.time - t) * 1000, buffer: $0.buffer) }
   }
 
   private func stats(_ t: Double, _ pb: CVPixelBuffer, awake: Bool) {

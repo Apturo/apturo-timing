@@ -58,18 +58,64 @@ public struct DetectedCrossing: Sendable, Equatable {
   public var speed: Double
   /// Where on the line it crossed, 0 = top.
   public var y: Double
+  /// Set when the head wasn't in sight at the line, so the time is an estimate.
+  public var estimate: Estimate?
+  /// How far out an estimate would have been, had this head been lost before the line (seconds,
+  /// positive = late). Worked out on crossings seen properly, to show how good estimates are.
+  public var check: Double?
 
-  public init(time: Double, method: CrossingMethod, samples: Int, confidence: Double, speed: Double, y: Double) {
+  /// How an estimated time was worked out, with how long the head was out of sight (seconds).
+  public enum Estimate: Sendable, Equatable {
+    /// Seen before and after the line, with a long gap between.
+    case across(Double)
+    /// Last seen this long before the line, and carried on at the same speed.
+    case ahead(Double)
+  }
+
+  public init(
+    time: Double, method: CrossingMethod, samples: Int, confidence: Double, speed: Double, y: Double,
+    estimate: Estimate? = nil, check: Double? = nil
+  ) {
     self.time = time
     self.method = method
     self.samples = samples
     self.confidence = confidence
     self.speed = speed
     self.y = y
+    self.estimate = estimate
+    self.check = check
   }
 
-  /// For the impulse's raw line, e.g. `head n=6 conf=0.82 v=0.91/s y=0.48`.
+  /// For the impulse's raw line, e.g. `head n=6 conf=0.82 v=0.91/s y=0.48`, then `est=ahead 0.12s`
+  /// for an estimate or `chk=+0.013s` for how far out one would have been.
   public var raw: String {
-    String(format: "%@ n=%d conf=%.2f v=%.2f/s y=%.2f", method.rawValue, samples, confidence, speed, y)
+    let base = String(format: "%@ n=%d conf=%.2f v=%.2f/s y=%.2f", method.rawValue, samples, confidence, speed, y)
+    switch estimate {
+    case .across(let gap): return base + String(format: " est=across %.2fs", gap)
+    case .ahead(let gap): return base + String(format: " est=ahead %.2fs", gap)
+    case nil: return check.map { base + String(format: " chk=%+.3fs", $0) } ?? base
+    }
   }
+}
+
+/// Someone who was heading for the line and lost from sight near it, with no time recorded.
+public struct LostHead: Sendable, Equatable {
+  public enum Reason: String, Codable, Sendable {
+    /// Too few looks at the head to tell its speed.
+    case tooFewLooks
+    /// Slowing, stopping or turning: it may never have reached the line.
+    case notSteady
+    /// Lost too long before the line to say when it got there.
+    case tooFar
+    /// Nothing moved through the line when it should have.
+    case nothingCrossed
+  }
+  /// When it was last seen, on the host clock.
+  public var time: Double
+  public var reason: Reason
+  /// How far before the line, as a fraction of the picture's width.
+  public var distance: Double
+  public var y: Double
+  /// Looks at it.
+  public var samples: Int
 }

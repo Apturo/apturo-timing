@@ -26,7 +26,7 @@ Either way the time is taken when the finger **touches** the button, from the to
    - Yellow circles show the heads the phone can see.
 4. **Record.** The phone focuses on the line, fixes the exposure with a fast shutter (1/1000 s) and fixes the white balance. From now on, every head crossing the line is a time. Nothing is recorded until you press Record, and **Stop** ends it so you can line up again. **Dim screen** saves the battery while the camera keeps running.
 5. **Tap** records a time by hand while recording, for a crossing the camera missed.
-6. **The list** (the button under the gear) shows each time, with ✓ once the ledger has it, and the pictures from just before and just after the crossing.
+6. **The list** (the button under the gear) shows each time, with ✓ once the ledger has it, and the pictures from just before and just after the crossing. A time marked **estimated** was worked out from how the head was moving, because it was out of sight at the line. Below the times, **Lost near the line** lists anyone the camera saw coming and lost without being sure they crossed. Nothing is sent for those; if one was a competitor, key the time in on the race sheet.
 
 **Simulator** (Settings → Simulator) has big buttons, C0 to C3 to start with, that each send a **real** time on their channel, as if the phone had recorded it: for trying out a race sheet without anyone crossing a line. It works without Record or the camera. **Edit** changes each button's channel and label, adds, removes and reorders them. Simulated times are flagged `simulated`, timed on the ledger's clock, and show in the list of times. Unlike a test impulse they go on race sheets.
 
@@ -46,8 +46,8 @@ Keep the app open while timing: iOS only lets the camera run in an app that's on
 | `channel` | `C0` camera line, `C1` Tap, `TEST` test impulse (Settings), or any channel from the simulator |
 | `deviceTime` | time of day on the ledger's clock, `HH:MM:SS.mmm`, in the phone's time zone |
 | `deviceNumber` | the phone's own count of times |
-| `flags` | `camera`, `manual` (Tap), `test` or `simulated`; plus `unsynced` if the phone hadn't synced its clock with the ledger yet |
-| `raw` | how it was found, e.g. `head n=6 conf=0.82 v=0.91/s y=0.48` |
+| `flags` | `camera`, `manual` (Tap), `test` or `simulated`; plus `estimated` if the head was out of sight at the line, and `unsynced` if the phone hadn't synced its clock with the ledger yet |
+| `raw` | how it was found, e.g. `head n=6 conf=0.82 v=0.91/s y=0.48`. An estimate adds how (`est=across 0.34s` or `est=ahead 0.12s`); a crossing seen properly adds how far out an estimate would have been (`chk=+0.013s`) |
 
 **Clock.** The phone syncs with the ledger when it starts and every 30 seconds after. It makes a few round trips to `/v1/info` and keeps the quickest. Each time is a camera frame's timestamp turned into ledger time, so a start phone and a finish phone agree to within a few milliseconds on Wi-Fi, or 10–20 ms over 4G. Check-ins report `computerOffsetMs` (the phone's clock minus the ledger's) and `clockOffsetMs` (the correction applied to times). The console adds them up to show how well the phones agree.
 
@@ -58,6 +58,8 @@ Keep the app open while timing: iOS only lets the camera run in an app that's on
 - **Every frame (120 a second).** The motion check reads the brightness of pixels near the line, inside the zone, and compares them with a background it keeps learning (`MotionGate`). It costs well under a millisecond a frame.
 - **While something moves near the line,** frames are copied (about 40 a second) and Apple's Vision looks for heads in a band around the line. It uses body pose (the centre of the nose, eyes and ears), or the top of an upper-body box when no pose is found. Every frame keeps the timestamp the camera gave it, so the times are exact however long Vision takes.
 - **The crossing.** `HeadTracker` follows each head from frame to frame. `CrossingSolver` fits its path and works out when the centre of the head reached the line, between frames. A crossing only counts if the head was moving the chosen way, came from upstream, was a believable size and was inside the zone. Times within the "ignore after a time" setting (1 s) of the last one don't count.
+- **Heads that drop out of sight.** A paddle, spray or a turned face can hide a head for a moment, often right at the line. `HeadTracker` expects each head to carry on as it was going, so it picks it up again up to half a second later. If it was hidden at the line for more than 0.2 s, the time is marked estimated. If it never comes back, the time is worked out from its speed, but only if it was seen at least three times moving steadily, should have reached the line within 0.4 s of being lost, and the motion check saw something go through the line then. Anyone else lost near the line goes in the phone's list with the reason, and no time. An estimate is recorded about a second after the crossing, so the beep comes late; the time doesn't.
+- **How good estimates are.** For each crossing seen properly, the phone hides the last 0.15 s before the line, estimates the time from the rest, and records the difference as `chk`. In simulated crossings with bobbing, surging heads, half the estimates were within 0.02 s and 95% within 0.04 s. Real figures are still to come.
 - **Only heads make times.** The motion check only wakes the head finder: something moving through the line without a head (a wave, a paddle, a bird) records nothing.
 
 ## Building

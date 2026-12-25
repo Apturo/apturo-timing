@@ -1,6 +1,7 @@
 import type { Actor } from '../common/actor.js';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ESTIMATED_FLAG } from '@apturo-timing/ledger-client';
 import { formatSeconds, tryParseTimeOfDay } from '@apturo-timing/exact-time';
 import { CROSSING_WINDOW_MICROS, DAY_MICROS, keyedTime, nextRow, type PlacedTime, type PlacementView, type Row } from '@apturo-timing/race-sheet';
 import type { CellConflict, Marker, RecoverList, RunTime, TimesResponse, UndoResponse } from '@apturo-timing/slalom-client';
@@ -100,6 +101,14 @@ export class TimesService {
     return { runs: rs, cells, view };
   }
 
+  /** Say which times the device estimated (a camera that lost sight of the boat at the line). */
+  private async marked(eventId: string, times: RunTime[]): Promise<RunTime[]> {
+    const rows = await this.db.select({ id: crossings.id }).from(crossings).innerJoin(impulses, eq(impulses.seq, crossings.usedSeq))
+      .where(and(eq(crossings.eventId, eventId), sql`${ESTIMATED_FLAG} = any(${impulses.flags})`));
+    const est = new Set(rows.map((r) => r.id));
+    return est.size ? times.map((t) => (t.time && t.crossingId && est.has(t.crossingId) ? { ...t, estimated: true } : t)) : times;
+  }
+
   private toTime(t: TimeRow): RunTime {
     return { runId: t.runId, pointId: t.pointId, crossingId: t.crossingId, time: t.time, at: t.at === null ? null : String(t.at), kind: t.kind, how: t.how, cleared: t.cleared, version: t.version };
   }
@@ -145,7 +154,7 @@ export class TimesService {
         });
       }
     }
-    return { times: ts.map((t) => this.toTime(t)), markers: await this.markersOf(this.db, eventId, setIds, points), elapsed };
+    return { times: await this.marked(eventId, ts.map((t) => this.toTime(t))), markers: await this.markersOf(this.db, eventId, setIds, points), elapsed };
   }
 
   /** Runs in a set that have a start time (Start times… and Delay leave them alone). */
@@ -309,7 +318,7 @@ export class TimesService {
   }
 
   private async done(eventId: string, times: RunTime[]): Promise<TimesResponse> {
-    return { times, historySeq: await historySeq(this.db, eventId) };
+    return { times: await this.marked(eventId, times), historySeq: await historySeq(this.db, eventId) };
   }
 
   /** Move a set's marker for a point (the next time there lands on that run), or pause/resume the point. */
