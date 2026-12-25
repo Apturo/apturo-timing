@@ -841,13 +841,14 @@ function timeCell(v: View, r: Run, p: TimingPoint): string {
   if (isJust(k)) cls.push('just');
   let text = '';
   const src = t?.time && t.kind && SOURCE[t.kind] ? ` <span class="src">${SOURCE[t.kind]}</span>` : '';
-  if (t?.time) text = `${esc(t.time)}${src}`;
+  const est = t?.time && t.estimated ? ' <span class="src">estimated</span>' : '';
+  if (t?.time) text = `${esc(t.time)}${src}${est}`;
   else if (marked) {
     const due = p.role === 'start' && r.sched ? `, due ${esc(r.sched)}` : '';
     text = mk.paused ? `<span class="mk paused">${esc(p.name)} paused</span>` : `<span class="mk">${p.role === 'start' ? `Next${due || ' start'}` : `Next ${esc(p.name.toLowerCase())}`}</span>`;
   } else if (t?.cleared) text = '×';
   else if (p.role === 'start' && r.sched) { cls.push('sched'); text = esc(r.sched); }
-  const title = t?.time ? `${t.kind === 'hand' ? 'Keyed in' : t.kind === 'primary' ? 'Main' : t.kind === 'backup' ? 'Backup' : 'Manual'}${t.how && t.how !== 'auto' ? `, ${t.how}` : ''}. Drag to another boat to move it; right-click for more.` : marked ? (mk.paused ? 'Paused: new times are kept but land on no boat. Click to resume.' : 'The next time lands here. Click to pause.') : 'Click to make the next time land here. Right-click for more.';
+  const title = t?.time ? `${t.kind === 'hand' ? 'Keyed in' : t.kind === 'primary' ? 'Main' : t.kind === 'backup' ? 'Backup' : 'Manual'}${t.how && t.how !== 'auto' ? `, ${t.how}` : ''}${t.estimated ? ', estimated: the camera lost sight of the boat at the line and worked the time out from how it was moving' : ''}. Drag to another boat to move it; right-click for more.` : marked ? (mk.paused ? 'Paused: new times are kept but land on no boat. Click to resume.' : 'The next time lands here. Click to pause.') : 'Click to make the next time land here. Right-click for more.';
   return `<td class="${cls.join(' ')}" data-pt="${p.id}"${t?.time ? ' draggable="true"' : ''} title="${esc(title)}">${text}</td>`;
 }
 

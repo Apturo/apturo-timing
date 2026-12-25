@@ -124,6 +124,8 @@ export const RunTime = z.object({
   kind: TimeKind.nullable(),
   how: TimeHow.nullable(),
   cleared: z.boolean(),
+  /** The device lost sight of the boat at the line and worked the time out from how it was moving. */
+  estimated: z.boolean().optional(),
   version: z.int(),
 });
 export type RunTime = z.infer<typeof RunTime>;

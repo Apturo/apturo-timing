@@ -88,7 +88,8 @@ struct KeychainKeyStore: KeyStore {
 /// One time recorded on this phone, for the list.
 struct CrossingRecord: Codable, Identifiable, Equatable {
   /// `motion` is only in lists kept from older versions.
-  enum Kind: String, Codable { case head, motion, tap, test, simulated }
+  /// `lost` has no time to send: someone lost from sight near the line (kept in a list of their own).
+  enum Kind: String, Codable { case head, motion, tap, test, simulated, lost }
 
   var id: String
   var kind: Kind
@@ -98,6 +99,8 @@ struct CrossingRecord: Codable, Identifiable, Equatable {
   var synced: Bool
   /// The channel, for simulated times (the others' channels follow from their kind).
   var channel: String?
+  /// The head was out of sight at the line, so the time is worked out from how it was moving.
+  var estimated: Bool?
   /// Pictures from either side of the crossing, kept on the phone only.
   var frames: [Frame] = []
   /// Where the line was, to draw it on the pictures.
@@ -134,23 +137,29 @@ enum LocalFiles {
 
   static var crossingsFile: URL { support.appending(path: "crossings.json") }
 
-  static func loadCrossings() -> [CrossingRecord] {
-    guard let data = try? Data(contentsOf: crossingsFile) else { return [] }
+  /// People lost near the line, with no time.
+  static var lostFile: URL { support.appending(path: "lost.json") }
+
+  static func loadCrossings(_ file: URL = crossingsFile) -> [CrossingRecord] {
+    guard let data = try? Data(contentsOf: file) else { return [] }
     return (try? JSONDecoder().decode([CrossingRecord].self, from: data)) ?? []
   }
 
-  static func saveCrossings(_ list: [CrossingRecord]) {
-    if let data = try? JSONEncoder().encode(list) { try? data.write(to: crossingsFile, options: .atomic) }
+  static func saveCrossings(_ list: [CrossingRecord], to file: URL = crossingsFile) {
+    if let data = try? JSONEncoder().encode(list) { try? data.write(to: file, options: .atomic) }
   }
 
   /// Times and pictures older than a day go.
   static func pruned(_ list: [CrossingRecord], now: Date = Date()) -> [CrossingRecord] {
-    let keep = list.filter { now.timeIntervalSince($0.recordedAt) < 24 * 3600 }
+    list.filter { now.timeIntervalSince($0.recordedAt) < 24 * 3600 }
+  }
+
+  /// Delete the pictures none of these use.
+  static func deletePictures(notIn keep: [CrossingRecord]) {
     let files = Set(keep.flatMap { $0.frames.map(\.file) })
     for f in (try? FileManager.default.contentsOfDirectory(atPath: frames.path(percentEncoded: false))) ?? [] where !files.contains(f) {
       try? FileManager.default.removeItem(at: frames.appending(path: f))
     }
-    return keep
   }
 
   static func deleteAllFrames(_ list: [CrossingRecord]) -> [CrossingRecord] {

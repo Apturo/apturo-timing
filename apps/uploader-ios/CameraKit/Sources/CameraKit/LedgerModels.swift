@@ -14,6 +14,8 @@ public enum CameraChannel {
 public enum CameraFlag {
   public static let camera = "camera"
   public static let manual = "manual"
+  /// The head was out of sight at the line: the time was worked out from how it was moving.
+  public static let estimated = "estimated"
   public static let test = "test"
   /// From the simulator screen: a person pressed a channel's button.
   public static let simulated = "simulated"

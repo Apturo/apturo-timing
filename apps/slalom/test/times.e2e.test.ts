@@ -137,6 +137,19 @@ describe('the placer', () => {
     expect((await ann.crossings(runOf(d, '11').id, r.start.id)).crossings[0]).toMatchObject({ time: '09:59:30.00', unplaced: 'paused' });
   });
 
+  it('says which times a camera estimated, and stops saying so when another takes their place', async () => {
+    const r = await race();
+    await r.fire(['C0', '10:00:00.000', ['camera', 'estimated']], ['C0', '10:01:00.000', ['camera']], ['C5', '10:01:30.500', ['camera', 'estimated']]);
+    let d = await r.get();
+    expect([cell(d, '11', r.start.id), cell(d, '12', r.start.id), cell(d, '11', r.finish.id)].map((t) => t?.estimated ?? false)).toEqual([true, false, true]);
+    expect(elapsedOf(d, '11')).toBe('90.500');
+    const k = await ann.keyIn({ ...ref(d, '11', r.finish.id), time: '10:01:30.400' });
+    expect(k.times.find((t) => t.pointId === r.finish.id)?.estimated).toBeUndefined();
+    d = await r.get();
+    expect(cell(d, '11', r.finish.id)).toMatchObject({ kind: 'hand', time: '10:01:30.400' });
+    expect(cell(d, '11', r.finish.id)?.estimated).toBeUndefined();
+  });
+
   it('ignores test impulses and impulses cleared on the Timy', async () => {
     const r = await race();
     await r.fire(['C0', '10:00:00.10', ['test']], ['C0', '10:00:05.00', ['cleared']]);

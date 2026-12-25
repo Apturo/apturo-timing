@@ -3,7 +3,7 @@ import { HttpException, Logger } from '@nestjs/common';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { User } from '@apturo-timing/auth';
 import { formatSeconds, tryParseTimeOfDay } from '@apturo-timing/exact-time';
-import { isTestImpulse } from '@apturo-timing/ledger-client';
+import { ESTIMATED_FLAG, isTestImpulse } from '@apturo-timing/ledger-client';
 import {
   Action, AddPersonRequest, type ArchivedSet, CreateEventRequest, elapsed, foldLog, fromLedger, newRowsOnly, orderWarnings, replay, type Row,
   runLabels, type RunSet, type SheetImpulse, type SheetState, Timeline,
@@ -246,6 +246,7 @@ export function buildMcpServer(caller: McpCaller, s: McpServices): McpServer {
           const g = R.cell(r.id, c.id);
           times[c.name] = g ? g.time.text : null;
           if (g && g.kind !== 'primary') notes.push(`${c.name}: ${kindNote[g.kind]}`);
+          if (g && !g.hand && g.used.flags.includes(ESTIMATED_FLAG)) notes.push(`${c.name}: estimated by the camera, which lost sight of them at the line`);
         }
         for (const [colId, w] of orderWarnings(R, r, cols)) {
           const c = cols.find((x) => x.id === colId);

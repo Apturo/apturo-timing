@@ -54,6 +54,9 @@ public final class CrossingDetector {
   private var lastEmitted = -Double.infinity
   private var pending: DetectedCrossing?
   private var headTimes: [Double] = []
+  /// When something was on the line, and just past it, over the last few seconds.
+  private var onLine: [Double] = []
+  private var pastLine: [Double] = []
 
   public init(setup: LineSetup = LineSetup()) {
     self.setup = setup
@@ -72,7 +75,13 @@ public final class CrossingDetector {
     wakeUntil = -.infinity
     pending = nil
     headTimes = []
+    onLine = []
+    pastLine = []
+    tracker.reset()
   }
+
+  /// People lost near the line with no time, since this was last asked.
+  public func takeLost() -> [LostHead] { tracker.takeLost() }
 
   /// Whether something is moving near the line, so heads are worth looking for at `time`.
   public func isAwake(at time: Double) -> Bool { time <= wakeUntil }
@@ -85,6 +94,10 @@ public final class CrossingDetector {
     if m.downstream > down.threshold, downRiseAt.map({ m.time - $0 > 1.5 }) ?? true { downRiseAt = m.time }
 
     let thr = line.threshold
+    if m.line > thr { onLine.append(m.time) }
+    if m.downstream > down.threshold { pastLine.append(m.time) }
+    onLine.removeAll { m.time - $0 > 4 }
+    pastLine.removeAll { m.time - $0 > 4 }
     if let prev = last, lineArmed, m.line > thr, prev.line <= thr {
       let frac = (thr - prev.line) / max(m.line - prev.line, 1e-9)
       let t = prev.time + (m.time - prev.time) * frac
@@ -106,7 +119,7 @@ public final class CrossingDetector {
     up.learn(m.upstream)
     down.learn(m.downstream)
     last = m
-    out += tracker.tick(now: m.time, setup: setup).flatMap(headCrossing)
+    out += tracker.tick(now: m.time, setup: setup, crossed: wentThrough).flatMap(headCrossing)
     out += flush(now: m.time)
     return out
   }
@@ -114,7 +127,7 @@ public final class CrossingDetector {
   /// Heads found in the frame taken at `time`.
   public func feedHeads(time: Double, heads: [HeadPoint]) -> [DetectedCrossing] {
     guard setup.mode.usesHeads else { return [] }
-    return tracker.add(time: time, heads: heads, setup: setup).flatMap(headCrossing) + flush(now: time)
+    return tracker.add(time: time, heads: heads, setup: setup, crossed: wentThrough).flatMap(headCrossing) + flush(now: time)
   }
 
   /// Something moved through the line in the direction of travel: the area just before it changed first.
@@ -122,6 +135,12 @@ public final class CrossingDetector {
     guard let u = upRiseAt, t - u <= 1.5, u <= t + 0.05 else { return false }
     if let d = downRiseAt, t - d <= 1.5, d < u - 0.02 { return false }
     return true
+  }
+
+  /// Whether the picture shows something on the line at about `t`, and then past it: a head that
+  /// was lost can only be given an estimated time if it does.
+  private func wentThrough(at t: Double) -> Bool {
+    onLine.contains { abs($0 - t) <= 0.2 } && pastLine.contains { $0 >= t - 0.1 && $0 <= t + 0.6 }
   }
 
   private func headCrossing(_ c: DetectedCrossing) -> [DetectedCrossing] {
