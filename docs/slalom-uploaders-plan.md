@@ -1,6 +1,6 @@
 # Plan: uploaders and the clock check in the slalom app
 
-Status: agreed (2026-12-25). The Ledger link goes in step 4, before Sites moves. **Step 1 built** (PR #75). **Step 2 built** (the clock check; missed impulses come with the Uploaders pages in step 4, where they can be cleared).
+Status: agreed (2026-12-25). The Ledger link goes in step 4, before Sites moves. **Step 1 built** (PR #75). **Step 2 built** (the clock check; missed impulses come with the Uploaders pages in step 4, where they can be cleared). **Step 3 built** (the `uploaders` permission, and the slalom app's routes that use it; nothing on screen until step 4).
 
 ## The aim
 
@@ -48,9 +48,9 @@ Uploaders on the course network register themselves, so there's no code to type 
 Its key is read-only, and stays so. A key that could change uploaders for everyone would be a serious thing to leak. Instead, the app acts **as the person signed in**, through Sign in with Apturo:
 
 - Signing in asks for one more permission, `uploaders`. The ledger gives the slalom app a token for that person.
-- The token works only on the uploader routes above, and only does what that person could do in the ledger. It can't touch events, accounts, organisations, or make new keys.
-- It lasts as long as the slalom sign-in (14 days at most). It stops at once on signing out, when the account is disabled or deleted, or when the app's key is revoked.
-- The slalom server keeps it encrypted and makes the calls. The browser never sees it.
+- The token works only on the uploader routes above, and only does what that person could do in the ledger. It can't touch events, accounts, organisations, or make new keys (pairing starts the waiting uploader's own key). An operator's powers over everyone's uploaders don't carry over.
+- It lasts as long as the slalom sign-in (14 days at most). It stops at once on signing out, when the account is disabled or deleted, when the app's key is revoked or replaced, or when they end a sign-in, delete a passkey or recover their account in the ledger.
+- The slalom server keeps it encrypted and makes the calls. The browser never sees it. It's encrypted with a key made from the browser's sign-in cookie, which the server doesn't keep, so a copy of the database can't use it.
 - The ledger's rate limits and per-person limits apply to the person, not to the slalom server's address. Its audit log records the person, and that it came through the slalom app.
 
 People already signed in when this ships are asked to sign in again the first time they add or change an uploader, not before.

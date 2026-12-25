@@ -336,6 +336,8 @@ export const sessions = slalom.table('sessions', {
   createdAt: ts('created_at').notNull().defaultNow(),
   expiresAt: ts('expires_at').notNull(),
   endedAt: ts('ended_at'),
+  /** The ledger's permission to look after this person's uploaders, locked with the cookie (see token-box.ts). */
+  ledgerToken: text('ledger_token'),
 }, (t) => [index('sessions_person_idx').on(t.personId)]);
 
 /** Someone on their way to the ledger to sign in: what to check when they come back (10 minutes). */

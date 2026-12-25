@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 import type { Person } from '../common/actor.js';
 import { SLALOM_CONFIG, type SlalomConfig } from '../config.js';
 import { LedgerLink } from '../ledger-link.js';
+import { LIMITS, RateLimit } from '../common/rate-limit.js';
 import { Public } from './access.js';
 import { cookie, FLOW_COOKIE, SessionsService, SignInProblem } from './sessions.service.js';
 
@@ -34,6 +35,7 @@ export class AuthController {
 
   /** Off to the ledger to sign in; `next` is where in this app to come back to. */
   @Get('auth/sign-in')
+  @RateLimit(LIMITS.signIn)
   async signIn(@Query('next') next: string | undefined, @Res() res: Response): Promise<void> {
     this.networkOnly();
     try {
@@ -50,11 +52,13 @@ export class AuthController {
 
   /** Back from the ledger with a code. */
   @Get('auth/callback')
+  @RateLimit(LIMITS.signIn)
   async callback(@Req() req: Request, @Query() q: Record<string, unknown>, @Res() res: Response): Promise<void> {
     this.networkOnly();
     const clearFlow = `${FLOW_COOKIE}=; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=0${this.sessions.secure ? '; Secure' : ''}`;
     try {
       const f = await this.sessions.finish(q, cookie(req.headers.cookie, FLOW_COOKIE));
+      await this.sessions.end(req); // the sign-in this browser had before, if any: the new one replaces it
       res.setHeader('set-cookie', [f.cookie, clearFlow]).setHeader('cache-control', 'no-store').redirect(302, f.next);
     } catch (e) {
       const msg = e instanceof SignInProblem ? e.message : 'Something went wrong while signing in. Try again.';
@@ -68,8 +72,7 @@ export class AuthController {
   async signOut(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
     this.networkOnly();
     if (req.headers.origin !== new URL(this.config.SLALOM_PUBLIC_URL!).origin) throw new ForbiddenException('Sign out from this app\'s own pages');
-    const s = await this.sessions.fromRequest(req);
-    if (s) await this.sessions.end(s.sessionId);
+    await this.sessions.end(req);
     res.setHeader('set-cookie', this.sessions.clearCookie());
   }
 }

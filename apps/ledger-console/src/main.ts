@@ -354,14 +354,14 @@ async function signInTo(id: string) {
       ${appUrl ? `<div class="grp"><a class="btn on" href="${esc(appUrl)}">Back to the app</a></div>` : ''}</div></div>`;
   };
   const r = await fetch(`/v1/oauth/requests/${id}`, { cache: 'no-store' });
-  const body = await r.json().catch(() => ({})) as { app?: string; appUrl?: string; message?: string };
+  const body = await r.json().catch(() => ({})) as { app?: string; appUrl?: string; uploaders?: boolean; message?: string };
   if (!r.ok || !body.app) { fail(body.message ?? 'This sign-in has expired. Go back to the app and sign in again.'); return; }
   if (!me) {
     showSignIn();
     signInRequest = id;
     const h = $('#app .gate h1');
     h.textContent = `Sign in to ${body.app}`;
-    h.insertAdjacentHTML('afterend', `<p class="q" style="margin:-6px 0 14px">${esc(new URL(body.appUrl!).host)} uses your account here. It gets your name and email, and you come straight back.</p>`);
+    h.insertAdjacentHTML('afterend', `<p class="q" style="margin:-6px 0 14px">${esc(new URL(body.appUrl!).host)} uses your account here. It gets your name and email${body.uploaders ? ', and can add and look after your uploaders for you' : ''}, and you come straight back.</p>`);
     return;
   }
   $('#app').innerHTML = `<div class="gate"><h1><span class="spin"></span> Taking you back to ${esc(body.app)}</h1></div>`;
@@ -550,9 +550,9 @@ async function showApps() {
   }
   const reads = (k: ReadKey) => (k.allUploaders ? 'every uploader' : k.uploaders.map((u) => esc(u.name)).join(', ') || 'no uploaders left');
   $('#app').innerHTML = head + `
-  <p class="q">Connect an app that follows this ledger, such as the slalom app, with a <b>read-only key</b>. It can read impulses and uploaders and nothing else: not events, not the console, and it can't post impulses. Apturo's own hosted apps are connected already and need no key here.</p>
+  <p class="q">Connect an app that follows this ledger, such as the slalom app, with a <b>read-only key</b>. The key can read impulses and uploaders and nothing else: not events, not the console, and it can't post impulses. Apturo's own hosted apps are connected already and need no key here.</p>
   ${keys.length ? `<table class="evlist acct"><thead><tr><th>Name</th><th>Key</th><th>Reads</th><th>Made</th><th>Last used</th><th></th></tr></thead><tbody>
-  ${keys.map((k) => `<tr><td>${esc(k.name)}${k.appUrl ? `<br><span class="q">Signs people in at ${esc(k.appUrl)}</span>` : ''}</td><td><code>${esc(k.prefix)}_…</code></td><td>${reads(k)}</td><td>${when(k.createdAt)}${k.createdBy ? ` by ${esc(k.createdBy)}` : ''}</td><td>${when(k.lastUsedAt)}</td><td><button data-rmrk="${esc(k.id)}" data-rkname="${esc(k.name)}">Revoke</button></td></tr>`).join('')}
+  ${keys.map((k) => `<tr><td>${esc(k.name)}${k.appUrl ? `<br><span class="q">Signs people in at ${esc(k.appUrl)}${k.manageUploaders ? ', and looks after uploaders for them' : ''}</span>` : ''}</td><td><code>${esc(k.prefix)}_…</code></td><td>${reads(k)}</td><td>${when(k.createdAt)}${k.createdBy ? ` by ${esc(k.createdBy)}` : ''}</td><td>${when(k.lastUsedAt)}</td><td><button data-rmrk="${esc(k.id)}" data-rkname="${esc(k.name)}">Revoke</button></td></tr>`).join('')}
   </tbody></table>` : '<p class="q">No apps are connected yet.</p>'}
   <h2 class="h2">Connect an app</h2>
   <form id="rkForm" class="flex flex-col gap-3" style="max-width:560px;margin-bottom:20px">
@@ -564,7 +564,8 @@ async function showApps() {
     </div>
     ${appMode === 'network' ? `<label class="lab" for="rkUrl">The app's address, to let people sign in to it with their accounts here (optional)</label>
     <input id="rkUrl" maxlength="200" placeholder="e.g. https://slalom.example.org" aria-label="The app's address" autocomplete="off">
-    <p class="q">With an address, people sign in to the app with their accounts and passkeys here, and it gets their name and email. It's sent nothing else.</p>` : ''}
+    <p class="q">With an address, people sign in to the app with their accounts and passkeys here, and it gets their name and email. </p>
+    <label class="q"><input type="checkbox" id="rkManage"> It may also add and look after uploaders for the people signed in to it (needs the address). Tick this for the slalom app.</label>` : ''}
     <div class="grp"><button class="on">Make a read-only key</button></div>
   </form>${legalLinks()}`;
 }
@@ -576,7 +577,7 @@ async function makeReadKey() {
   if (!all && !uploaderIds.length) { toast('Tick at least one uploader, or choose every uploader.'); return; }
   try {
     const appUrl = document.querySelector<HTMLInputElement>('#rkUrl')?.value.trim() || null;
-    const r = await api.createReadKey({ name, allUploaders: all, uploaderIds: all ? [] : uploaderIds, appUrl });
+    const r = await api.createReadKey({ name, allUploaders: all, uploaderIds: all ? [] : uploaderIds, appUrl, manageUploaders: !!document.querySelector<HTMLInputElement>('#rkManage')?.checked });
     void showApps();
     ask('Your new read-only key', `<p><b>This is the only time the whole key is shown.</b> Paste it into the app now; if it's lost, revoke it and make another.</p>
       <code class="keybox" id="rkKey">${esc(r.secret)}</code><div class="grp"><button type="button" data-copyfrom="rkKey">Copy the key</button></div>

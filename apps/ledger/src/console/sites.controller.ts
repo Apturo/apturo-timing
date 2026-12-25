@@ -6,7 +6,7 @@ import {
   ConfigContent, CreateConfigRequest, CreateSiteRequest, RestoreConfigRequest, UpdateSiteRequest,
 } from '@apturo-timing/race-sheet';
 import type { z } from 'zod';
-import { AccessGuard, type AuthedRequest } from '../auth/guards.js';
+import { AccessGuard, AppMay, type AuthedRequest } from '../auth/guards.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { UploadersService } from '../uploaders/uploaders.service.js';
 import type { Actor } from './console.service.js';
@@ -92,17 +92,21 @@ export class SitesController {
 
   /** "Used at": an uploader's admins say it's used at this site. */
   @Put(':id/uploaders/:uploaderId')
+  @AppMay('uploaders')
   @HttpCode(204)
   async link(@Req() req: AuthedRequest, @Param('id') id: string, @Param('uploaderId', ParseUUIDPipe) uid: string) {
     await this.uploaders.mustManage(uid, this.viewer(req));
     await this.sites.linkUploader(id, uid, actor(req));
+    await this.auth.audit.record({ kind: 'site.uploader.linked', subject: uid, detail: { siteId: id, uploaderId: uid } });
   }
 
   @Delete(':id/uploaders/:uploaderId')
+  @AppMay('uploaders')
   @HttpCode(204)
   async unlink(@Req() req: AuthedRequest, @Param('id') id: string, @Param('uploaderId', ParseUUIDPipe) uid: string) {
     await this.uploaders.mustManage(uid, this.viewer(req));
     await this.sites.unlinkUploader(id, uid);
+    await this.auth.audit.record({ kind: 'site.uploader.unlinked', subject: uid, detail: { siteId: id, uploaderId: uid } });
   }
 
   private viewer(req: AuthedRequest) {

@@ -12,18 +12,28 @@ import { readKeys, signingKeys, signInRequests, signInTokens, users } from '../d
 export const REQUEST_MS = 10 * 60_000;
 /** How long the app has to swap the code for who they are. */
 export const CODE_MS = 2 * 60_000;
-/** Access tokens (they only read who the person is). */
+/** Access tokens that only read who the person is. */
 export const TOKEN_SECONDS = 3600;
 /** ID tokens are read once, straight away. */
 const ID_TOKEN_SECONDS = 600;
 
-export const SCOPES = ['openid', 'profile', 'email'] as const;
+/**
+ * Access tokens that also look after the person's uploaders for them (the `uploaders` scope): as
+ * long as a sign-in to the slalom app. The app gives it up when they sign out of it.
+ */
+export const UPLOADERS_TOKEN_SECONDS = 14 * 86_400;
+
+export const SCOPES = ['openid', 'profile', 'email', 'uploaders'] as const;
 
 /** A connected app that may sign people in: a read key with an app address, or the app using LEDGER_READ_TOKEN. */
 export interface SignInClient {
   id: string;
   name: string;
   redirectUri: string;
+  /** Whether the app may look after uploaders for the people signed in to it. */
+  uploaders: boolean;
+  /** Changes when the app's secret does. */
+  secretHash: string;
   /** Whether this is the app's secret: the whole read key, or LEDGER_READ_TOKEN. */
   check(secret: string): boolean;
 }
@@ -68,6 +78,7 @@ export class OidcService {
       token_endpoint: `${i}/token`,
       userinfo_endpoint: `${i}/userinfo`,
       jwks_uri: `${i}/jwks`,
+      revocation_endpoint: `${i}/revoke`,
       scopes_supported: [...SCOPES],
       response_types_supported: ['code'],
       response_modes_supported: ['query'],
@@ -87,13 +98,13 @@ export class OidcService {
     if (id === 'read-token') {
       const token = this.config.LEDGER_READ_TOKEN, url = this.config.READ_TOKEN_APP_URL;
       if (!token || !url) return null;
-      return { id, name: 'Apturo Slalom', redirectUri: `${url}/auth/callback`, check: (s) => sameSecret(s, token) };
+      return { id, name: 'Apturo Slalom', redirectUri: `${url}/auth/callback`, uploaders: true, secretHash: sha256(token), check: (s) => sameSecret(s, token) };
     }
     const m = /^ldr_([0-9a-f]{12})$/.exec(id);
     if (!m) return null;
     const [k] = await this.db.select().from(readKeys).where(and(eq(readKeys.prefix, m[1]!), isNull(readKeys.revokedAt)));
     if (!k?.appUrl) return null;
-    return { id, name: k.name, redirectUri: `${k.appUrl}/auth/callback`, check: (s) => readKeyPrefix(s) === k.prefix && sameHash(k.hash, sha256(s)) };
+    return { id, name: k.name, redirectUri: `${k.appUrl}/auth/callback`, uploaders: k.manageUploaders, secretHash: k.hash, check: (s) => readKeyPrefix(s) === k.prefix && sameHash(k.hash, sha256(s)) };
   }
 
   // ---------- the authorization endpoint ----------
@@ -118,18 +129,20 @@ export class OidcService {
     const challenge = str('code_challenge', 128);
     if (q['code_challenge_method'] !== 'S256' || !challenge || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge)) return back('invalid_request', 'PKCE with code_challenge_method=S256 is required');
     if (q['prompt'] === 'none') return back('login_required', 'Signing in needs the person');
+    // An app that wasn't given it still signs people in, just without it: the token's scope says so.
+    const granted = [...new Set(scopes)].filter((s) => s !== 'uploaders' || client.uploaders);
     const [row] = await this.db.insert(signInRequests).values({
-      clientId: client.id, redirectUri, scope: [...new Set(scopes)].join(' '), state: state ?? null, nonce: nonce ?? null, codeChallenge: challenge,
+      clientId: client.id, redirectUri, scope: granted.join(' '), state: state ?? null, nonce: nonce ?? null, codeChallenge: challenge,
     }).returning({ id: signInRequests.id });
     return { ok: true, id: row!.id };
   }
 
   /** What the console's sign-in page says: which app is asking. Null once it's expired or used. */
-  async pending(id: string): Promise<{ app: string; appUrl: string } | null> {
+  async pending(id: string): Promise<{ app: string; appUrl: string; uploaders: boolean } | null> {
     const r = await this.live(id);
     if (!r) return null;
     const c = await this.client(r.clientId);
-    return c ? { app: c.name, appUrl: new URL(c.redirectUri).origin } : null;
+    return c ? { app: c.name, appUrl: new URL(c.redirectUri).origin, uploaders: r.scope.split(' ').includes('uploaders') } : null;
   }
 
   /**
@@ -184,12 +197,19 @@ export class OidcService {
 
   // ---------- the token endpoint ----------
 
-  /** Swap a code for an ID token (who the person is) and an access token for userinfo. */
-  async token(body: Record<string, unknown>, basic: { id: string; secret: string } | null) {
+  /** The app calling, by its id and secret. */
+  private async authenticate(body: Record<string, unknown>, basic: { id: string; secret: string } | null): Promise<SignInClient> {
     const str = (k: string) => (typeof body[k] === 'string' ? body[k] as string : undefined);
     const clientId = basic?.id ?? str('client_id'), secret = basic?.secret ?? str('client_secret');
     const client = clientId ? await this.client(clientId) : null;
     if (!client || !secret || !client.check(secret)) throw new OAuthError('invalid_client', 'Unknown app or wrong secret', 401);
+    return client;
+  }
+
+  /** Swap a code for an ID token (who the person is) and an access token for userinfo. */
+  async token(body: Record<string, unknown>, basic: { id: string; secret: string } | null) {
+    const str = (k: string) => (typeof body[k] === 'string' ? body[k] as string : undefined);
+    const client = await this.authenticate(body, basic);
     if (str('grant_type') !== 'authorization_code') throw new OAuthError('unsupported_grant_type', 'Only authorization_code is supported');
     const code = str('code'), verifier = str('code_verifier');
     if (!code || code.length > 100) throw new OAuthError('invalid_grant', 'The code is missing');
@@ -205,14 +225,15 @@ export class OidcService {
     const [u] = await this.db.select().from(users).where(eq(users.id, r.userId));
     if (!u || (u.disabledAt || u.deletedAt)) throw new OAuthError('invalid_grant', 'This account can no longer sign in');
     const access = `ato_${b64u(randomBytes(32))}`;
-    await this.db.insert(signInTokens).values({ hash: sha256(access), clientId: client.id, userId: u.id, scope: r.scope, expiresAt: new Date(Date.now() + TOKEN_SECONDS * 1000) });
+    const seconds = r.scope.split(' ').includes('uploaders') ? UPLOADERS_TOKEN_SECONDS : TOKEN_SECONDS;
+    await this.db.insert(signInTokens).values({ hash: sha256(access), clientId: client.id, userId: u.id, scope: r.scope, clientSecretHash: client.secretHash, expiresAt: new Date(Date.now() + seconds * 1000) });
     const claims = this.claims(u, r.scope);
     const { kid, privateKey } = await this.signingKey();
     const idToken = await new SignJWT({ ...claims, ...(r.nonce ? { nonce: r.nonce } : {}), auth_time: Math.floor((r.approvedAt ?? new Date()).getTime() / 1000) })
       .setProtectedHeader({ alg: 'ES256', kid, typ: 'JWT' })
       .setIssuer(this.issuer).setAudience(client.id).setSubject(u.id).setIssuedAt().setExpirationTime(`${ID_TOKEN_SECONDS}s`)
       .sign(privateKey);
-    return { access_token: access, token_type: 'Bearer', expires_in: TOKEN_SECONDS, scope: r.scope, id_token: idToken };
+    return { access_token: access, token_type: 'Bearer', expires_in: seconds, scope: r.scope, id_token: idToken };
   }
 
   private claims(u: typeof users.$inferSelect, scope: string): Record<string, unknown> {
@@ -223,12 +244,46 @@ export class OidcService {
     };
   }
 
-  /** Who the access token's person is. */
-  async userinfo(token: string | null): Promise<Record<string, unknown>> {
+  /** An access token that still works: not expired, its person's account in use, and its app still connected with the same secret. */
+  private async liveToken(token: string | null) {
     const [t] = token ? await this.db.select().from(signInTokens).where(and(eq(signInTokens.hash, sha256(token)), gt(signInTokens.expiresAt, new Date()))) : [];
     const [u] = t ? await this.db.select().from(users).where(eq(users.id, t.userId)) : [];
-    if (!t || !u || (u.disabledAt || u.deletedAt) || !(await this.client(t.clientId))) throw new OAuthError('invalid_token', 'Unknown or expired access token', 401);
-    return { sub: u.id, ...this.claims(u, t.scope) };
+    const app = t && u && !u.disabledAt && !u.deletedAt ? await this.client(t.clientId) : null;
+    return app && app.secretHash === t!.clientSecretHash ? { t: t!, u: u!, app } : null;
+  }
+
+  /** Who the access token's person is. */
+  async userinfo(token: string | null): Promise<Record<string, unknown>> {
+    const x = await this.liveToken(token);
+    if (!x) throw new OAuthError('invalid_token', 'Unknown or expired access token', 401);
+    return { sub: x.u.id, ...this.claims(x.u, x.t.scope) };
+  }
+
+  /**
+   * The person an app is acting for, if its access token has this scope. Always as an ordinary
+   * user: an operator's say over everyone's uploaders is for the ledger itself, never an app.
+   */
+  async personFor(token: string, scope: (typeof SCOPES)[number]): Promise<{ user: User; app: string } | null> {
+    const x = await this.liveToken(token);
+    if (!x || !x.t.scope.split(' ').includes(scope) || !x.app.uploaders) return null;
+    return { user: { id: x.u.id, displayName: x.u.displayName, email: x.u.email, role: 'user' }, app: x.app.name };
+  }
+
+  /** An app gives up one of its own access tokens (RFC 7009): someone signed out of it. Says nothing about whether there was one. */
+  async revoke(body: Record<string, unknown>, basic: { id: string; secret: string } | null): Promise<void> {
+    const client = await this.authenticate(body, basic);
+    const token = typeof body['token'] === 'string' ? body['token'] : null;
+    if (!token) throw new OAuthError('invalid_request', 'The token is missing');
+    await this.db.delete(signInTokens).where(and(eq(signInTokens.hash, sha256(token)), eq(signInTokens.clientId, client.id)));
+  }
+
+  /**
+   * Every app's access for someone ends for good: they were removed (even if they're restored
+   * later), or they ended a sign-in, deleted a passkey or recovered their account, perhaps
+   * because they lost a phone. The app asks them to sign in again.
+   */
+  async endFor(userId: string): Promise<void> {
+    await this.db.delete(signInTokens).where(eq(signInTokens.userId, userId));
   }
 
   // ---------- keys ----------

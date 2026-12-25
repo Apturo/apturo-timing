@@ -1,0 +1,2 @@
+ALTER TABLE "ledger"."read_keys" ADD COLUMN "manage_uploaders" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "ledger"."sign_in_tokens" ADD COLUMN "client_secret_hash" text DEFAULT '' NOT NULL;

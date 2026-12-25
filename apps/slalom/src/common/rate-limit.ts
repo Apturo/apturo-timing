@@ -80,6 +80,8 @@ export const LIMITS = {
   paddlers: { name: 'paddlers', limit: 60, windowMs: 60 * MIN, per: 'person' },
   /** Typing in a transfer code (a wrong code costs a try). */
   claim: { name: 'claim', limit: 10, windowMs: 15 * MIN, per: 'person' },
+  /** Going to sign in, and coming back: a whole course's judges may share one address. */
+  signIn: { name: 'signin', limit: 240, windowMs: 5 * MIN, per: 'ip' },
   /** Laptops downloading a race (a wrong link costs a try). */
   download: { name: 'download', limit: 60, windowMs: 15 * MIN, per: 'ip' },
 } as const satisfies Record<string, Limit>;

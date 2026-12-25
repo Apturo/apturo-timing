@@ -119,4 +119,6 @@ export const LIMITS = {
   appSignIn: { name: 'appsignin', limit: 120, windowMs: 5 * MIN, per: 'ip' },
   /** A connected app's server swapping codes: every sign-in to that app comes from its one address. */
   appToken: { name: 'apptoken', limit: 600, windowMs: 5 * MIN, per: 'ip' },
+  /** The same server giving tokens up as people sign out, counted apart so sign-ins can't use it up. */
+  appRevoke: { name: 'apprevoke', limit: 600, windowMs: 5 * MIN, per: 'ip' },
 } as const satisfies Record<string, Limit>;

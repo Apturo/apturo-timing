@@ -6,7 +6,7 @@ import {
   AddUploaderAdminRequest, ClaimPairingRequest, CreateUploaderRequest, type FiredResponse, SeqString, UpdateUploaderRequest,
 } from '@apturo-timing/ledger-client';
 import { z } from 'zod';
-import { AccessGuard, type AuthedRequest } from '../auth/guards.js';
+import { AccessGuard, AppMay, type AuthedRequest } from '../auth/guards.js';
 import { LEDGER_CONFIG, type LedgerConfig } from '../config.js';
 import { Limits } from '../common/limits.js';
 import { LIMITS, RateLimit } from '../common/rate-limit.js';
@@ -22,7 +22,10 @@ const ClearMissedRequest = z.object({ actor: z.string().trim().min(1).max(60).op
 /**
  * Uploaders: one per device. Anyone signed in can register one (and becomes
  * its admin), see every uploader, and clone one. Only an uploader's admins
- * (and operators) change it, manage its admins or see its keys.
+ * (and operators) change it, manage its admins or see its keys. A connected app may do most of
+ * this for someone signed in to it (AppMay), but is never given a key: typing in a pairing code
+ * starts the key the waiting uploader already holds. Such keys, and admins added this way, stay
+ * after the app's access ends, like any other.
  */
 @Controller('v1/uploaders')
 @UseGuards(AccessGuard)
@@ -50,6 +53,7 @@ export class UploadersController {
    * admin, or (uploaderId) a new key for one you look after.
    */
   @Post('pair')
+  @AppMay('uploaders')
   @HttpCode(200)
   @RateLimit(LIMITS.pairingClaim)
   async pair(@Req() req: AuthedRequest, @Body(new ZodPipe(ClaimPairingRequest)) body: z.output<typeof ClaimPairingRequest>) {
@@ -67,6 +71,7 @@ export class UploadersController {
    * never times), from the last two minutes. Without afterSeq, where to start.
    */
   @Get('fired')
+  @AppMay('uploaders')
   fired(@Query('afterSeq') afterSeq?: string): Promise<FiredResponse> {
     return this.uploaders.fired(afterSeq && SeqString.safeParse(afterSeq).success ? BigInt(afterSeq) : null);
   }
@@ -77,6 +82,7 @@ export class UploadersController {
    * beforeSeq: the 50 before that one, for looking further back.
    */
   @Get(':id/impulses')
+  @AppMay('uploaders')
   async impulses(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query('afterSeq') afterSeq?: string, @Query('beforeSeq') beforeSeq?: string) {
     await this.uploaders.mustSee(id, this.viewer(req));
     const seq = (s?: string) => (s && SeqString.safeParse(s).success ? BigInt(s) : null);
@@ -84,16 +90,19 @@ export class UploadersController {
   }
 
   @Get()
+  @AppMay('uploaders')
   list(@Req() req: AuthedRequest) {
     return this.uploaders.list(this.viewer(req));
   }
 
   @Get(':id')
+  @AppMay('uploaders')
   one(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     return this.uploaders.one(id, this.viewer(req));
   }
 
   @Patch(':id')
+  @AppMay('uploaders')
   async update(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(UpdateUploaderRequest)) body: z.output<typeof UpdateUploaderRequest>) {
     await this.uploaders.mustManage(id, this.viewer(req));
     await this.uploaders.update(id, body);
@@ -104,6 +113,7 @@ export class UploadersController {
   /** Make your own copy (new key, you as admin). Anyone can clone any uploader. */
   /** Clear the missed-impulse warnings (old gaps nobody cares about any more). Its admins only. */
   @Post(':id/missed/clear')
+  @AppMay('uploaders')
   @HttpCode(200)
   async clearMissed(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(ClearMissedRequest)) body: z.output<typeof ClearMissedRequest>) {
     await this.uploaders.mustManage(id, this.viewer(req));
@@ -124,6 +134,7 @@ export class UploadersController {
 
   /** Add an admin by the email of their account (network mode). */
   @Post(':id/admins')
+  @AppMay('uploaders')
   async addAdmin(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(AddUploaderAdminRequest)) body: z.output<typeof AddUploaderAdminRequest>) {
     this.networkOnly();
     await this.uploaders.mustManage(id, this.viewer(req));
@@ -141,6 +152,7 @@ export class UploadersController {
   }
 
   @Delete(':id/admins/:userId')
+  @AppMay('uploaders')
   async removeAdmin(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('userId', ParseUUIDPipe) userId: string) {
     this.networkOnly();
     await this.uploaders.mustManage(id, this.viewer(req));
@@ -158,6 +170,7 @@ export class UploadersController {
   }
 
   @Delete(':id/keys/:keyId')
+  @AppMay('uploaders')
   @HttpCode(204)
   async revokeKey(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Param('keyId', ParseUUIDPipe) keyId: string) {
     await this.uploaders.mustManage(id, this.viewer(req));

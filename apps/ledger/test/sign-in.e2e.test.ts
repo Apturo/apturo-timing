@@ -135,7 +135,7 @@ describe('Sign in with Apturo', () => {
     const p = pkce();
     const a = await authorize({ response_type: 'code', client_id: clientId, redirect_uri: `${SLALOM}/auth/callback`, scope: 'openid', code_challenge: p.challenge, code_challenge_method: 'S256' });
     const id = a.location!.split('/').pop()!;
-    expect(await (await fetch(`${t.url}/v1/oauth/requests/${id}`)).json() as any).toEqual({ app: 'Club slalom app', appUrl: SLALOM });
+    expect(await (await fetch(`${t.url}/v1/oauth/requests/${id}`)).json() as any).toEqual({ app: 'Club slalom app', appUrl: SLALOM, uploaders: false });
     expect((await new Browser().call('POST', `/v1/oauth/requests/${id}/approve`)).status).toBe(401);
     expect((await new Browser('https://evil.example').call('POST', `/v1/oauth/requests/${id}/approve`)).status).toBe(401);
     const forged = await fetch(`${t.url}/v1/oauth/requests/${id}/approve`, { method: 'POST', headers: { cookie: bea.cookie!, origin: 'https://evil.example' } });

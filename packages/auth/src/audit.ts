@@ -9,7 +9,7 @@ export interface RequestContext {
   ip: string | null;
   userAgent: string | null;
   /** Set once the request is signed in (or uses the admin token). */
-  actor?: { id: string | null; name: string };
+  actor?: { id: string | null; name: string; /** The connected app doing it for them. */ via?: string };
 }
 
 const store = new AsyncLocalStorage<RequestContext>();
@@ -44,9 +44,10 @@ export class AuditLog {
         actorId: actor?.id ?? null,
         actorName: actor?.name ?? null,
         subject: e.subject ?? null,
-        detail: e.detail ?? null,
-        ip: ctx?.ip ?? null,
-        userAgent: ctx?.userAgent?.slice(0, 300) ?? null,
+        detail: ctx?.actor?.via ? { ...e.detail, via: ctx.actor.via } : e.detail ?? null,
+        // Through an app, these are its server's, not the person's.
+        ip: ctx?.actor?.via ? null : ctx?.ip ?? null,
+        userAgent: ctx?.actor?.via ? null : ctx?.userAgent?.slice(0, 300) ?? null,
       });
     } catch (err) {
       this.onError(err);
