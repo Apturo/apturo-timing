@@ -36,6 +36,10 @@ export function cookie(header: string | undefined, name: string): string | null 
 /** Why signing in didn't work, in words for the person. */
 export class SignInProblem extends Error {}
 
+/** What the ledger lets this app do for someone. */
+export type LedgerScope = 'uploaders' | 'sites';
+const LEDGER_SCOPES: LedgerScope[] = ['uploaders', 'sites'];
+
 interface Discovery { issuer: string; authorization_endpoint: string; token_endpoint: string; jwks_uri: string; revocation_endpoint?: string; scopes_supported?: string[] }
 
 /**
@@ -45,8 +49,9 @@ interface Discovery { issuer: string; authorization_endpoint: string; token_endp
  * secret; checks the ID token's signature, issuer, audience and nonce; then keeps its own
  * session (a cookie whose token is only stored as a hash).
  *
- * It also asks to look after the person's uploaders for them (the `uploaders` scope, where the
- * ledger has it), and keeps that permission locked with the cookie (token-box.ts).
+ * It also asks to look after the person's uploaders and change sites for them (the `uploaders` and
+ * `sites` scopes, where the ledger has them), and keeps that permission locked with the cookie
+ * (token-box.ts), with what it's for: `<token> uploaders sites`.
  */
 @Injectable()
 export class SessionsService {
@@ -86,7 +91,7 @@ export class SessionsService {
     const u = new URL(d.authorization_endpoint);
     u.search = new URLSearchParams({
       response_type: 'code', client_id: this.config.SIGN_IN_CLIENT_ID!, redirect_uri: this.callbackUrl,
-      scope: `openid profile email${d.scopes_supported?.includes('uploaders') ? ' uploaders' : ''}`,
+      scope: ['openid', 'profile', 'email', ...LEDGER_SCOPES.filter((s) => d.scopes_supported?.includes(s))].join(' '),
       state, nonce, code_challenge: b64u(createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256',
     }).toString();
     return { url: u.toString(), cookie: `${FLOW_COOKIE}=${state}; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=600${this.secure ? '; Secure' : ''}` };
@@ -129,7 +134,8 @@ export class SessionsService {
     const token = b64u(randomBytes(32));
     const days = this.config.SESSION_DAYS;
     const tokenHash = sha256(token);
-    const ledgerToken = tok.access_token && tok.scope?.split(' ').includes('uploaders') ? lock(tok.access_token, token, tokenHash) : NOT_GIVEN;
+    const given = LEDGER_SCOPES.filter((s) => tok.scope?.split(' ').includes(s));
+    const ledgerToken = tok.access_token && given.length ? lock([tok.access_token, ...given].join(' '), token, tokenHash) : NOT_GIVEN;
     await this.db.insert(sessions).values({ personId: p!.id, tokenHash, ledgerToken, expiresAt: new Date(Date.now() + days * 86_400_000) });
     await this.db.delete(sessions).where(lt(sessions.expiresAt, new Date(Date.now() - 86_400_000)));
     return { cookie: `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${days * 86_400}${this.secure ? '; Secure' : ''}`, next: flow.next };
@@ -145,14 +151,22 @@ export class SessionsService {
     return { person: { id: row.p.id, name: row.p.name, email: row.p.email, operator: row.p.operator }, sessionId: row.s.id };
   }
 
-  /** The ledger's permission to look after the uploaders of the person on this request, if this sign-in has one. */
+  /** The ledger's permission to do things for the person on this request, if this sign-in has one. */
   async ledgerToken(req: Request): Promise<string | null> {
-    const t = await this.uploaderAccess(req);
-    return typeof t === 'object' ? t.token : null;
+    const p = await this.permission(req);
+    return typeof p === 'object' ? p.token : null;
   }
 
-  /** That permission, or why there isn't one: signing in again would get it, or the ledger doesn't give it to this app. */
-  async uploaderAccess(req: Request): Promise<{ token: string } | 'sign-in' | 'not-given'> {
+  /** That permission for uploaders or sites, or why there isn't one: signing in again would get it, or the ledger doesn't give it to this app. */
+  async ledgerAccess(req: Request, need: LedgerScope): Promise<{ token: string } | 'sign-in' | 'not-given'> {
+    const p = await this.permission(req);
+    if (typeof p === 'string' || p.scopes?.includes(need)) return p;
+    // Signed in before the app asked for sites: that sign-in is good for uploaders only.
+    if (!p.scopes) return need === 'uploaders' ? p : 'sign-in';
+    return 'not-given';
+  }
+
+  private async permission(req: Request): Promise<{ token: string; scopes: string[] | null } | 'sign-in' | 'not-given'> {
     const token = cookie(req.headers.cookie, SESSION_COOKIE);
     if (!token) return 'sign-in';
     const hash = sha256(token);
@@ -160,7 +174,9 @@ export class SessionsService {
       .where(and(eq(sessions.tokenHash, hash), isNull(sessions.endedAt), gt(sessions.expiresAt, new Date())));
     if (row?.locked === NOT_GIVEN) return 'not-given';
     const open = row?.locked ? unlock(row.locked, token, hash) : null;
-    return open ? { token: open } : 'sign-in';
+    if (!open) return 'sign-in';
+    const [ledgerToken, ...scopes] = open.split(' ');
+    return { token: ledgerToken!, scopes: scopes.length ? scopes : null };
   }
 
   /** The ledger no longer accepts it: forget it, so the person is asked to sign in again. */

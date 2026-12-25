@@ -18,6 +18,9 @@ const ALLOWED = [
   'GET /v1/oauth/userinfo', // who the person is: every app's token does this
   'GET /v1/uploaders', 'POST /v1/uploaders/pair', 'GET /v1/uploaders/fired', 'GET /v1/uploaders/:id', 'PATCH /v1/uploaders/:id',
   'GET /v1/uploaders/:id/impulses', 'POST /v1/uploaders/:id/missed/clear', 'POST /v1/uploaders/:id/admins', 'DELETE /v1/uploaders/:id/admins/:userId',
+  'GET /v1/console/sites', 'POST /v1/console/sites', 'GET /v1/console/sites/:id', 'PATCH /v1/console/sites/:id', 'POST /v1/console/sites/:id/configs',
+  'PUT /v1/console/sites/:id/configs/:configId', 'DELETE /v1/console/sites/:id/configs/:configId', 'GET /v1/console/sites/:id/configs/:configId/versions',
+  'POST /v1/console/sites/:id/configs/:configId/restore',
   'DELETE /v1/uploaders/:id/keys/:keyId', 'PUT /v1/console/sites/:id/uploaders/:uploaderId', 'DELETE /v1/console/sites/:id/uploaders/:uploaderId',
 ].sort();
 
@@ -98,7 +101,7 @@ describe('an app looking after someone\'s uploaders', () => {
   });
 
   it('is refused on every other route the ledger has', async () => {
-    const { access_token: k } = await signIn(ada); // an operator: only the token itself stands in the way
+    const { access_token: k } = await signIn(ada, 'openid profile email uploaders sites'); // an operator: only the token itself stands in the way
     const routes: string[] = [];
     const express = t.app.getHttpAdapter().getInstance() as any;
     for (const layer of (express.router ?? express._router).stack) {
@@ -132,6 +135,36 @@ describe('an app looking after someone\'s uploaders', () => {
     expect(tok).toMatchObject({ scope: 'openid profile email', expires_in: 3600 });
     expect((await as(tok.access_token, 'GET', '/v1/uploaders')).status).toBe(401);
     expect((await ada.call('POST', '/v1/console/read-keys', { name: 'No address', allUploaders: true, manageUploaders: true })).status).toBe(400);
+  });
+
+  it('changes sites with their own permission, and never from an event', async () => {
+    const both = await signIn(bea, 'openid profile email uploaders sites');
+    expect(both.scope).toBe('openid profile email uploaders sites');
+    const k = both.access_token;
+    const site = await as(k, 'POST', '/v1/console/sites', { name: 'Mangahao', timeZone: 'Pacific/Auckland' });
+    expect(site.status).toBe(201);
+    const at = `/v1/console/sites/${site.json.id}`;
+    const setup = { name: 'Shed', uploaderIds: [uploaderId], columns: [{ id: 'a', name: 'Start', role: 'start', channels: [{ uploaderId, channel: 'C0' }] }] };
+    const c = await as(k, 'POST', `${at}/configs`, setup);
+    expect(c.json).toMatchObject({ name: 'Shed', version: 1, updatedBy: 'Bea' });
+    expect((await as(k, 'PUT', `${at}/configs/${c.json.id}`, { ...setup, name: 'Wired shed' })).json).toMatchObject({ name: 'Wired shed', version: 2 });
+    expect((await as(k, 'GET', at)).json.configs).toHaveLength(1);
+    const { rows } = await t.sql(`select distinct detail->>'via' as via from auth.audit where kind like 'site.%'`);
+    expect(rows).toEqual([{ via: 'Slalom app' }]);
+    // An event stays closed to apps, even one of the person's own.
+    const ev = await bea.call('POST', '/v1/console/events', { name: 'Club race' });
+    const id = ev.json.event.id;
+    expect((await as(k, 'POST', `${at}/configs`, { fromEvent: id, name: 'Sneaky' })).status).toBe(403);
+    // Someone who only agreed to uploaders hasn't agreed to this.
+    const { access_token: ups } = await signIn(bea);
+    expect((await as(ups, 'GET', '/v1/uploaders')).status).toBe(200);
+    expect((await as(ups, 'GET', '/v1/console/sites')).status).toBe(401);
+    expect((await as(ups, 'POST', '/v1/console/sites', { name: 'Nope' })).status).toBe(401);
+    // Nor does agreeing to sites open uploaders, and an app an operator didn't allow gets neither.
+    const { access_token: only } = await signIn(bea, 'openid profile email sites');
+    expect((await as(only, 'GET', '/v1/console/sites')).status).toBe(200);
+    expect((await as(only, 'GET', '/v1/uploaders')).status).toBe(401);
+    expect((await signIn(bea, 'openid sites', await newApp('Reads too', false))).scope).toBe('openid');
   });
 
   it('gives an app no say over other people\'s uploaders, even for an operator', async () => {

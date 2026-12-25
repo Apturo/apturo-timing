@@ -18,19 +18,23 @@ export const TOKEN_SECONDS = 3600;
 const ID_TOKEN_SECONDS = 600;
 
 /**
- * Access tokens that also look after the person's uploaders for them (the `uploaders` scope): as
+ * Access tokens that also look after the person's uploaders, or sites, for them (AppScope): as
  * long as a sign-in to the slalom app. The app gives it up when they sign out of it.
  */
 export const UPLOADERS_TOKEN_SECONDS = 14 * 86_400;
 
-export const SCOPES = ['openid', 'profile', 'email', 'uploaders'] as const;
+export const SCOPES = ['openid', 'profile', 'email', 'uploaders', 'sites'] as const;
+/** What an app may do for someone, beyond knowing who they are. Only for apps an operator allowed to. */
+export type AppScope = 'uploaders' | 'sites';
+const APP_SCOPES: readonly string[] = ['uploaders', 'sites'] satisfies AppScope[];
+const actsFor = (scope: string) => scope.split(' ').some((s) => APP_SCOPES.includes(s));
 
 /** A connected app that may sign people in: a read key with an app address, or the app using LEDGER_READ_TOKEN. */
 export interface SignInClient {
   id: string;
   name: string;
   redirectUri: string;
-  /** Whether the app may look after uploaders for the people signed in to it. */
+  /** Whether the app may look after uploaders, and change sites, for the people signed in to it. */
   uploaders: boolean;
   /** Changes when the app's secret does. */
   secretHash: string;
@@ -130,7 +134,7 @@ export class OidcService {
     if (q['code_challenge_method'] !== 'S256' || !challenge || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge)) return back('invalid_request', 'PKCE with code_challenge_method=S256 is required');
     if (q['prompt'] === 'none') return back('login_required', 'Signing in needs the person');
     // An app that wasn't given it still signs people in, just without it: the token's scope says so.
-    const granted = [...new Set(scopes)].filter((s) => s !== 'uploaders' || client.uploaders);
+    const granted = [...new Set(scopes)].filter((s) => !APP_SCOPES.includes(s) || client.uploaders);
     const [row] = await this.db.insert(signInRequests).values({
       clientId: client.id, redirectUri, scope: granted.join(' '), state: state ?? null, nonce: nonce ?? null, codeChallenge: challenge,
     }).returning({ id: signInRequests.id });
@@ -138,11 +142,11 @@ export class OidcService {
   }
 
   /** What the console's sign-in page says: which app is asking. Null once it's expired or used. */
-  async pending(id: string): Promise<{ app: string; appUrl: string; uploaders: boolean } | null> {
+  async pending(id: string): Promise<{ app: string; appUrl: string; uploaders: boolean; sites: boolean } | null> {
     const r = await this.live(id);
     if (!r) return null;
     const c = await this.client(r.clientId);
-    return c ? { app: c.name, appUrl: new URL(c.redirectUri).origin, uploaders: r.scope.split(' ').includes('uploaders') } : null;
+    return c ? { app: c.name, appUrl: new URL(c.redirectUri).origin, uploaders: r.scope.split(' ').includes('uploaders'), sites: r.scope.split(' ').includes('sites') } : null;
   }
 
   /**
@@ -225,7 +229,7 @@ export class OidcService {
     const [u] = await this.db.select().from(users).where(eq(users.id, r.userId));
     if (!u || (u.disabledAt || u.deletedAt)) throw new OAuthError('invalid_grant', 'This account can no longer sign in');
     const access = `ato_${b64u(randomBytes(32))}`;
-    const seconds = r.scope.split(' ').includes('uploaders') ? UPLOADERS_TOKEN_SECONDS : TOKEN_SECONDS;
+    const seconds = actsFor(r.scope) ? UPLOADERS_TOKEN_SECONDS : TOKEN_SECONDS;
     await this.db.insert(signInTokens).values({ hash: sha256(access), clientId: client.id, userId: u.id, scope: r.scope, clientSecretHash: client.secretHash, expiresAt: new Date(Date.now() + seconds * 1000) });
     const claims = this.claims(u, r.scope);
     const { kid, privateKey } = await this.signingKey();
@@ -263,7 +267,7 @@ export class OidcService {
    * The person an app is acting for, if its access token has this scope. Always as an ordinary
    * user: an operator's say over everyone's uploaders is for the ledger itself, never an app.
    */
-  async personFor(token: string, scope: (typeof SCOPES)[number]): Promise<{ user: User; app: string } | null> {
+  async personFor(token: string, scope: AppScope): Promise<{ user: User; app: string } | null> {
     const x = await this.liveToken(token);
     if (!x || !x.t.scope.split(' ').includes(scope) || !x.app.uploaders) return null;
     return { user: { id: x.u.id, displayName: x.u.displayName, email: x.u.email, role: 'user' }, app: x.app.name };
@@ -277,12 +281,12 @@ export class OidcService {
     await this.db.delete(signInTokens).where(and(eq(signInTokens.hash, sha256(token)), eq(signInTokens.clientId, client.id)));
   }
 
-  /** The apps that can look after someone's uploaders for them just now (they signed in to them), and until when. */
+  /** The apps that can look after someone's uploaders or change sites for them just now (they signed in to them), and until when. */
   async appsFor(userId: string): Promise<{ clientId: string; name: string; url: string; until: string }[]> {
     const rows = await this.db.select().from(signInTokens).where(and(eq(signInTokens.userId, userId), gt(signInTokens.expiresAt, new Date())));
     const until = new Map<string, Date>();
     for (const t of rows) {
-      if (!t.scope.split(' ').includes('uploaders')) continue;
+      if (!actsFor(t.scope)) continue;
       const app = await this.client(t.clientId);
       if (!app?.uploaders || app.secretHash !== t.clientSecretHash) continue;
       const was = until.get(t.clientId);
@@ -294,7 +298,7 @@ export class OidcService {
     }));
   }
 
-  /** Someone takes back an app's access to their uploaders, on every browser they signed in to it with. */
+  /** Someone takes back what an app may do for them, on every browser they signed in to it with. */
   async endAppFor(userId: string, clientId: string): Promise<void> {
     await this.db.delete(signInTokens).where(and(eq(signInTokens.userId, userId), eq(signInTokens.clientId, clientId)));
   }

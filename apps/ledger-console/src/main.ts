@@ -358,14 +358,14 @@ async function signInTo(id: string) {
       ${appUrl ? `<div class="grp"><a class="btn on" href="${esc(appUrl)}">Back to the app</a></div>` : ''}</div></div>`;
   };
   const r = await fetch(`/v1/oauth/requests/${id}`, { cache: 'no-store' });
-  const body = await r.json().catch(() => ({})) as { app?: string; appUrl?: string; uploaders?: boolean; message?: string };
+  const body = await r.json().catch(() => ({})) as { app?: string; appUrl?: string; uploaders?: boolean; sites?: boolean; message?: string };
   if (!r.ok || !body.app) { fail(body.message ?? 'This sign-in has expired. Go back to the app and sign in again.'); return; }
   if (!me) {
     showSignIn();
     signInRequest = id;
     const h = $('#app .gate h1');
     h.textContent = `Sign in to ${body.app}`;
-    h.insertAdjacentHTML('afterend', `<p class="q" style="margin:-6px 0 14px">${esc(new URL(body.appUrl!).host)} uses your account here. It gets your name and email${body.uploaders ? ', and can add and look after your uploaders for you' : ''}, and you come straight back.</p>`);
+    h.insertAdjacentHTML('afterend', `<p class="q" style="margin:-6px 0 14px">${esc(new URL(body.appUrl!).host)} uses your account here. It gets your name and email${body.uploaders ? `, and can add and look after your uploaders${body.sites ? ' and change sites' : ''} for you` : ''}, and you come straight back.</p>`);
     return;
   }
   $('#app').innerHTML = `<div class="gate"><h1><span class="spin"></span> Taking you back to ${esc(body.app)}</h1></div>`;
@@ -527,8 +527,8 @@ async function showAccount() {
   <table class="evlist acct"><thead><tr><th>Browser</th><th>Signed in</th><th>Last active</th><th></th></tr></thead><tbody>
   ${sess.map((x) => `<tr><td>${esc(deviceOf(x.userAgent))}</td><td>${when(x.createdAt)}</td><td>${when(x.lastSeenAt)}</td><td>${x.current ? '<span class="pill">this browser</span>' : `<button data-endsess="${esc(x.id)}">Sign out</button>`}</td></tr>`).join('')}
   </tbody></table>
-  ${appsIn.length ? `<h2 class="h2">Apps that can change your uploaders</h2>
-  <p class="q">You signed in to these with your Apturo account, so you can add and look after your uploaders there too. Nothing else here is open to them.</p>
+  ${appsIn.length ? `<h2 class="h2">Apps that can change your uploaders and sites</h2>
+  <p class="q">You signed in to these with your Apturo account, so you can add and look after your uploaders, and change sites, there too. Nothing else here is open to them.</p>
   <table class="evlist acct"><thead><tr><th>App</th><th>Until</th><th></th></tr></thead><tbody>
   ${appsIn.map((a) => `<tr><td>${a.url ? `<a href="${esc(a.url)}">${esc(a.name)}</a>` : esc(a.name)}</td><td>${when(a.until)}, or you sign out there</td><td><button data-rmapp="${esc(a.clientId)}">Stop</button></td></tr>`).join('')}
   </tbody></table>` : ''}
@@ -574,7 +574,7 @@ async function showApps() {
     ${appMode === 'network' ? `<label class="lab" for="rkUrl">The app's address, to let people sign in to it with their accounts here (optional)</label>
     <input id="rkUrl" maxlength="200" placeholder="e.g. https://slalom.example.org" aria-label="The app's address" autocomplete="off">
     <p class="q">With an address, people sign in to the app with their accounts and passkeys here, and it gets their name and email. </p>
-    <label class="q"><input type="checkbox" id="rkManage"> It may also add and look after uploaders for the people signed in to it (needs the address). Tick this for the slalom app.</label>` : ''}
+    <label class="q"><input type="checkbox" id="rkManage"> It may also add and look after uploaders, and change sites, for the people signed in to it (needs the address). Tick this for the slalom app.</label>` : ''}
     <div class="grp"><button class="on">Make a read-only key</button></div>
   </form>${legalLinks()}`;
 }

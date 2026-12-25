@@ -421,6 +421,17 @@ ol.entered li { break-inside: avoid; }
 .uppages .dt-sticky thead th { position: sticky; top: 0; z-index: 1; background: var(--ap-bg-100); }
 .uppages .tag { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
 .uppages .field { height: 36px; border-radius: 8px; }
+.uppages .cfg { margin-bottom: 12px; padding: 12px 16px; border: 1px solid var(--ap-line-100); border-radius: 12px; background: var(--ap-bg-100); }
+.uppages .cfghead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.uppages .cfgname { font: 600 17px var(--font-display); }
+.uppages .cfg .evlist { border: 0; }
+.uppages .q + .evlist { margin-top: 8px; }
+.uppages .chip.k0, .uppages .chip.k1, .uppages .chip.k2 { display: inline-flex; align-items: center; gap: 4px; margin: 2px 0; padding: 2px 10px; border: 1px solid var(--ap-line-200); border-radius: 999px; background: var(--ap-bg-200); font-size: 13px; }
+.uppages .edcols .chip { padding-right: 2px; }
+.uppages .srcs label { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 6px 0; }
+.uppages .chadd { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.uppages .edcols td { vertical-align: top; }
+.uppages .acts { white-space: nowrap; }
 .uppages .hitrow td, .uppages tr.newimp td { animation: uphit 2.5s ease-out; }
 @keyframes uphit { 0% { background: var(--ap-success-soft); } 100% { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .uppages .hitrow td { animation: none; background: var(--ap-success-soft); } .uppages tr.newimp td { animation: none; } }

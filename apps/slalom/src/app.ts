@@ -18,6 +18,7 @@ import { DbModule } from './db/db.module.js';
 import { HealthController } from './health.controller.js';
 import { InfoController } from './info.controller.js';
 import { PersonLedger } from './uploaders/person-ledger.js';
+import { SitesController } from './uploaders/sites.controller.js';
 import { UploadersController } from './uploaders/uploaders.controller.js';
 import { WakeController } from './wake.controller.js';
 import { EventPagesController, PublicController } from './events/pages.controller.js';
@@ -50,7 +51,7 @@ export class SlalomModule {
       module: SlalomModule,
       global: true,
       imports: [DbModule],
-      controllers: [HealthController, InfoController, WakeController, AuthController, PeopleController, RaceController, TimesController, PenaltiesController, EventPagesController, PublicController, PaddlersController, EnterController, EntriesController, StartListController, DownloadController, UploadersController],
+      controllers: [HealthController, InfoController, WakeController, AuthController, PeopleController, RaceController, TimesController, PenaltiesController, EventPagesController, PublicController, PaddlersController, EnterController, EntriesController, StartListController, DownloadController, UploadersController, SitesController],
       providers: [
         { provide: SLALOM_CONFIG, useValue: config }, { provide: MAILER, useValue: mailer }, Notices, LedgerLink, ChangeBus, TimesService, PenaltiesService, RaceService, Placer,
         SessionsService, PersonLedger, PeopleService, EventPages, EntriesService, StartLists, Downloads, PaddlersService, Housekeeping, Activity, RateLimiter, { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_INTERCEPTOR, useClass: AnnounceChanges },
