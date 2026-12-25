@@ -172,3 +172,60 @@ describe('Sign in with Apturo', () => {
     expect(r.status).toBe(400);
   });
 });
+
+describe('making an account on the way into an app', () => {
+  let app: string;
+  beforeAll(async () => {
+    const r = await ada.call('POST', '/v1/console/read-keys', { name: 'Club slalom app', allUploaders: true, appUrl: SLALOM });
+    app = r.json.secret.slice(0, 16);
+  });
+  const emailed = (to: string, kind: string) => t.mail.sent.filter((m) => m.to === to)
+    .map((m) => new RegExp(`#/${kind}/([A-Za-z0-9_-]+)`).exec(m.text)?.[1]).filter(Boolean).pop()!;
+  const request = async () => {
+    const a = await authorize({
+      response_type: 'code', client_id: app, redirect_uri: `${SLALOM}/auth/callback`, scope: 'openid', state: 's', code_challenge: pkce().challenge, code_challenge_method: 'S256',
+    });
+    return a.location!.split('/').pop()!;
+  };
+  const check = async (token: string) => (await new Browser().call('POST', '/v1/auth/links/check', { token })).json;
+
+  it('the sign-up link says which app to go back to', async () => {
+    await new Browser().call('POST', '/v1/auth/signup', { displayName: 'Cy', email: 'cy@example.org', signInRequest: await request() });
+    const token = emailed('cy@example.org', 'signup');
+    const l = await check(token);
+    expect(l).toMatchObject({ kind: 'signup', app: { name: 'Club slalom app', url: SLALOM } });
+    expect(l).not.toHaveProperty('appClientId');
+    await new Browser().register(new SoftAuthenticator(PUBLIC), { token, displayName: 'Cy' });
+  });
+
+  it('so do a recovery link, and a sign-up by someone who has an account already', async () => {
+    await new Browser().call('POST', '/v1/auth/recovery', { email: 'bea@example.org', signInRequest: await request() });
+    expect(await check(emailed('bea@example.org', 'recover'))).toMatchObject({ kind: 'recovery', app: { url: SLALOM } });
+    await new Browser().call('POST', '/v1/auth/signup', { displayName: 'Ada', email: 'ada@example.org', signInRequest: await request() });
+    expect(await check(emailed('ada@example.org', 'recover'))).toMatchObject({ kind: 'recovery', app: { url: SLALOM } });
+  });
+
+  it('without an app, or with a made-up request, it stays on the ledger', async () => {
+    await new Browser().call('POST', '/v1/auth/signup', { displayName: 'Di', email: 'di@example.org' });
+    expect((await check(emailed('di@example.org', 'signup'))).app).toBeNull();
+    const r = await new Browser().call('POST', '/v1/auth/signup', { displayName: 'Ed', email: 'ed@example.org', signInRequest: randomUUID() });
+    expect(r.status).toBe(200);
+    expect((await check(emailed('ed@example.org', 'signup'))).app).toBeNull();
+    expect((await new Browser().call('POST', '/v1/auth/signup', { displayName: 'Ed', email: 'ed2@example.org', signInRequest: 'https://evil.example' })).status).toBe(400);
+  });
+
+  it('lists the connected apps for people signed in, until they\'re revoked', async () => {
+    expect((await new Browser().call('GET', '/v1/oauth/apps')).status).toBe(401);
+    expect((await bea.call('GET', '/v1/oauth/apps')).json).toEqual([{ name: 'Apturo Slalom', url: HOSTED }, { name: 'Club slalom app', url: SLALOM }]);
+    const made = await ada.call('POST', '/v1/console/read-keys', { name: 'Old app', allUploaders: true, appUrl: 'http://localhost:3999' });
+    const a = await authorize({
+      response_type: 'code', client_id: made.json.secret.slice(0, 16), redirect_uri: 'http://localhost:3999/auth/callback', scope: 'openid', state: 's', code_challenge: pkce().challenge, code_challenge_method: 'S256',
+    });
+    await new Browser().call('POST', '/v1/auth/signup', { displayName: 'Flo', email: 'flo@example.org', signInRequest: a.location!.split('/').pop()! });
+    const token = emailed('flo@example.org', 'signup');
+    expect((await check(token)).app).toMatchObject({ name: 'Old app' });
+    await ada.call('DELETE', `/v1/console/read-keys/${made.json.key.id}`);
+    expect((await check(token)).app).toBeNull();
+    expect((await bea.call('GET', '/v1/oauth/apps')).json).toHaveLength(2);
+  });
+});

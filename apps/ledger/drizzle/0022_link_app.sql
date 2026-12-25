@@ -1,0 +1,1 @@
+ALTER TABLE "auth"."links" ADD COLUMN "app_client_id" text;

@@ -28,6 +28,8 @@ export interface PlacesContext {
   mode: () => 'local' | 'network';
   /** Local mode: the name the person typed (changes are recorded against it). */
   actor: () => string | null;
+  /** Connected apps people can open (the slalom app), for going back to after pairing. */
+  apps: () => Promise<{ name: string; url: string }[]>;
   /** After clearing an uploader's missed impulses somewhere that keeps its own copy (the ready check). */
   onUploaderChanged?: (u: UploaderWithKeys) => boolean;
 }
@@ -801,6 +803,10 @@ export function initPlaces(ctx: PlacesContext) {
         void ledger.claimPairing({ code: str('code'), ...(str('name') ? { name: str('name') } : {}) })
           .then((u) => { pairCode = ''; toast(`${u.name} added. It starts sending times in a few seconds.`); location.hash = `#/uploaders/${u.id}`; }, (x) => toast(errText(x)));
         return;
+      case 'plPairLink':
+        e.preventDefault();
+        void ledger.claimPairing({ code: str('code'), ...(str('name') ? { name: str('name') } : {}) }).then(showPaired, (x) => toast(errText(x)));
+        return;
       case 'plPairTo':
         e.preventDefault();
         run(ledger.claimPairing({ code: str('code'), uploaderId: f.dataset.id! }), 'Connected. It has its own key to this uploader.', () => void showUploader(f.dataset.id!));
@@ -846,12 +852,35 @@ export function initPlaces(ctx: PlacesContext) {
     }
   });
 
+  /**
+   * A pairing link from an uploader (network mode): only the code and a name, with no menu, since
+   * whoever follows it may be setting up a race in another app. Then where to go next.
+   */
+  function showPair(code: string) {
+    document.title = 'Add an uploader';
+    $('#app').innerHTML = `<div class="gate"><h1>Add an uploader</h1><form id="plPairLink" class="panel gatef">
+      <p>Add the uploader showing this code to your account. You look after it from then on.</p>
+      <label class="lab" for="plPairCode">Pairing code</label><input id="plPairCode" name="code" class="code" value="${esc(code.toUpperCase())}" required maxlength="20" autocomplete="off">
+      <label class="lab" for="plPairName">Name (optional)</label><input id="plPairName" name="name" maxlength="100" placeholder="e.g. Mangahao finish">
+      <p class="q">Leave the name empty to keep the one the uploader has.</p>
+      <div class="grp"><button class="on">Add</button></div></form></div>`;
+  }
+
+  async function showPaired(u: UploaderWithKeys) {
+    const apps = await ctx.apps();
+    const here = `#/uploaders/${esc(u.id)}`;
+    $('#app').innerHTML = `<div class="gate"><h1>${esc(u.name)} added</h1><div class="panel gatef">
+      <p>It starts sending times in a few seconds.</p>
+      ${apps.length ? '<p class="q">Running a canoe slalom race? Set it up in the slalom app: this uploader is there too.</p>' : ''}
+      <div class="grp">${apps.map((a) => `<a class="btn btn-primary" href="${esc(a.url)}">Open ${esc(a.name)}</a>`).join('')}<a class="btn btn-secondary" href="${here}">${apps.length ? 'Carry on in the ledger' : 'See the uploader'}</a></div></div></div>`;
+  }
+
   /** Show the page for this address, if it's one of ours. */
   function route(hash: string): boolean {
     let m: RegExpExecArray | null;
     identifying?.(); identifying = null; identified.clear();
     if (hash === '#/uploaders') { void showUploaders(); return true; }
-    // The link an uploader prints with its pairing code.
+    // The link an uploader prints with its pairing code (network mode shows showPair instead).
     if ((m = /^#\/pair\/([A-Za-z0-9-]{4,20})$/.exec(hash))) { pairCode = m[1]!.toUpperCase(); location.replace('#/uploaders'); return true; }
     if ((m = /^#\/uploaders\/([0-9a-f-]{36})$/.exec(hash))) { void showUploader(m[1]!); return true; }
     if ((m = /^#\/uploaders\/([0-9a-f-]{36})\/impulses$/.exec(hash))) { void showImpulses(m[1]!); return true; }
@@ -862,5 +891,5 @@ export function initPlaces(ctx: PlacesContext) {
     return false;
   }
 
-  return { route };
+  return { route, showPair };
 }

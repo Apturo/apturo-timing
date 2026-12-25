@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { AuthService, type User } from '@apturo-timing/auth';
-import { and, asc, eq, gt, isNull } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, isNull } from 'drizzle-orm';
 import { exportJWK, generateKeyPair, importJWK, type JWK, SignJWT } from 'jose';
 import { readKeyPrefix, sameHash, sameSecret, sha256 } from '../auth/keys.js';
 import { LEDGER_CONFIG, type LedgerConfig } from '../config.js';
@@ -27,6 +27,8 @@ export interface SignInClient {
   /** Whether this is the app's secret: the whole read key, or LEDGER_READ_TOKEN. */
   check(secret: string): boolean;
 }
+
+export interface ConnectedApp { name: string; url: string }
 
 /** A refusal in OAuth's words (RFC 6749): `error` is the code, the message is for people. */
 export class OAuthError extends Error {
@@ -128,6 +130,30 @@ export class OidcService {
     if (!r) return null;
     const c = await this.client(r.clientId);
     return c ? { app: c.name, appUrl: new URL(c.redirectUri).origin } : null;
+  }
+
+  /**
+   * The app behind a sign-in request, however old: someone making an account on the way gets an
+   * email link, which takes longer than the request lasts. Null if there was never such a request.
+   */
+  async requestClientId(id: string | undefined): Promise<string | null> {
+    if (!id) return null;
+    const [r] = await this.db.select({ clientId: signInRequests.clientId }).from(signInRequests).where(eq(signInRequests.id, id));
+    return r?.clientId ?? null;
+  }
+
+  /** A connected app's name and address, or null once it's no longer connected. */
+  async app(clientId: string | null): Promise<ConnectedApp | null> {
+    const c = clientId ? await this.client(clientId) : null;
+    return c ? { name: c.name, url: new URL(c.redirectUri).origin } : null;
+  }
+
+  /** The connected apps people can open (those with an address), one per address. */
+  async apps(): Promise<ConnectedApp[]> {
+    const keys = await this.db.select({ name: readKeys.name, url: readKeys.appUrl }).from(readKeys)
+      .where(and(isNull(readKeys.revokedAt), isNotNull(readKeys.appUrl))).orderBy(asc(readKeys.createdAt));
+    const all = [await this.app('read-token'), ...keys.map((k) => ({ name: k.name, url: k.url! }))].filter((a): a is ConnectedApp => !!a);
+    return all.filter((a, i) => all.findIndex((x) => x.url === a.url) === i);
   }
 
   private async live(id: string) {

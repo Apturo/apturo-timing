@@ -4,7 +4,7 @@ import { AccessGuard, type AuthedRequest, badSecret } from '../auth/guards.js';
 import { bearer } from '../auth/keys.js';
 import { LIMITS, RateLimit, RateLimiter } from '../common/rate-limit.js';
 import { LEDGER_CONFIG, type LedgerConfig } from '../config.js';
-import { OAuthError, OidcService } from './oidc.service.js';
+import { type ConnectedApp, OAuthError, OidcService } from './oidc.service.js';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -64,6 +64,14 @@ export class OidcController {
     if (r.redirect) { res.redirect(302, r.redirect); return; }
     res.status(400).type('html').send(`<!doctype html><meta charset="utf-8"><title>Can't sign in</title>
 <body style="font:16px system-ui;max-width:560px;margin:15vh auto;padding:0 20px"><h1>Can't sign in</h1><p>${esc(r.message)}</p></body>`);
+  }
+
+  /** The connected apps people can open (the slalom app), for the console's links to them. Signed in only. */
+  @Get('apps')
+  @UseGuards(AccessGuard)
+  apps(): Promise<ConnectedApp[]> {
+    this.networkOnly();
+    return this.oidc.apps();
   }
 
   /** For the console's sign-in page: which app is asking. */

@@ -211,6 +211,8 @@ let me: User | null = null;
 let sessionId: string | null = null;
 /** Can anyone make an account from the sign-in page (network mode)? */
 let signupOpen = false;
+/** The sign-in a connected app sent someone here for, so an emailed link can end back at that app. */
+let signInRequest: string | undefined;
 const auth = new AuthClient('', wakingFetch);
 // ---------- a sleeping ledger ----------
 // A hosted ledger stops when nobody's using it, and its page is served separately so it
@@ -324,6 +326,7 @@ function setActor(name: string, remember = true) {
 const noPasskeys = () => browserSupportsWebAuthn() ? '' : '<p class="err">This browser can\'t use passkeys. Use an up-to-date Chrome, Safari, Edge or Firefox.</p>';
 
 function showSignIn() {
+  signInRequest = undefined;
   document.title = 'Sign in';
   $('#app').innerHTML = `<div class="gate"><h1>Race sheet</h1><div class="panel gatef">
   <p>Sign in with the passkey you made for this site, on this device or your phone.</p>${noPasskeys()}
@@ -355,6 +358,7 @@ async function signInTo(id: string) {
   if (!r.ok || !body.app) { fail(body.message ?? 'This sign-in has expired. Go back to the app and sign in again.'); return; }
   if (!me) {
     showSignIn();
+    signInRequest = id;
     const h = $('#app .gate h1');
     h.textContent = `Sign in to ${body.app}`;
     h.insertAdjacentHTML('afterend', `<p class="q" style="margin:-6px 0 14px">${esc(new URL(body.appUrl!).host)} uses your account here. It gets your name and email, and you come straight back.</p>`);
@@ -370,7 +374,7 @@ async function signInTo(id: string) {
 async function requestRecovery() {
   const email = $<HTMLInputElement>('#recEmail').value.trim();
   try {
-    await auth.requestRecovery(email);
+    await auth.requestRecovery(email, signInRequest);
     const done = $('#recDone');
     done.textContent = `If ${email} has an account here, a link is on its way. It works for 30 minutes. Check your spam folder too.`;
     done.hidden = false;
@@ -382,7 +386,7 @@ async function requestRecovery() {
 async function requestSignup() {
   const email = $<HTMLInputElement>('#sgEmail').value.trim(), displayName = $<HTMLInputElement>('#sgName').value.trim();
   try {
-    await auth.signup({ displayName, email });
+    await auth.signup({ displayName, email, signInRequest });
     const done = $('#sgDone');
     done.textContent = `A link is on its way to ${email}. Open it within 24 hours to make your passkey. Check your spam folder too. (If you already have an account, the email says how to get back in.)`;
     done.hidden = false;
@@ -402,12 +406,30 @@ async function signIn() {
   }
 }
 
+/** Connected apps people can open (the slalom app). None in local mode, or if the ledger can't say. */
+async function connectedApps(): Promise<{ name: string; url: string }[]> {
+  if (appMode !== 'network') return [];
+  try {
+    const r = await fetch('/v1/oauth/apps', { cache: 'no-store' });
+    return r.ok ? await r.json() as { name: string; url: string }[] : [];
+  } catch { return []; }
+}
+
+const PAIR_KEY = 'console.pair';
+/** A pairing link someone followed before they had an account: where to carry on, while the code still works (15 minutes). */
+function pendingPair(): string | null {
+  try {
+    const p = JSON.parse(localStorage.getItem(PAIR_KEY) ?? 'null') as { code: string; at: number } | null;
+    return p && Date.now() - p.at < 15 * 60_000 ? `#/pair/${p.code}` : null;
+  } catch { return null; }
+}
+
 async function afterSignIn(user: User) {
   const m = await auth.me();
   me = m.user ?? user;
   sessionId = m.sessionId;
   setActor(me.displayName, false);
-  if (/^#\/(setup|invite|recover|signup)\//.test(location.hash)) location.hash = '#/';
+  if (/^#\/(setup|invite|recover|signup)\//.test(location.hash)) location.hash = pendingPair() ?? '#/';
   else void route();
 }
 
@@ -446,7 +468,7 @@ async function showLink(kind: 'setup' | 'invite' | 'recover' | 'signup', token: 
         <p class="q">Your browser will ask to create a passkey: your fingerprint, face, device PIN, or your phone.</p>
         <div class="grp"><button class="on">Add passkey</button></div>`;
   $('#app').innerHTML = `<div class="gate"><h1>${LINK_TITLES[l.kind]}</h1>
-  <form id="linkForm" class="panel gatef" data-token="${esc(token)}" data-kind="${esc(l.kind)}">${body}</form>${legalLinks()}${promoHtml(l.kind)}</div>`;
+  <form id="linkForm" class="panel gatef" data-token="${esc(token)}" data-kind="${esc(l.kind)}"${l.app ? ` data-app="${esc(l.app.name)}" data-appurl="${esc(l.app.url)}"` : ''}>${body}${l.app ? `<p class="q">Then you go back to ${esc(l.app.name)}.</p>` : ''}</form>${legalLinks()}${promoHtml(l.kind)}</div>`;
   document.getElementById('suName')?.focus();
 }
 
@@ -457,6 +479,12 @@ async function finishLink(form: HTMLFormElement) {
     const start = await auth.registerOptions({ token, displayName: val('suName'), email: val('suEmail') });
     const response = await startRegistration({ optionsJSON: start.options as never });
     const r = await auth.registerVerify({ flowId: start.flowId, response: response as never });
+    if (form.dataset.appurl) {
+      // They were on their way into a connected app (the slalom app): finish signing in there.
+      $('#app').innerHTML = `<div class="gate"><h1><span class="spin"></span> Taking you back to ${esc(form.dataset.app)}</h1></div>`;
+      location.replace(`${form.dataset.appurl}/auth/sign-in`);
+      return;
+    }
     toast(kind === 'recovery' ? `Passkey added. Welcome back, ${r.user.displayName}.` : `Welcome, ${r.user.displayName}. You're signed in.`);
     await afterSignIn(r.user);
   } catch (e) {
@@ -751,6 +779,7 @@ async function showAudit(more = false) {
 const places = initPlaces({
   $, esc, toast, errText, ask, copy, header, api, ledger, bgApi, bgLedger, me: () => me, mode: () => appMode, actor: () => actor || null,
   // The race sheet's ready check keeps its own list: update it in place rather than reopening the sheet.
+  apps: connectedApps,
   onUploaderChanged: (u) => {
     void refreshProblems(true); // the nav's count of uploaders needing a look
     if (!ev) return false;
@@ -770,7 +799,10 @@ async function route() {
     if (link) { layout('bare'); void showLink(link[1] as 'setup' | 'invite' | 'recover' | 'signup', link[2]!); return; }
     const to = /^#\/sign-in-to\/([0-9a-f-]{36})$/.exec(location.hash);
     if (to) { layout('bare'); void signInTo(to[1]!); return; }
+    const pair = /^#\/pair\/([A-Za-z0-9-]{4,20})$/.exec(location.hash);
+    if (pair && !me) localStorage.setItem(PAIR_KEY, JSON.stringify({ code: pair[1], at: Date.now() }));
     if (!me) { layout('bare'); showSignIn(); return; }
+    if (pair) { localStorage.removeItem(PAIR_KEY); layout('bare'); places.showPair(pair[1]!); return; }
   } else if (!actor || changingName) { layout('bare'); showNameGate(); return; }
   const m = /^#\/events\/([0-9a-f-]{36})/.exec(location.hash);
   layout(m ? 'wide' : 'nav', { mode: appMode, me, actor, problems: problemCount, dashboard: true });
@@ -811,6 +843,8 @@ window.addEventListener('hashchange', () => void route());
 let events: EventSummary[] = [];
 let listSites: SiteSummary[] = [];
 let listFilter = '';
+/** Connected apps people can open: where a slalom race is run instead. */
+let slalomApps: { name: string; url: string }[] = [];
 /** Invitations to events waiting for you to accept (network mode). */
 let invitations: Invitation[] = [];
 /** Operators: every event, or just the ones they're on (the default, so other clubs' races don't drown theirs). */
@@ -821,9 +855,10 @@ async function showList() {
   document.title = 'Events';
   $('#app').innerHTML = header('<p class="crumbs"><a href="#/">Dashboard</a></p><h1>Events</h1>') + '<p class="q">Loading…</p>';
   try {
-    [events, listSites, invitations] = await Promise.all([
+    [events, listSites, invitations, slalomApps] = await Promise.all([
       api.list({ all: isOperator() && allEvents }), api.sites().catch(() => [] as SiteSummary[]),
       appMode === 'network' ? api.invitations().catch(() => [] as Invitation[]) : Promise.resolve([] as Invitation[]),
+      connectedApps(),
     ]);
   } catch (e) {
     $('#app').innerHTML = header('<p class="crumbs"><a href="#/">Dashboard</a></p><h1>Events</h1>') + `<p class="err">Can't reach the ledger: ${esc(errText(e))}</p>`;
@@ -852,8 +887,9 @@ function renderList() {
     <span class="flex size-9 shrink-0 items-center justify-center rounded-md bg-coach-soft text-coach" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg></span>
     <div class="flex min-w-0 flex-col gap-1">
       <h2 id="slalomNote" class="t-card m-0">Running a canoe slalom race?</h2>
-      <p class="m-0 text-sm text-muted">Use the <b class="text-ink">slalom race compiler</b> for it, not an event here. It runs the whole race (start lists, judges' penalties and results) and gets its times from these same uploaders, so there's nothing to set up here as well. Set each race up in one place only.</p>
-      <p class="m-0 text-xs text-subtle">The slalom race compiler is coming soon. Until it's here, an event on this page with Excel is the way to time a slalom race.</p>
+      <p class="m-0 text-sm text-muted">Use <b class="text-ink">Apturo Slalom</b> for it, not an event here. It runs the whole race (entries, start lists, judges' penalties and results) and gets its times from these same uploaders. Set each race up in one place only.</p>
+      ${slalomApps.length ? `<p class="m-0 flex flex-wrap gap-2">${slalomApps.map((a) => `<a class="btn btn-secondary h-9 px-3" href="${esc(a.url)}">Open ${esc(a.name)}</a>`).join('')}</p>`
+    : '<p class="m-0 text-xs text-subtle">Ask whoever runs this ledger for its address.</p>'}
     </div>
   </section>
   ${invitations.length ? `<div class="panel invites"><b>Invitations</b>${invitations.map((i) => `<div class="inv"><span><b>${esc(i.invitedBy ?? 'Someone')}</b> invited you to help run <b>${esc(i.eventName)}</b>${i.eventDate ? ` (${esc(i.eventDate)})` : ''} as ${i.role === 'lead' ? 'a lead' : 'an official'}.</span>

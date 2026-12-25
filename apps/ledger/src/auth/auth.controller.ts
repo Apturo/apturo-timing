@@ -3,7 +3,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
-  AuthFailure, AuthService, clearSessionCookie, InviteRequest, type Me, RecoveryRequest, RegisterOptionsRequest, RenamePasskeyRequest,
+  AuthFailure, AuthService, clearSessionCookie, InviteRequest, type LinkCheck, type Me, RecoveryRequest, RegisterOptionsRequest, RenamePasskeyRequest,
   sessionCookie, setSessionCookie, SignupRequest, UpdateMeRequest, UpdateUserRequest, VerifyRequest,
 } from '@apturo-timing/auth';
 import { AccountService } from '../account/account.service.js';
@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { LEDGER_CONFIG, type LedgerConfig } from '../config.js';
 import { LIMITS, RateLimit } from '../common/rate-limit.js';
 import { ZodPipe } from '../common/zod.pipe.js';
+import { OidcService } from '../oidc/oidc.service.js';
 import { AccessGuard, type AuthedRequest, checkOrigin, SiteAdminGuard } from './guards.js';
 
 const TokenBody = z.object({ token: z.string().min(10).max(200) });
@@ -35,6 +36,7 @@ export class AuthController {
     @Inject(LEDGER_CONFIG) private readonly config: LedgerConfig,
     private readonly auth: AuthService,
     private readonly account: AccountService,
+    private readonly oidc: OidcService,
   ) {}
 
   private networkOnly(): void {
@@ -65,7 +67,10 @@ export class AuthController {
   @HttpCode(200)
   checkLink(@Req() req: Request, @Body(new ZodPipe(TokenBody)) body: z.output<typeof TokenBody>) {
     this.network(req);
-    return run(() => this.auth.checkLink(body.token));
+    return run(async (): Promise<LinkCheck> => {
+      const { appClientId, ...l } = await this.auth.checkLink(body.token);
+      return { ...l, app: await this.oidc.app(appClientId) };
+    });
   }
 
   /** Start creating a passkey: a new account from a link, or another passkey when signed in. */
@@ -123,7 +128,7 @@ export class AuthController {
   @HttpCode(200)
   async recovery(@Req() req: Request, @Body(new ZodPipe(RecoveryRequest)) body: z.output<typeof RecoveryRequest>) {
     this.network(req);
-    await this.auth.requestRecovery(body.email);
+    await this.auth.requestRecovery(body.email, 'recovery', await this.oidc.requestClientId(body.signInRequest));
     return { ok: true };
   }
 
@@ -137,7 +142,7 @@ export class AuthController {
   async signup(@Req() req: Request, @Body(new ZodPipe(SignupRequest)) body: z.output<typeof SignupRequest>) {
     this.network(req);
     if (this.config.SIGNUP !== 'open') throw new HttpException({ statusCode: 403, message: 'This site is invite-only. Ask someone who runs it to invite you.' }, 403);
-    await this.auth.requestSignup(body);
+    await this.auth.requestSignup(body, await this.oidc.requestClientId(body.signInRequest));
     return { ok: true };
   }
 

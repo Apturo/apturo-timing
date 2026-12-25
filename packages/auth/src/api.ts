@@ -64,6 +64,8 @@ export const LinkCheck = z.object({
   displayName: z.string().nullable(),
   /** Invite: who sent it. */
   invitedBy: z.string().nullable(),
+  /** The connected app they were signing in to when they asked for the link: they go back there once they're done. */
+  app: z.object({ name: z.string(), url: z.string() }).nullable().default(null),
 });
 export type LinkCheck = z.infer<typeof LinkCheck>;
 
@@ -134,10 +136,13 @@ export type LinkSent = z.infer<typeof LinkSent>;
 export const InviteSent = LinkSent.extend({ invite: Invite });
 export type InviteSent = z.infer<typeof InviteSent>;
 
-export const RecoveryRequest = z.object({ email: Email });
+/** The sign-in a connected app sent them here for (#/sign-in-to/<id>), so the emailed link ends back at that app. */
+const SignInRequestId = z.uuid().optional();
+
+export const RecoveryRequest = z.object({ email: Email, signInRequest: SignInRequestId });
 
 /** Make an account from the sign-in page (when sign-up is open): a link is emailed to finish it. */
-export const SignupRequest = z.object({ displayName: DisplayName, email: Email });
+export const SignupRequest = z.object({ displayName: DisplayName, email: Email, signInRequest: SignInRequestId });
 export type SignupRequest = z.infer<typeof SignupRequest>;
 
 /** One line of the audit log (operators). */
@@ -195,7 +200,7 @@ export class AuthClient {
   endSession(id: string) { return this.call('DELETE', `/sessions/${id}`, z.object({ ok: z.literal(true) })); }
   updateMe(displayName: string) { return this.call('PATCH', '/me', User, { displayName }); }
   /** Lost all your passkeys: emails a recovery link if there's an account with this address. */
-  requestRecovery(email: string) { return this.call('POST', '/recovery', z.object({ ok: z.literal(true) }), { email }); }
+  requestRecovery(email: string, signInRequest?: string) { return this.call('POST', '/recovery', z.object({ ok: z.literal(true) }), { email, signInRequest }); }
   /** Sign up: emails a link to finish making the account (or, if there's already one, a way back in). */
   signup(req: SignupRequest) { return this.call('POST', '/signup', z.object({ ok: z.literal(true) }), req); }
   /** Delete your own account. Needs a sign-in in the last 10 minutes. */
