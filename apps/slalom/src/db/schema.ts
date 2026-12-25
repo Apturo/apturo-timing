@@ -32,6 +32,13 @@ export const events = slalom.table('events', {
   version: v('version'),
   liveVersion: v('live_version'),
   /**
+   * How a gate's penalty is decided. Off (the usual way): the last entry counts, whoever made it.
+   * On: crowd judging, the majority of everyone's marks. Everyone's entries are kept either way,
+   * so changing it only changes how they're read.
+   */
+  crowdJudging: boolean('crowd_judging').notNull().default(false),
+  crowdVersion: v('crowd_version'),
+  /**
    * The event's running clock (times past midnight carry on): the first impulse's time of day
    * and when it was received. Every later time takes the day that keeps it closest to its receive time.
    */
@@ -218,6 +225,7 @@ export const cellHistory = slalom.table('cell_history', {
 }, (t) => [
   index('cell_history_event_idx').on(t.eventId, t.seq), index('cell_history_cell_idx').on(t.cell, t.seq),
   index('cell_history_actor_idx').on(t.eventId, t.actorId, t.seq), index('cell_history_undoes_idx').on(t.undoes),
+  index('cell_history_action_idx').on(t.action),
 ]);
 
 /**
@@ -298,9 +306,9 @@ export const markers = slalom.table('markers', {
 }, (t) => [primaryKey({ columns: [t.setId, t.pointId] })]);
 
 /**
- * A judge's mark on a gate for a run: 0, 2 or 50 (null: they took it back). Each judge's mark is
- * their own cell, so judges never conflict with each other, however many mark the same gate; the
- * gate's penalty is the majority, worked out when read. `device`: where it was entered (`shed`
+ * A person's entry on a gate for a run: 0, 2 or 50 (null: they took it back or, with `cleared`,
+ * emptied the gate). Each person has their own row, so nobody waits for anyone else; the gate's
+ * penalty is worked out when read: the last entry (`at`), or with crowd judging the majority. `device`: where it was entered (`shed`
  * for the timing shed, `phone` for a judge's phone).
  */
 export const penaltyMarks = slalom.table('penalty_marks', {
@@ -309,6 +317,7 @@ export const penaltyMarks = slalom.table('penalty_marks', {
   judge: text('judge').notNull(),
   eventId: uuid('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
   value: integer('value'),
+  cleared: boolean('cleared').notNull().default(false),
   device: text('device').notNull().default(''),
   version: v('version'),
   at: ts('at').notNull().defaultNow(),

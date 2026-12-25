@@ -7,6 +7,7 @@
  */
 import './style.css';
 import { checkClocks, clockSecs, clockWords, type FiredResponse, type ReadableSite, type ReadableUploader, type UploaderChannels } from '@apturo-timing/ledger-client';
+import { fitSections, MAX_SECTIONS, moveGate, sectionOf, sectionRanges, splitCourse } from '@apturo-timing/slalom-rules';
 import {
   type EventDetail, type EventPeople, type EventSummary, type GateResult, type Me, type Marker, type PenaltyMark, type PenaltyValue, type RecoverList, type Run,
   type RunResult, type RunSet, type RunTime, SlalomClient, SlalomError, type TimingPoint,
@@ -170,7 +171,7 @@ function route() {
   const dlg = $<HTMLDialogElement>('dlg');
   if (dlg.open) dlg.close();
   const h = location.hash;
-  const race = /^#\/events\/([0-9a-f-]{36})(?:\/(setup)(?:\/(points|course|start-list|officials))?)?(?:\/sets\/([0-9a-f-]{36}))?$/.exec(h);
+  const race = /^#\/events\/([0-9a-f-]{36})(?:\/(setup)(?:\/(points|course|start-list|penalties|officials))?)?(?:\/sets\/([0-9a-f-]{36}))?$/.exec(h);
   const part = (race?.[3] ?? 'points') as SetupPart;
   // The same race's run sheet and Setup: switch without fetching it again or dropping its live changes.
   if (race && ev && es && race[1] === evId && (mode === 'local' ? !!me : !!person)) {
@@ -656,7 +657,8 @@ const chip = (g: GateResult | undefined, outstanding: boolean, mineV: PenaltyVal
   const mineCls = mineV !== undefined && mineV !== null ? ' mine' : '';
   return `<span class="g ${cls}${ring}${mineCls}">${v === 2 || v === 50 ? v : ''}</span>`;
 };
-const votesText = (g: GateResult | undefined) => (g ? `Marks: ${([50, 2, 0] as const).filter((p) => g.votes[p]).map((p) => `${p} × ${g.votes[p]}`).join(', ')}${g.tie ? ' (a tie: the lower counts)' : ''}` : 'Not marked yet');
+const crowd = () => !!ev?.event.crowdJudging;
+const votesText = (g: GateResult | undefined) => (g && !crowd() ? `Penalty: ${g.value}` : g ? `Marks: ${([50, 2, 0] as const).filter((p) => g.votes[p]).map((p) => `${p} × ${g.votes[p]}`).join(', ')}${g.tie ? ' (a tie: the lower counts)' : ''}` : 'Not marked yet');
 
 /**
  * What's been typed into boxes but not saved yet (a start list half pasted, a course being
@@ -725,7 +727,7 @@ function runsRow(v: View | null): string {
     : live === v.set.id
       ? `<button id="stopB" class="stop" title="Times are still kept, but go on no boat">Stop ${esc(v.set.name)}…</button>`
       : `<span class="text-sm text-muted">${live ? `${esc(liveName)} is live.` : 'Nothing is live: new times are kept but go on no boat.'}</span><button id="liveB"${live ? '' : ' class="on"'}>Make ${esc(v.set.name)} live</button>`;
-  return `<div class="flex flex-wrap items-center gap-2"><nav class="flex flex-wrap items-center gap-2" aria-label="Runs">${runs}<button id="addSet" class="tab add">Add a run</button></nav><span class="flex-1"></span>${right}</div>`;
+  return `<div class="flex flex-wrap items-center gap-2"><nav class="flex flex-wrap items-center gap-2" aria-label="Runs">${runs}<button id="addSet" class="tab add">Add a run</button></nav><span class="flex-1"></span>${v && leadOf(ev) && live !== v.set.id ? `<button id="delSet" class="danger">Delete ${esc(v.set.name)}…</button>` : ''}${right}</div>`;
 }
 
 /** Over the sheet while the race's timing is in trouble (timingProblems). */
@@ -813,7 +815,7 @@ function table(v: View): string {
     const el = v.elapsed(r.id);
     const elapsed = r.status ? `<span class="pill ${r.status.toLowerCase()}">${r.status}</span>` : el ? `<span class="num">${esc(el.seconds)}</span>${el.hand ? ' <span class="src" title="A keyed-in time is in it">keyed in</span>' : ''}` : '';
     const gates = set.gates.map((g) => {
-      const gr = v.gate(r.id, g.number), my = v.myMark(r.id, g.number);
+      const gr = v.gate(r.id, g.number), my = crowd() ? v.myMark(r.id, g.number) : undefined;
       const k = `g:${r.id}:${g.number}`;
       return `<td class="gc${firsts.has(g.number) ? ' first' : ''}${lasts.has(g.number) ? ' last' : ''}${isJust(k) ? ' just' : ''}" data-gate="${g.number}" title="Gate ${g.number}. ${esc(votesText(gr))}${my?.value !== undefined && my.value !== null ? `. Your mark: ${my.value}` : ''}${out.has(g.number) ? '. Needs a mark: the boat has gone past and nobody has marked it' : ''}">${chip(gr, out.has(g.number), my?.value)}</td>`;
     }).join('');
@@ -855,12 +857,12 @@ function timeCell(v: View, r: Run, p: TimingPoint): string {
 
 /** The key: the gate marks only, on one line. */
 function legend(): string {
-  return `<div class="legend"><span><span class="g z"></span>clear</span><span><span class="g t">2</span>touch</span><span><span class="g m">50</span>missed</span><span><span class="g"></span>not there yet</span><span><span class="g o"></span>needs a mark</span><span><span class="g z q"></span>judges disagree</span></div>`;
+  return `<div class="legend"><span><span class="g z"></span>clear</span><span><span class="g t">2</span>touch</span><span><span class="g m">50</span>missed</span><span><span class="g"></span>not there yet</span><span><span class="g o"></span>needs a mark</span>${crowd() ? '<span><span class="g z q"></span>judges disagree</span>' : ''}</div>`;
 }
 
 // ---------- setup ----------
 
-type SetupPart = 'points' | 'course' | 'start-list' | 'officials';
+type SetupPart = 'points' | 'course' | 'start-list' | 'penalties' | 'officials';
 /** Which part of Setup is open. */
 let setupPart: SetupPart = 'points';
 
@@ -878,7 +880,8 @@ function setup(v: View | null): string {
   const body = setupPart === 'course' ? courseHtml(v)
     : setupPart === 'start-list' ? startListHtml(v)
       : setupPart === 'officials' ? `<div class="flex max-w-3xl flex-col gap-4"><h2 class="part-title">Officials</h2>${peopleHtml()}</div>`
-        : timingSetup();
+        : setupPart === 'penalties' ? penaltiesHtml()
+          : timingSetup();
   return `<div class="setup">${setupNav(v)}<div class="spart">${body}</div></div>`;
 }
 
@@ -890,14 +893,37 @@ function setupNav(v: View | null): string {
   const sets = (k: SetupPart) => (k === 'course' || k === 'start-list') && viewSet ? `/sets/${viewSet}` : '';
   const items: [SetupPart, string, string, string][] = [
     ['points', 'Timing points', !ev.points.length ? 'None yet' : left ? `${left} channel${left === 1 ? '' : 's'} to check` : 'All channels checked', !ev.points.length || left ? 'attn' : 'ok'],
-    ['course', 'Course', set ? courseText(set.gates.length, Math.max(set.sections.length, set.gates.length ? 1 : 0)) : 'No runs yet', ''],
+    ['course', 'Course', set ? courseText(set.gates.length, set.sections.length) : 'No runs yet', ''],
     ['start-list', 'Start list', set ? `${v!.runs.length} boat${v!.runs.length === 1 ? '' : 's'} in ${set.name}` : 'No runs yet', ''],
+    ['penalties', 'Penalties', crowd() ? 'Crowd judging' : 'The last entry counts', ''],
     ...(mode === 'network' ? [['officials', 'Officials', 'People and the officials\' link', ''] as [SetupPart, string, string, string]] : []),
   ];
   return `<nav class="snav" aria-label="Setup">${items.map(([k, label, sub, tone]) => `<a href="#/events/${evId}/setup/${k}${sets(k)}"${k === setupPart ? ' aria-current="true"' : ''}><b>${label}</b><span class="${tone}">${esc(sub)}</span></a>`).join('')}</nav>`;
 }
 
-const courseText = (gates: number, sections: number) => `${gates} gate${gates === 1 ? '' : 's'}${gates ? `, ${sections} section${sections === 1 ? '' : 's'}` : ''}`;
+/** How a gate's penalty is decided, for the whole race: the last entry (usual), or crowd judging. */
+function penaltiesHtml(): string {
+  const on = crowd(), lead = leadOf(ev!);
+  const opt = (value: boolean, title: string, text: string) => `<label class="panel jopt${on === value ? ' cur' : ''}"><input type="radio" name="judging" value="${value ? 'crowd' : 'last'}"${on === value ? ' checked' : ''}${lead ? '' : ' disabled'}><span class="flex flex-col gap-1"><b>${title}</b><span class="text-muted">${text}</span></span></label>`;
+  return `<div class="flex max-w-3xl flex-col gap-4">
+    <div><h2 class="part-title">Penalties</h2><p class="text-muted">When a gate's penalty is entered more than once, which one counts?</p></div>
+    <div class="flex flex-col gap-3" role="radiogroup" aria-label="Which penalty counts">
+      ${opt(false, 'The last entry counts', 'The usual way. Whoever enters or changes a gate last sets its penalty.')}
+      ${opt(true, 'Crowd judging', 'Any number of people can mark the same gate, and what most of them marked counts. On a tie the lower penalty counts, and the gate is flagged.')}
+    </div>
+    <p class="q">${lead ? 'This is for every run in the race. You can change it at any time: everyone\'s entries are kept, and penalties and totals are worked out again.' : 'Only the race\'s leads can change this.'}</p>
+  </div>`;
+}
+
+function setJudging(on: boolean) {
+  if (!ev || on === crowd()) return;
+  const save = () => act([], (c) => c.changeEvent(evId, { field: 'crowdJudging', value: on, version: ev!.event.crowdVersion }), on ? 'Crowd judging is on: the majority decides.' : 'The last entry counts.');
+  if (!ev.marks.length) { void save().then(() => render()); return; }
+  render(); // The choice stays as it was until it's confirmed.
+  dialog(on ? 'Turn on crowd judging?' : 'Turn off crowd judging?', `<p>This race has penalties already. Every gate is worked out again from ${on ? 'what most people marked' : 'the last entry'}, so penalties, totals and ranks can change. No entries are lost, and you can change it back.</p>`, on ? 'Turn on' : 'Turn off', save);
+}
+
+const courseText = (gates: number, sections: number) => `${gates} gate${gates === 1 ? '' : 's'}${gates ? `, ${sections || 'no'} section${sections === 1 ? '' : 's'}` : ''}`;
 
 /** The runs to choose between, for the parts that belong to one run, and adding one. */
 function runPicker(): string {
@@ -905,62 +931,155 @@ function runPicker(): string {
   return `<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Which run">${ev.sets.map((x) => `<a href="#/events/${evId}/setup/${setupPart}/sets/${x.id}" class="tab no-underline${x.id === viewSet ? ' cur' : ''}"${x.id === viewSet ? ' aria-current="true"' : ''}>${x.id === ev!.event.liveSetId ? '<span class="dot" style="background:var(--ap-success)"></span>' : ''}${esc(x.name)}${x.id === ev!.event.liveSetId ? ' · live' : ''}</a>`).join('')}<button id="addSet" class="tab add">Add a run</button></div>`;
 }
 
-/** A course being changed and not saved yet (the gates and where sections start), for one run. */
-let course: { setId: string; n: number; cuts: number[] } | null = null;
+/** A course being changed and not saved yet (its gates, and the first gate of each section), for one run. */
+let course: { setId: string; n: number; starts: number[] } | null = null;
 const MAX_GATES = 40;
 
-function savedCourse(set: RunSet) {
-  const n = set.gates.length;
-  return { n, cuts: set.sections.slice(1).map((x) => x.first).filter((g) => g > 1 && g <= n) };
+const savedCourse = (set: RunSet) => ({ n: set.gates.length, starts: set.sections.map((x) => x.first) });
+/** The run's course as it's shown: with the changes not saved yet. */
+const courseNow = (set: RunSet) => (course?.setId === set.id ? course : { setId: set.id, ...savedCourse(set) });
+function editCourse(set: RunSet, n: number, starts: readonly number[]) {
+  course = { setId: set.id, n, starts: [...starts] };
+  render();
 }
-function courseSections(n: number, cuts: number[]): { first: number; last: number }[] {
-  if (!n) return [];
-  const starts = [1, ...[...new Set(cuts)].filter((g) => g > 1 && g <= n).sort((a, b) => a - b)];
-  return starts.map((first, i) => ({ first, last: (starts[i + 1] ?? n + 1) - 1 }));
+
+/** The numbers of sections to choose from: none, or 1 to 10 (never more than there are gates). */
+function sectionOptions(gates: number, chosen: number): string {
+  return Array.from({ length: Math.max(MAX_SECTIONS, chosen) + 1 }, (_, i) => `<option value="${i}"${i === chosen ? ' selected' : ''}${i > gates ? ' disabled' : ''}>${i === 0 ? 'No sections' : `${i} section${i === 1 ? '' : 's'}`}</option>`).join('');
 }
 
 function courseHtml(v: View | null): string {
   if (!v) return `<div class="flex flex-col gap-4"><h2 class="part-title">Course</h2><p class="q">No runs yet. Add one: each run has its own course and start list.</p><div><button id="addSet" class="on">Add a run</button></div></div>`;
   const set = v.set;
-  const was = savedCourse(set);
-  const d = course?.setId === set.id ? course : { setId: set.id, ...was };
-  const secs = courseSections(d.n, d.cuts);
-  const changed = d.n !== was.n || JSON.stringify(courseSections(d.n, d.cuts)) !== JSON.stringify(courseSections(was.n, was.cuts));
-  const groups = secs.map((x, i) => `<div role="group" aria-label="Section ${i + 1}" class="csec"><span>Section ${i + 1}</span><div class="flex flex-wrap gap-1.5">${Array.from({ length: x.last - x.first + 1 }, (_, k) => {
-    const g = x.first + k;
-    const label = g === 1 ? 'Gate 1' : g === x.first ? `Gate ${g}: join to the section before` : `Gate ${g}: start a new section here`;
-    return `<button type="button" class="gbtn mono" data-cut="${g}" aria-label="${label}"${g === 1 ? ' disabled' : ''}>${g}</button>`;
+  const was = savedCourse(set), d = courseNow(set);
+  const k = d.starts.length;
+  const changed = d.n !== was.n || d.starts.join() !== was.starts.join();
+  const lanes = sectionRanges(d.n, d.starts).map((x, i) => `<div role="group" aria-label="Section ${i + 1}" class="csec" data-sec="${i}"><span>Section ${i + 1}</span><div class="flex flex-wrap gap-1.5">${Array.from({ length: x.last - x.first + 1 }, (_, j) => {
+    const g = x.first + j;
+    return k > 1 ? `<button type="button" class="gbtn move mono" data-movegate="${g}" aria-label="Gate ${g}, in section ${i + 1}. Up and down arrows move it to another section.">${g}</button>` : `<span class="gbtn mono">${g}</span>`;
   }).join('')}</div></div>`).join('');
+  const all = `<div class="flex flex-wrap gap-1.5">${Array.from({ length: d.n }, (_, i) => `<span class="gbtn mono">${i + 1}</span>`).join('')}</div>`;
   return `<div class="flex flex-col gap-4">${ev!.sets.length > 1 ? runPicker() : ''}
-    <div><h2 class="part-title">${esc(set.name)}'s course</h2><p class="text-muted">A section is the gates one judge can see. Tap a gate to start a new section there; tap it again to join them.</p></div>
+    <div><h2 class="part-title">${esc(set.name)}'s course</h2><p class="text-muted">A section is the gates one judge can see.</p></div>
     <div class="panel flex flex-col gap-5">
-      <div class="flex flex-wrap items-center gap-3"><span class="font-semibold">Gates</span><button type="button" class="sq" data-gates="-1" aria-label="One gate fewer"${d.n ? '' : ' disabled'}>−</button><span class="mono text-[22px] font-semibold" aria-live="polite" style="min-width:44px;text-align:center">${d.n}</span><button type="button" class="sq" data-gates="1" aria-label="One gate more"${d.n >= MAX_GATES ? ' disabled' : ''}>+</button></div>
-      ${secs.length ? `<div class="flex flex-wrap gap-3.5">${groups}</div>` : '<p class="q">No gates: times only.</p>'}
+      <div class="flex flex-wrap items-center gap-x-8 gap-y-3">
+        <div class="flex items-center gap-3"><span class="font-semibold">Gates</span><button type="button" class="sq" data-gates="-1" aria-label="One gate fewer"${d.n ? '' : ' disabled'}>−</button><span class="mono text-[22px] font-semibold" aria-live="polite" style="min-width:44px;text-align:center">${d.n}</span><button type="button" class="sq" data-gates="1" aria-label="One gate more"${d.n >= MAX_GATES ? ' disabled' : ''}>+</button></div>
+        <label class="flex items-center gap-3"><span class="font-semibold">Sections</span><select data-sections${d.n ? '' : ' disabled'}>${sectionOptions(d.n, k)}</select></label>
+      </div>
+      ${k > 1 ? '<p class="text-muted" id="dragHint">Drag a gate to the section it belongs in. The gates between go with it, so sections stay in course order.</p>' : ''}
+      ${!d.n ? '<p class="q">No gates: times only.</p>' : k ? `<div class="csecs">${lanes}</div>` : all}
     </div>
-    <div class="flex flex-wrap items-center gap-3.5"><button id="courseSave" class="on"${changed ? '' : ' disabled'}>Save course</button>${changed ? '<button id="courseUndo">Put it back</button>' : ''}<span class="q">Judges' phones and the run sheet use these sections.</span></div>
+    <div class="flex flex-wrap items-center gap-3.5"><button id="courseSave" class="on"${changed ? '' : ' disabled'}>Save course</button>${changed ? '<button id="courseUndo">Put it back</button>' : ''}<span class="q">${changed ? 'Not saved yet.' : 'The run sheet shows the gates in these sections.'}</span></div>
     ${ev!.sets.length > 1 ? '' : `<div>${runPicker()}</div>`}
   </div>`;
+}
+
+/** So many sections: every gate goes in the first, but one for each of the others, to be dragged from there. */
+function chooseSections(count: number) {
+  const v = view();
+  if (!v) return;
+  const d = courseNow(v.set);
+  editCourse(v.set, d.n, splitCourse(d.n, count));
 }
 
 function courseClick(b: HTMLElement): boolean {
   const v = view();
   if (!v) return false;
-  const was = savedCourse(v.set);
-  const d = course?.setId === v.set.id ? course : (course = { setId: v.set.id, ...was });
-  if (b.dataset.cut) {
-    const g = Number(b.dataset.cut);
-    if (g > 1) d.cuts = d.cuts.includes(g) ? d.cuts.filter((x) => x !== g) : [...d.cuts, g];
-  } else if (b.dataset.gates) {
-    d.n = Math.max(0, Math.min(MAX_GATES, d.n + Number(b.dataset.gates)));
+  const d = courseNow(v.set);
+  if (b.dataset.movegate) return true;
+  if (b.dataset.gates) {
+    const n = Math.max(0, Math.min(MAX_GATES, d.n + Number(b.dataset.gates)));
+    editCourse(v.set, n, fitSections(n, d.starts));
   } else if (b.id === 'courseUndo') {
     course = null;
+    render();
   } else if (b.id === 'courseSave') {
-    const sections = courseSections(d.n, d.cuts);
-    void act([], (c) => c.setCourse(v.set.id, { gates: d.n, sections: sections.length > 1 ? sections : [] }, v.set.courseVersion), `${v.set.name}'s course saved.`)
+    void act([], (c) => c.setCourse(v.set.id, { gates: d.n, sections: sectionRanges(d.n, d.starts) }, v.set.courseVersion), `${v.set.name}'s course saved.`)
       .then((ok) => { if (ok) { course = null; render(); } });
-    return true;
   } else return false;
-  render();
+  return true;
+}
+
+// Dragging a gate to another section: with pointer events, so it works with a finger or a pen as
+// well as a mouse. The gates that would go along light up, and a line says so.
+let gateDrag: { gate: number; x: number; y: number; id: number; ghost: HTMLElement | null; to: number | null } | null = null;
+
+app.addEventListener('pointerdown', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-movegate]');
+  if (!b || e.button !== 0 || gateDrag) return;
+  gateDrag = { gate: Number(b.dataset.movegate), x: e.clientX, y: e.clientY, id: e.pointerId, ghost: null, to: null };
+});
+window.addEventListener('pointermove', (e) => {
+  const g = gateDrag;
+  if (!g || e.pointerId !== g.id) return;
+  if (!g.ghost) {
+    if (Math.hypot(e.clientX - g.x, e.clientY - g.y) < 5) return;
+    dragging = true; // The page isn't redrawn under the finger.
+    g.ghost = document.createElement('div');
+    g.ghost.className = 'gbtn mono gghost';
+    g.ghost.textContent = String(g.gate);
+    document.body.append(g.ghost);
+  }
+  g.ghost.style.left = `${e.clientX}px`;
+  g.ghost.style.top = `${e.clientY}px`;
+  const sec = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-sec]');
+  aimGate(sec ? Number(sec.dataset.sec) : null);
+});
+window.addEventListener('pointerup', (e) => { if (gateDrag && e.pointerId === gateDrag.id) dropGate(true); });
+window.addEventListener('pointercancel', (e) => { if (gateDrag && e.pointerId === gateDrag.id) dropGate(false); });
+
+/** Show what dropping the gate on this section would do. */
+function aimGate(to: number | null) {
+  const v = view(), g = gateDrag;
+  if (!v || !g || to === g.to) return;
+  g.to = to;
+  const d = courseNow(v.set);
+  const after = to === null ? null : moveGate(d.n, d.starts, g.gate, to);
+  const goes = (n: number) => !!after && sectionOf(after, n) !== sectionOf(d.starts, n);
+  app.querySelectorAll<HTMLElement>('[data-movegate]').forEach((el) => {
+    const n = Number(el.dataset.movegate);
+    el.classList.toggle('going', n === g.gate || goes(n));
+  });
+  app.querySelectorAll<HTMLElement>('[data-sec]').forEach((el) => {
+    const here = Number(el.dataset.sec) === to;
+    el.classList.toggle('drop', here && !!after);
+    el.classList.toggle('nodrop', here && !after);
+  });
+  const hint = $('dragHint');
+  if (!hint) return;
+  const moved = Array.from({ length: d.n }, (_, i) => i + 1).filter(goes);
+  hint.textContent = to === null ? `Gate ${g.gate}: drop it on a section.`
+    : !after ? `Gate ${g.gate} can't go to section ${to + 1}: every section needs a gate.`
+      : !moved.length ? `Gate ${g.gate} is in section ${to + 1}.`
+        : moved.length === 1 ? `Gate ${moved[0]} goes to section ${to + 1}.`
+          : `Gates ${moved[0]} to ${moved.at(-1)} move, with gate ${g.gate} in section ${to + 1}.`;
+}
+
+function dropGate(ok: boolean) {
+  const v = view(), g = gateDrag;
+  gateDrag = null;
+  if (!g?.ghost) return;
+  g.ghost.remove();
+  dragging = false;
+  renderWanted = false;
+  const d = v && courseNow(v.set);
+  const after = ok && d && g.to !== null ? moveGate(d.n, d.starts, g.gate, g.to) : null;
+  if (v && d && after && after.join() !== d.starts.join()) editCourse(v.set, d.n, after);
+  else render();
+}
+
+/** The same from the keyboard: up and down (or left and right) move the gate to the section before or after. */
+function gateKey(e: KeyboardEvent): boolean {
+  const el = (e.target as HTMLElement).closest<HTMLElement>('[data-movegate]');
+  const by = ['ArrowUp', 'ArrowLeft'].includes(e.key) ? -1 : ['ArrowDown', 'ArrowRight'].includes(e.key) ? 1 : 0;
+  const v = view();
+  if (!el || !by || !v) return false;
+  e.preventDefault();
+  const gate = Number(el.dataset.movegate), d = courseNow(v.set);
+  const after = moveGate(d.n, d.starts, gate, sectionOf(d.starts, gate) + by);
+  if (!after) return true;
+  editCourse(v.set, d.n, after);
+  app.querySelector<HTMLElement>(`[data-movegate="${gate}"]`)?.focus();
   return true;
 }
 
@@ -1539,6 +1658,12 @@ function dialog(title: string, body: string, okLabel: string, ok: (f: HTMLFormEl
     e.preventDefault();
     if ((await ok(f)) !== false) d.close();
   };
+  // Enter in a box is the main button (the browser would press the first one, Cancel); nothing while it's disabled.
+  f.onkeydown = (e) => {
+    if (e.key !== 'Enter' || (e.target as HTMLElement).tagName !== 'INPUT') return;
+    e.preventDefault();
+    f.querySelector<HTMLButtonElement>('button[value=ok]')?.click();
+  };
   d.showModal();
   (f.querySelector<HTMLElement>('input,select,textarea') ?? (okLabel ? null : f.querySelector<HTMLElement>('button[value=cancel]')))?.focus();
 }
@@ -1547,11 +1672,11 @@ const val = (f: HTMLFormElement, name: string) => (f.elements.namedItem(name) as
 function gatePop(target: HTMLElement, v: View, r: Run, gate: number) {
   const g = v.gate(r.id, gate), my = v.myMark(r.id, gate);
   const p = $('pop');
-  const cur = my?.value ?? null;
+  const cur = (crowd() ? my?.value : g?.value) ?? null;
   p.innerHTML = `<div class="mb-2 text-sm"><b>Gate ${gate}</b> · bib ${esc(r.bib)} <span class="q">${esc(votesText(g))}</span></div>
     <div class="flex gap-2">${([0, 2, 50] as const).map((x) => `<button class="pv ${x === 2 ? 't' : x === 50 ? 'm' : ''}${cur === x ? ' cur' : ''}" data-v="${x}">${x}</button>`).join('')}</div>
-    ${cur !== null ? '<button class="mt-2 w-full" data-v="null">Take back my mark</button>' : ''}
-    <p class="q mt-2" style="max-width:240px">Saved as your mark, entered in the timing shed. It counts like any judge's: the majority decides.</p>`;
+    ${cur !== null ? `<button class="mt-2 w-full" data-v="null">${crowd() ? 'Take back my mark' : 'Empty this gate'}</button>` : ''}
+    ${crowd() ? '<p class="q mt-2" style="max-width:240px">Saved as your mark, entered in the timing shed. It counts like any judge\'s: the majority decides.</p>' : ''}`;
   p.hidden = false;
   const b = target.getBoundingClientRect();
   p.style.left = `${Math.min(b.left, innerWidth - p.offsetWidth - 8)}px`;
@@ -1635,16 +1760,17 @@ function newSetDialog() {
   const n = ev.sets.length + 1;
   const last = ev.sets.at(-1);
   dialog('New run', `<label class="f">Name<input name="name" required maxlength="40" value="Run ${n}"></label>
-    <div class="flex gap-3"><label class="f">Gates<input name="gates" type="number" min="0" max="40" value="${last?.gates.length ?? 18}" style="width:90px"></label><label class="f grow">Sections<input name="secs" placeholder="1-4, 5-8 (optional)" value="${esc(last?.sections.map((s) => `${s.first}-${s.last}`).join(', ') ?? '')}"></label></div>
+    <div class="flex gap-3"><label class="f">Gates<input name="gates" type="number" min="0" max="40" value="${last?.gates.length ?? 18}" style="width:90px"></label><label class="f grow">Sections<select name="secs">${last?.sections.length ? `<option value="same">The same as ${esc(last.name)} (${last.sections.length})</option>` : ''}${sectionOptions(MAX_GATES, last?.sections.length ? -1 : 0)}</select></label></div>
+    <p class="q">You can drag gates between sections afterwards, under Setup › Course.</p>
     ${ev.sets.length ? `<label class="f">Competitors<select name="from"><option value="">None yet (paste a start list)</option>${ev.sets.map((s) => `<option value="${s.id}">The same as ${esc(s.name)}</option>`).join('')}</select></label>
     <div class="flex gap-3"><label class="f">Order<select name="order"><option value="start">Same start order</option><option value="reverse">Reversed</option></select></label><label class="f">Bibs<select name="bibs"><option value="keep">Keep their bibs</option><option value="fresh">Number afresh</option></select></label><label class="f">First bib<input name="firstBib" inputmode="numeric" value="1" style="width:80px"></label></div>` : ''}`,
   'Create', async (f) => {
-    const course = { gates: Number(val(f, 'gates') || 0), sections: parseSections(val(f, 'secs')) };
-    if (!course.sections) { note('Sections look like 1-4, 5-8, 9-12', true); return false; }
+    const gates = Number(val(f, 'gates') || 0), secs = val(f, 'secs');
+    const starts = secs === 'same' ? fitSections(gates, last!.sections.map((x) => x.first)) : splitCourse(gates, Number(secs));
     const from = ev!.sets.length ? val(f, 'from') : '';
     try {
       const r = await api().addSet(evId, {
-        name: val(f, 'name'), course: { gates: course.gates, sections: course.sections },
+        name: val(f, 'name'), course: { gates, sections: sectionRanges(gates, starts) },
         ...(from ? { copyFrom: { setId: from, order: val(f, 'order') as 'start' | 'reverse', bibs: val(f, 'bibs') as 'keep' | 'fresh', firstBib: Number(val(f, 'firstBib') || 1) } } : {}),
       });
       location.hash = showSetup ? `#/events/${evId}/setup/${setupPart === 'start-list' ? 'start-list' : 'course'}/sets/${r.set.id}` : `#/events/${evId}/sets/${r.set.id}`;
@@ -1653,15 +1779,34 @@ function newSetDialog() {
   });
 }
 
-function parseSections(text: string): { first: number; last: number }[] | null {
-  if (!text.trim()) return [];
-  const out: { first: number; last: number }[] = [];
-  for (const part of text.split(/[,;\s]+/).filter(Boolean)) {
-    const m = /^(\d+)(?:-(\d+))?$/.exec(part);
-    if (!m) return null;
-    out.push({ first: Number(m[1]), last: Number(m[2] ?? m[1]) });
-  }
-  return out;
+/**
+ * Deleting a run (a practice, say) is for good: its start list, times and penalties go for
+ * everyone, so the lead types "delete". Only leads see the button, and not on a live run (it would
+ * sit beside Stop); the app refuses both too.
+ */
+const DELETE_WORD = 'delete';
+function deleteSet() {
+  const v = view();
+  if (!ev || !v) return;
+  const set = v.set;
+  const ids = new Set(v.runs.map((r) => r.id));
+  const count = (list: { runId: string }[]) => new Set(list.filter((x) => ids.has(x.runId)).map((x) => x.runId)).size;
+  const boats = v.runs.length, timed = count(ev.times.filter((t) => t.time)), judged = count(ev.gates);
+  const having = [...(timed ? [`${timed} with times`] : []), ...(judged ? [`${judged} with penalties`] : [])].join(' and ');
+  dialog(`Delete ${set.name}?`, `<p>This deletes <b>${esc(set.name)}</b> for everyone on this race: its course and its start list of ${boats} boat${boats === 1 ? '' : 's'}${having ? `, <b>${having}</b>` : ''}. If its start list is on the event page, it comes off there too.</p>
+    <p><b>It can't be undone.</b>${ev.sets.length > 1 ? ' The race\'s other runs stay as they are.' : ''}</p>
+    <label class="f">Type ${DELETE_WORD} to confirm<input name="word" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`,
+  `Delete ${set.name}`, async (f) => {
+    if (val(f, 'word').toLowerCase() !== DELETE_WORD) return false;
+    const ok = await act([], (c) => c.removeSet(set.id, set.version), `${set.name} deleted.`);
+    if (ok) location.hash = `#/events/${evId}`;
+    return ok;
+  });
+  const okB = $('dlgF').querySelector<HTMLButtonElement>('button[value=ok]')!;
+  okB.className = 'danger';
+  okB.disabled = true;
+  const word = $('dlgF').querySelector<HTMLInputElement>('input[name=word]')!;
+  word.oninput = () => { okB.disabled = word.value.trim().toLowerCase() !== DELETE_WORD; };
 }
 
 // ---------- events on the page ----------
@@ -1673,6 +1818,11 @@ const runOf = (el: HTMLElement) => {
   return v && r ? { v, r } : null;
 };
 
+app.addEventListener('change', (e) => {
+  const el = e.target as HTMLInputElement | HTMLSelectElement;
+  if (el.name === 'judging') setJudging(el.value === 'crowd');
+  else if (el.dataset.sections !== undefined) { chooseSections(Number(el.value)); app.querySelector<HTMLElement>('[data-sections]')?.focus(); }
+});
 app.addEventListener('input', (e) => { timingInput(e.target as HTMLInputElement); });
 
 app.addEventListener('click', (e) => {
@@ -1683,6 +1833,7 @@ app.addEventListener('click', (e) => {
   if (btn?.id === 'undoB') { void undo(); return; }
   if (btn?.dataset.crew) { void crewAction(btn); return; }
   if (btn?.id === 'addSet') { newSetDialog(); return; }
+  if (btn?.id === 'delSet') { deleteSet(); return; }
   if (btn?.id === 'stopB') {
     const name = ev?.sets.find((x) => x.id === ev?.event.liveSetId)?.name ?? 'this run';
     dialog(`Stop ${name}?`, `<p>New times are still kept in the ledger, but go on no boat until you make a run live again.</p>`, `Stop ${name}`, () => act([], (c) => c.setLive(evId, null, ev!.event.liveVersion), `${name} stopped.`));
@@ -1839,6 +1990,8 @@ async function undo() {
 
 document.addEventListener('keydown', (e) => {
   const typing = (e.target as HTMLElement).closest('input,textarea,select');
+  if (e.key === 'Escape' && gateDrag) { dropGate(false); return; }
+  if (gateKey(e)) return;
   if (e.key === 'Escape') { closeAll(); if (sel) { sel = null; render(); } return; }
   if (typing || !ev) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); void undo(); }

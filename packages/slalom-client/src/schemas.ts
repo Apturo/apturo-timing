@@ -43,6 +43,9 @@ export const EventSummary = z.object({
   /** Its event page's short address, and whether it's on the public events list. */
   slug: z.string().nullable().default(null),
   published: z.boolean().default(false),
+  /** Crowd judging: a gate's penalty is the majority of everyone's marks. Off: the last entry counts. */
+  crowdJudging: z.boolean().default(false),
+  crowdVersion: z.int().default(1),
 });
 export type EventSummary = z.infer<typeof EventSummary>;
 
@@ -151,7 +154,7 @@ export const Elapsed = z.object({ runId: z.string(), seconds: z.string(), hand: 
 export const PenaltyValue = z.union([z.literal(0), z.literal(2), z.literal(50)]);
 export type PenaltyValue = z.infer<typeof PenaltyValue>;
 
-/** One person's mark on a gate for a run (null: they took it back). */
+/** One person's entry on a gate for a run (null: they took it back, or emptied the gate). */
 export const PenaltyMark = z.object({
   runId: z.string(),
   gate: z.int(),
@@ -164,7 +167,10 @@ export const PenaltyMark = z.object({
 });
 export type PenaltyMark = z.infer<typeof PenaltyMark>;
 
-/** A gate's penalty for a run, from everyone's marks: the majority, the lower value on a tie. */
+/**
+ * A gate's penalty for a run: the last entry (`votes` then holds just that one), or with crowd
+ * judging the majority of everyone's marks, the lower value on a tie.
+ */
 export const GateResult = z.object({
   runId: z.string(),
   gate: z.int(),
@@ -205,7 +211,7 @@ export const EventDetail = z.object({
   elapsed: z.array(Elapsed),
   /** Every mark (the timing shed sees them all; judges' phones don't). */
   marks: z.array(PenaltyMark),
-  /** Gates with at least one mark. */
+  /** Gates with a penalty (0 included). */
   gates: z.array(GateResult),
   results: z.array(RunResult),
   /** The event page's details (null from an older app). */
@@ -349,7 +355,11 @@ export const KeyInRequest = TimeCell.extend({
 }).refine((k) => (k.time === undefined) !== (k.runTime === undefined), 'Send a time of day or a run time');
 export type KeyInRequest = z.input<typeof KeyInRequest>;
 
-/** Mark a gate for a run as yourself (0, 2 or 50; null takes your mark back), with your mark's version (0 if none). */
+/**
+ * Enter a gate's penalty for a run: 0, 2 or 50. The last entry counts, and null empties the gate.
+ * With crowd judging it's your own mark: null takes it back, and `version` is your mark's (0 if
+ * none), so another device of yours is told.
+ */
 export const MarkRequest = z.object({
   runId: z.uuid(),
   gate: z.int().min(1).max(40),

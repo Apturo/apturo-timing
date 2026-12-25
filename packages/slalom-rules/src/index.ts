@@ -1,6 +1,6 @@
 /**
- * Canoe slalom rules that don't change between competitions: a gate's penalty from its judges'
- * marks, a run's Pen and Total, ranks within a class, and which gates are still to be judged.
+ * Canoe slalom rules that don't change between competitions: a gate's penalty (the last entry, or
+ * the majority of the judges' marks with crowd judging), a run's Pen and Total, ranks within a class, and which gates are still to be judged.
  * Everything is worked out when read, never stored. Times are exact decimal strings (seconds),
  * never floating point, so nothing is rounded.
  */
@@ -23,7 +23,7 @@ export interface GatePenalty {
 }
 
 /**
- * The majority decides: the value most judges gave counts; on a tie the lower value counts and
+ * Crowd judging: the majority decides. The value most judges gave counts; on a tie the lower value counts and
  * the gate is flagged. A controller's ruling overrides the marks.
  */
 export function gatePenalty(marks: readonly Penalty[], ruling: Penalty | null = null): GatePenalty {
@@ -36,6 +36,26 @@ export function gatePenalty(marks: readonly Penalty[], ruling: Penalty | null = 
   const most = Math.max(...given.map((p) => votes[p]));
   const top = given.filter((p) => votes[p] === most);
   return { value: top[0]!, votes, split, tie: top.length > 1, ruled: false };
+}
+
+/** One person's entry for a gate, for deciding which counts. `cleared`: they emptied the gate. */
+export interface GateEntry { value: Penalty | null; cleared: boolean; at: Date; judge: string }
+
+/** The entry made last for a gate, whoever made it. Entries taken back (no value, not `cleared`) say nothing. */
+export function latestEntry<T extends GateEntry>(entries: readonly T[]): T | null {
+  let last: T | null = null;
+  for (const e of entries) {
+    if (e.value === null && !e.cleared) continue;
+    const d = last ? e.at.getTime() - last.at.getTime() : 1;
+    if (d > 0 || (d === 0 && e.judge > last!.judge)) last = e;
+  }
+  return last;
+}
+
+/** The usual way: the last entry for a gate is its penalty, whoever made it. */
+export function lastPenalty(entries: readonly GateEntry[]): GatePenalty {
+  const last = latestEntry(entries)?.value ?? null;
+  return gatePenalty(last === null ? [] : [last]);
 }
 
 export interface Section { number: number; first: number; last: number }
@@ -114,4 +134,5 @@ export function ranks(runs: readonly { id: string; cls: string | null; total: st
 }
 
 export * from './classes.js';
+export * from './course.js';
 export * from './startlist.js';

@@ -75,16 +75,18 @@ Why times and marks are rows of their own, not columns on `runs`:
 
 **Worked-out values are never stored as something you can edit.** Elapsed, each gate's official penalty, Pen, Total, rank and promotion are calculated when they're read (by `packages/slalom-rules`). Fixing a finish time touches none of them and can't conflict with them. Penalties **count as soon as they're entered**; there's no approval step. For races of up to 1,000 competitors, working these out on every read is cheap. If it ever isn't, a cache that's rebuilt after changes is enough; it's never what people edit.
 
-## Judges, and crowd judging: the majority decides
+## Judges, and crowd judging
+
+**Usually the last entry for a gate is its penalty**, whoever made it: a judge, or the timing shed putting one right. That's how every race starts, and it's the way officials are used to. A race can turn on **crowd judging** (Setup › Penalties), and then the majority decides, as below. Everyone's entries are kept either way, so a race can change between the two without losing any.
 
 **Usually judges are invited to the event**, like other officials, and sign in to judge. An event can also **turn on crowd judging**: then anyone who scans the event's judging QR code can judge, with no invitation and no account (they type a name). It's off unless the organiser turns it on.
 
-Whether invited or from the crowd, any number of judges can mark the same gate, each independently, and **the server works out the gate's penalty from the majority**. This is new to Apturo: a race can have its appointed judges, or many more people judging from the bank, and the result is steadier than any one person's call. Every mark counts the same, and there's no removing a judge: one odd judge is outvoted, and the controller can rule on any gate.
+With crowd judging on, any number of judges, invited or from the crowd, can mark the same gate, each independently, and **the server works out the gate's penalty from the majority**. This is new to Apturo: a race can have its appointed judges, or many more people judging from the bank, and the result is steadier than any one person's call. Every mark counts the same, and there's no removing a judge: one odd judge is outvoted, and the controller can rule on any gate.
 
 - **Each judge's mark is their own cell** (`penalty_marks`, run × gate × judge). Only that judge writes it, so judges can never conflict with each other, however many there are. A judge can change their own mark; the lock only matters if they do it from two devices at once.
 - **A gate's penalty is worked out on read:**
   1. If the penalty controller has ruled on it (`penalty_rulings`), that's the penalty.
-  2. Otherwise, the value most judges gave.
+  2. Otherwise, the last entry; with crowd judging, the value most judges gave.
   3. If there are no marks yet, the gate is blank and counts as 0 in Pen until marked, shown as not yet judged.
   4. On a tie, **the lower value counts** (the benefit of the doubt goes to the athlete), and the gate is flagged for the controller.
 - **The controller sees the vote**, for example "50: 3, 2: 1", with gates that split or tie highlighted, and can rule with one tap. A ruling is a cell with its own version, so two controllers can't overwrite each other without being told.
@@ -165,7 +167,7 @@ The most common call from the timing shed is "Section 2, we don't have your mark
 - **Gates are grouped into their sections** (swimlanes), when the set has sections, with each gate's number above its column.
 - A gate is **outstanding** for a boat once the boat has gone past its section (it has finished, or a later section has marked it) and nobody has marked that gate. Outstanding gate cells are coloured on the row, and the boat's total and rank are shown as provisional ("waiting on S2"). No judges' names and no extra buttons: the colour is enough, and the shed radios the section.
 - Outstanding is worked out from the marks, never stored, so it clears itself the moment a mark arrives.
-- **The shed can enter a penalty itself:** clicking a gate cell offers 0, 2 or 50 (for a judge who radios it in). It's saved as a mark by that person, labelled as entered in the timing shed, and counts like any other mark.
+- **The shed can enter a penalty itself:** clicking a gate cell offers 0, 2 or 50 (for a judge who radios it in). It's saved as that person's entry, labelled as entered in the timing shed, and counts like any other: the last one, or with crowd judging one mark among the rest.
 
 ## Formats and promotion: reports, and Claude for the rules
 
@@ -370,11 +372,11 @@ The long-term goal is for **AI to run the whole race**: setting up the event and
 Agreed in December 2026:
 
 1. **Its own app and its own database.** It may run locally while the ledger is Apturo's online one, or anywhere else: it only uses the ledger's API.
-2. **Several judges per gate, and crowd judging**: the server takes the majority. This is unique to Apturo.
+2. **The last entry for a gate counts**, and **crowd judging is an option per race, off by default**: with it on, any number of judges mark a gate and the server takes the majority. This is unique to Apturo. (Changed 26 December 2026: the majority used to decide in every race.)
 3. **Penalties count as soon as they're entered.** The sheet shows Elapsed, Pen (total penalties) and Total (both added together).
 4. **Gates and sections are set per set**, because the course can change between sets. A section is the gates one judge can see; there can be up to one section per gate, though that's unusual.
 5. **A refused change shows the current value** (who set it, and when). No "use mine instead".
-6. **Ties go to the lower value**, and the gate is flagged for the controller.
+6. **Ties go to the lower value** (crowd judging), and the gate is flagged for the controller.
 7. **Judges are usually invited to the event.** Crowd judging is an option per event; when it's on, the event's QR code is enough. Nobody gets removed for disagreeing; every mark counts the same.
 8. **Judges' devices reach the slalom app directly**: course Wi-Fi when it's at the course. A local slalom app with Apturo's online ledger is unlikely but supported.
 9. **A read-only key** for reading the ledger. The common case is Apturo's ledger with Apturo's hosted slalom app, and there **users configure nothing**: Apturo sets the key in both deployments. Self-hosters make one in the ledger console and paste it in once.

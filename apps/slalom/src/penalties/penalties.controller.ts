@@ -12,7 +12,7 @@ import { PenaltiesService } from './penalties.service.js';
 export class PenaltiesController {
   constructor(@Inject(SLALOM_CONFIG) private readonly config: SlalomConfig, private readonly penalties: PenaltiesService) {}
 
-  /** Mark a gate for a run as yourself: 0, 2 or 50, or null to take your mark back. */
+  /** Enter a gate's penalty for a run: 0, 2 or 50, or null to empty it (crowd judging: your own mark, or null to take it back). */
   @Post('marks')
   @EventOf('run', 'body.runId')
   @HttpCode(200)

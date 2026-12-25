@@ -29,7 +29,7 @@ const toEvent = (e: EventRow): EventSummary => ({
   id: e.id, name: e.name, date: e.date, timeZone: e.timeZone, liveSetId: e.liveSetId, createdBy: e.createdBy,
   createdAt: e.createdAt.toISOString(), version: e.version, liveVersion: e.liveVersion,
   siteId: e.siteId, siteName: e.siteName, configId: e.configId, configName: e.configName, configVersion: e.configVersion,
-  slug: e.slug, published: !!e.publishedAt,
+  slug: e.slug, published: !!e.publishedAt, crowdJudging: e.crowdJudging, crowdVersion: e.crowdVersion,
 });
 const toPoint = (p: typeof timingPoints.$inferSelect): TimingPoint => ({
   id: p.id, name: p.name, role: p.role, channels: p.channels, position: p.position, version: p.version,
@@ -145,7 +145,7 @@ export class RaceService {
     rs.sort((a, b) => (order.get(a.setId) ?? 0) - (order.get(b.setId) ?? 0));
     const t = await this.times.forEvent(id, ss.map((s) => s.id));
     const pts = points.map(toPoint);
-    const p = await this.penalties.forEvent(id, { sets: ss, runs: rs, points: pts, times: t.times, elapsed: t.elapsed });
+    const p = await this.penalties.forEvent(id, { crowd: e.crowdJudging, sets: ss, runs: rs, points: pts, times: t.times, elapsed: t.elapsed });
     return { event: toEvent(e), points: pts, classes: cls.map(toClass), sets: ss, runs: rs, ...t, ...p, page: toPage(e), historySeq: seq };
   }
 
@@ -208,12 +208,13 @@ export class RaceService {
     await record(tx, who, cellKey('event', eventId, 'setup'), null, { site: s.site.name, setup: s.config.name, version: s.config.version }, null);
   }
 
-  /** Another event's timing points, classes and sets (with their courses), never its runs. */
+  /** Another event's timing points, classes, sets (with their courses) and way of judging, never its runs. */
   private async copySetup(tx: Tx, fromId: string, toId: string, who: Who): Promise<void> {
     const from = await this.eventRow(tx, fromId);
     // Same place, same setup: it still says where its timing points came from.
     await tx.update(events).set({
       siteId: from.siteId, siteName: from.siteName, configId: from.configId, configName: from.configName, configVersion: from.configVersion,
+      crowdJudging: from.crowdJudging,
     }).where(eq(events.id, toId));
     const pts = await tx.select().from(timingPoints).where(eq(timingPoints.eventId, fromId));
     if (pts.length) await tx.insert(timingPoints).values(pts.map((p) => ({ eventId: toId, name: p.name, role: p.role, channels: p.channels, position: p.position })));
@@ -230,8 +231,10 @@ export class RaceService {
     const value = c.field === 'name' ? check(z.string().trim().min(1).max(80), c.value)
       : c.field === 'date' ? check(z.iso.date().nullable(), c.value)
         : c.field === 'timeZone' ? check(z.string().max(64).nullable(), c.value)
-          : (() => { throw new BadRequestException('An event\'s name, date or timeZone can be changed here'); })();
-    await this.db.transaction((tx) => writeCell(tx, { eventId: id, actor }, 'event', id, c.field, value, c.version, `the event's ${c.field === 'timeZone' ? 'time zone' : c.field}`));
+          : c.field === 'crowdJudging' ? check(z.boolean(), c.value)
+            : (() => { throw new BadRequestException('An event\'s name, date, timeZone or crowdJudging can be changed here'); })();
+    const label = c.field === 'crowdJudging' ? 'crowd judging' : `the event's ${c.field === 'timeZone' ? 'time zone' : c.field}`;
+    await this.db.transaction((tx) => writeCell(tx, { eventId: id, actor }, 'event', id, c.field, value, c.version, label));
     return toEvent(await this.eventRow(this.db, id));
   }
 
@@ -478,6 +481,10 @@ export class RaceService {
     return (await this.setsOf(this.db, s.eventId)).find((x) => x.id === id)!;
   }
 
+  /**
+   * Delete a set for good: its start list, times and penalties go with it. Its impulses stay (they
+   * belong to the race's timing points), and so do entries, which can make a new start list.
+   */
   async removeSet(id: string, actor: string, version: number): Promise<void> {
     const s = await this.setRow(this.db, id);
     await this.db.transaction(async (tx) => {
@@ -486,8 +493,11 @@ export class RaceService {
       if (row.version !== version) throw new ConflictException({ message: `${s.name} was changed a moment ago. Check it and try again.` });
       const e = await this.eventRow(tx, s.eventId);
       if (e.liveSetId === id) throw new ConflictException({ message: `${s.name} is live. Stop it, or make another set live, first.` });
+      const [n] = await tx.select({ n: sql<number>`count(*)::int` }).from(runs).where(eq(runs.setId, id));
       await tx.delete(sets).where(eq(sets.id, id));
-      await record(tx, { eventId: s.eventId, actor, reason: 'removed' }, cellKey('set', id), { name: s.name }, null, null);
+      // The start list made from the entries: off the event page, so a new one isn't public before it's published.
+      if (e.entriesSetId === id) await tx.update(events).set({ entriesSetId: null, startListPublishedAt: null }).where(eq(events.id, e.id));
+      await record(tx, { eventId: s.eventId, actor, reason: 'removed' }, cellKey('set', id), { name: s.name, boats: n!.n }, null, null);
     });
   }
 

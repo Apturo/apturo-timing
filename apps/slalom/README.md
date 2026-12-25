@@ -21,9 +21,9 @@ People fix times with single-cell changes, each checked against the version they
 
 ### Penalties and results
 
-Each person's mark on a gate (0, 2 or 50) is **their own cell** (`penalty_marks`, run × gate × judge), so any number of judges, and the timing shed, can mark the same gate without waiting for or conflicting with each other. Everything else is worked out when read, with the rules in [`packages/slalom-rules`](../../packages/slalom-rules):
+**The last entry for a gate is its penalty** (0, 2 or 50), whoever made it: that's the usual way, and how every race starts. A race's lead can turn on **crowd judging** instead (`crowdJudging` on the event): then any number of people mark the same gate, and what most of them marked counts. Either way each person's entry is kept in a row of its own (`penalty_marks`, run × gate × judge) and every change is in the history, so turning crowd judging on or off only changes how the entries are read. Everything else is worked out when read, with the rules in [`packages/slalom-rules`](../../packages/slalom-rules):
 
-- **A gate's penalty** is what most people marked; on a tie the lower value counts and the gate is flagged.
+- **A gate's penalty** is the last entry. Emptying a gate leaves it unmarked, and **Undo** of an entry brings back the one before it, unless someone has entered the gate since. With crowd judging it's what most people marked; on a tie the lower value counts and the gate is flagged.
 - **Pen** adds up the gates (unmarked gates count as 0 until marked); **Total** is Elapsed plus Pen, exact; **rank** is within each class, per run; DNS, DNF and DSQ have none.
 - **Outstanding gates:** once a boat has gone past a section (it has finished, or a later section has marked it), that section's unmarked gates are outstanding, and its total is provisional until they're marked.
 
@@ -163,13 +163,13 @@ The image has the run sheet page in it (`SLALOM_WEB_DIR=/app/web`). Apturo's hos
 | `POST /v1/events` | `{ name, date?, timeZone?, copyFrom?, fromConfig?: { siteId, configId } }`. `copyFrom` copies another event's timing points, classes and sets (with courses), never runs. `fromConfig` takes the timing points from a site's setup in the ledger (each column but ignored ones, channels in the same order), and the site's time zone; the event remembers the site and the setup's version. Not both |
 | `POST /v1/events/:id/points/from-config` | `{ siteId, configId }`: the same, for a race that has no timing points yet (409 otherwise) |
 | `GET /v1/events/:id` | Everything for the run sheet: `{ event, points, classes, sets (with gates and sections), runs (each set in start order), historySeq }` |
-| `PATCH /v1/events/:id` | `{ field: name \| date \| timeZone, value, version }` |
+| `PATCH /v1/events/:id` | `{ field: name \| date \| timeZone \| crowdJudging, value, version }`. `crowdJudging` (true or false) has its own version, `crowdVersion` |
 | `POST /v1/events/:id/live` | `{ setId \| null, version }`: make a set live, or stop |
 | `POST /v1/events/:id/points`, `PATCH /v1/points/:id`, `DELETE /v1/points/:id?version=` | Timing points: `{ name, role: start \| split \| finish, channels: [{ uploaderId, channel }] }`, channels in priority order. A new one goes in course order (a split before the first finish). A channel belongs to one timing point of a race (409 otherwise). Removing one is refused while a boat has a time there |
 | `GET /v1/events/:id/points/fired` | When each of the race's timing point channels last fired in the last three hours (`[{ uploaderId, channel, lastAt }]`, tests left out), for Setup's check that every channel works |
 | `POST /v1/events/:id/classes`, `PATCH /v1/classes/:id`, `DELETE /v1/classes/:id?version=` | Classes (K1W, C1M…). A class with runs in it can't be removed |
 | `POST /v1/events/:id/sets` | `{ name, course?: { gates: n \| [{ number, kind }], sections: [{ first, last }] }, copyFrom?: { setId, order: start \| reverse, bibs: keep \| fresh, firstBib } }`. Sections split the course in order and cover every gate |
-| `PATCH /v1/sets/:id`, `PUT /v1/sets/:id/course`, `DELETE /v1/sets/:id?version=` | A set's name and place; its course (`{ gates, sections, version }`); remove it (not while it's live) |
+| `PATCH /v1/sets/:id`, `PUT /v1/sets/:id/course`, `DELETE /v1/sets/:id?version=` | A set's name and place; its course (`{ gates, sections, version }`); delete it for good with its start list, times and penalties (leads; not while it's live). If it was made from the entries, its start list comes off the event page and a new one can be made |
 | `POST /v1/sets/:id/runs` | Add runs at the end: `{ text }` pasted from Excel (a header row gives Bib, Name, Club, Class, Start, Run) or `{ rows: [{ bib?, name, club?, cls?, sched?, label? }] }`, with `firstBib?` and `missing?` for rows without bibs. New classes are added; the same name and club in an event is one paddler; lines already in the set are skipped |
 | `PATCH /v1/runs/:id` | `{ field: bib \| name \| club \| class \| sched \| label \| status \| note, value, version }` |
 | `POST /v1/runs/:id/move` | `{ to, version }`: a new place in the start order (0 = first) |
@@ -185,7 +185,7 @@ The image has the run sheet page in it (`SLALOM_WEB_DIR=/app/web`). Apturo's hos
 | `POST /v1/times/recover` | `{ runId, pointId, version, crossingId, seq? }` |
 | `POST /v1/times/key-in` | `{ runId, pointId, version, time: "10:14:05.31" }` or `{ …, runTime: "1:35.31" }` |
 | `POST /v1/events/:id/undo` | Take back your own last change in the event |
-| `POST /v1/marks` | `{ runId, gate, value: 0 \| 2 \| 50 \| null, version, device?: shed \| phone }`: your mark (null takes it back). Your own mark's version: 0 if you haven't marked it |
+| `POST /v1/marks` | `{ runId, gate, value: 0 \| 2 \| 50 \| null, version, device?: shed \| phone }`: a gate's penalty. The last entry counts, and null empties the gate. With crowd judging it's your own mark: null takes it back, and `version` is your mark's (0 if you haven't marked it) |
 | `GET /v1/info/uploaders` | The ledger's uploaders this app can read, for choosing a timing point's channels, with the sites each is used at; signed in, each also says whether it's `yours` (you keep it in the ledger) |
 | `GET /v1/info/uploaders/:id/channels` | The channels an uploader has sent on lately (from the ledger) |
 | `GET /v1/info/sites` | The ledger's sites and their saved setups, for making a race from one |
