@@ -30,7 +30,7 @@ describe('network mode sign-in', () => {
 
   it('creates the first account, an admin, from the setup link', async () => {
     const token = await setupToken();
-    expect((await a.call('POST', '/v1/auth/links/check', { token })).json).toEqual({ kind: 'setup', email: null, displayName: null, invitedBy: null });
+    expect((await a.call('POST', '/v1/auth/links/check', { token })).json).toEqual({ kind: 'setup', email: null, displayName: null, invitedBy: null, app: null });
     expect((await a.call('POST', '/v1/auth/links/check', { token: 'nonsense-token-123' })).status).toBe(404);
     expect((await a.call('POST', '/v1/auth/register/options', { token })).status).toBe(400);
 
@@ -155,7 +155,7 @@ describe('invites, recovery and people', () => {
     expect(r.json).toMatchObject({ emailed: true, invite: { role: 'user', invitedBy: 'Alex Admin', expired: false } });
     const token = linkIn('jo@example.org');
     expect((await jo.call('POST', '/v1/auth/links/check', { token })).json)
-      .toEqual({ kind: 'invite', email: 'jo@example.org', displayName: null, invitedBy: 'Alex Admin' });
+      .toEqual({ kind: 'invite', email: 'jo@example.org', displayName: null, invitedBy: 'Alex Admin', app: null });
     expect((await admin.call('GET', '/v1/auth/invites')).json.map((i: { email: string }) => i.email)).toEqual(['jo@example.org']);
 
     // The invite's email is used, whatever is typed.
@@ -213,7 +213,7 @@ describe('invites, recovery and people', () => {
 
     const token = linkIn('jo@example.org');
     expect((await b.call('POST', '/v1/auth/links/check', { token })).json)
-      .toEqual({ kind: 'recovery', email: 'jo@example.org', displayName: 'Jo Bloggs', invitedBy: null });
+      .toEqual({ kind: 'recovery', email: 'jo@example.org', displayName: 'Jo Bloggs', invitedBy: null, app: null });
     const laptop = new SoftAuthenticator(PUBLIC);
     const r = await b.register(laptop, { token }, 'Laptop');
     expect(r.json.user.displayName).toBe('Jo Bloggs');

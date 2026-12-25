@@ -17,6 +17,7 @@ import { paddlersPage } from './paddlers.js';
 import { startListPage } from './startlist.js';
 import { fixPrivacyLinks, privacyPage } from './privacy.js';
 import { eventPage, eventsList, previewPage } from './public.js';
+import { returnToPlace, signInHere } from './place.js';
 import { closeMenu, navHtml } from './nav.js';
 import { day, shell, type RaceTab } from './shell.js';
 
@@ -149,6 +150,7 @@ async function start() {
     mode = m.mode;
     person = m.person;
   } catch { mode = info?.mode ?? 'local'; }
+  if (person) returnToPlace();
   route();
 }
 
@@ -357,7 +359,9 @@ document.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (t.closest('#signOutB')) void api().signOut().catch(() => undefined).then(() => { person = null; location.hash = '#/'; route(); });
   if (t.closest('#chNameB')) { me = ''; nameForm(); }
-  if (t.closest('#signInB')) location.href = `/auth/sign-in?next=${encodeURIComponent(location.pathname + location.hash)}`;
+  if (t.closest('#signInB')) {
+    signInHere();
+  }
 });
 
 // ---------- the races list ----------

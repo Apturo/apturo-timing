@@ -78,6 +78,8 @@ export const links = auth.table('links', {
   /** The role a new account gets. */
   role: text('role').$type<Role>(),
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  /** The connected app they were signing in to when they asked for it (its client id), so they end up back there. */
+  appClientId: text('app_client_id'),
   createdAt: ts('created_at').notNull().defaultNow(),
   expiresAt: ts('expires_at').notNull(),
   usedAt: ts('used_at'),

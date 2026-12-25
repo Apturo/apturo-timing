@@ -3,6 +3,7 @@
  * Each paddler is offered the classes they can enter (by age and men's or women's classes), with
  * a class in each boat they usually race already ticked. The server checks everything again.
  */
+import { signInHere } from './place.js';
 import type { PublicEvent, YourEntries, YourPaddlerAtEvent } from '@apturo-timing/slalom-client';
 import { privacyLink } from './privacy.js';
 import { crewOf } from '@apturo-timing/slalom-rules';
@@ -18,7 +19,7 @@ export async function fillEnter(e: PublicEvent, rerender: () => void): Promise<v
   if (!shell.person()) {
     slot.innerHTML = `<p>Enter with an Apturo account: it's free, uses a passkey instead of a password, and remembers your details for next time. Parents enter their children from their own account.</p>
       <div class="mt-3"><button id="enterSignIn" class="on">Sign in to enter</button></div>`;
-    $('enterSignIn').onclick = () => { location.href = `/auth/sign-in?next=${encodeURIComponent(location.pathname + location.hash)}`; };
+    $('enterSignIn').onclick = signInHere;
     return;
   }
   let y: YourEntries;

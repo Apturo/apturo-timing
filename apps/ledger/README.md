@@ -108,6 +108,7 @@ Network mode only. A connected app with an address (a read key's `appUrl`, or `R
 | `GET /v1/oauth/requests/:id`, `POST /v1/oauth/requests/:id/approve` | For the console's page: which app is asking (10 minutes); send the signed-in person back with a one-time code (2 minutes) | none / signed in, from the console |
 | `POST /v1/oauth/token` | A form: `grant_type=authorization_code`, `code`, `redirect_uri`, `code_verifier`, with the app's id and secret (Basic, or in the form). Returns `id_token` (ES256: `sub`, `name`, `email`, `email_verified`, `apturo_role`, `nonce`), and an access token for userinfo (an hour) | the app |
 | `GET /v1/oauth/userinfo` | Who the access token's person is | access token |
+| `GET /v1/oauth/apps` | The connected apps people can open: `[{ name, url }]` | signed in |
 
 Apps are connected by an operator, so the console approves them without asking. Codes, access tokens and requests are kept as hashes and cleared by Housekeeping. The signing key is made the first time it's needed and kept in the database: an app only trusts ID tokens it got itself from the token endpoint with its secret, so the key leaking wouldn't let anyone sign in to it.
 
@@ -140,7 +141,7 @@ Besides sign-in, invites and recovery (see `AuthClient` in `packages/auth`):
 
 | | | Auth |
 | --- | --- | --- |
-| `POST /v1/auth/signup` | `{ displayName, email }` when `SIGNUP=open`: emails a link (24 hours, works once) to finish the account with a passkey (`#/signup/<token>`). The answer is the same whether or not the address has an account; an existing account is emailed a way back in instead | none |
+| `POST /v1/auth/signup` | `{ displayName, email }` when `SIGNUP=open`: emails a link (24 hours, works once) to finish the account with a passkey (`#/signup/<token>`). The answer is the same whether or not the address has an account; an existing account is emailed a way back in instead. An optional `signInRequest` (the id in `#/sign-in-to/<id>`, also on `/recovery`) makes the link end back at the app they were signing in to | none |
 | `DELETE /v1/auth/me` | Delete your account: email, passkeys and sessions go; your name stays on changes you made. Needs a sign-in in the last 10 minutes, and refused (409) while you're the only admin of an uploader, the only lead of an event, or the last operator | signed in |
 
 ### Keys for AI assistants and the MCP server

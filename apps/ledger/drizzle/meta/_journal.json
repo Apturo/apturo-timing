@@ -155,6 +155,13 @@
       "when": 1797985764897,
       "tag": "0021_sign_in",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798179719509,
+      "tag": "0022_link_app",
+      "breakpoints": true
     }
   ]
 }

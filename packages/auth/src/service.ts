@@ -118,13 +118,14 @@ export class AuthService {
     return l;
   }
 
-  async checkLink(token: string): Promise<LinkCheck> {
+  /** Is this link still good, and who is it for? `appClientId`: the connected app to go back to afterwards, for the caller to look up. */
+  async checkLink(token: string): Promise<Omit<LinkCheck, 'app'> & { appClientId: string | null }> {
     const l = await this.liveLink(token, ['setup', 'invite', 'recovery', 'signup']);
-    if (l.kind === 'signup') return { kind: l.kind, email: l.email, displayName: l.displayName, invitedBy: null };
+    if (l.kind === 'signup') return { kind: l.kind, email: l.email, displayName: l.displayName, invitedBy: null, appClientId: l.appClientId };
     const by = l.kind === 'invite' && l.createdBy ? await this.userRow(l.createdBy) : null;
     const owner = l.kind === 'recovery' && l.userId ? await this.userRow(l.userId) : null;
     if (l.kind === 'recovery' && (!owner || owner.disabledAt)) throw new AuthFailure(410, 'This account has been turned off. Ask an operator.');
-    return { kind: l.kind, email: owner?.email ?? l.email, displayName: owner?.displayName ?? null, invitedBy: by?.displayName ?? null };
+    return { kind: l.kind, email: owner?.email ?? l.email, displayName: owner?.displayName ?? null, invitedBy: by?.displayName ?? null, appClientId: l.appClientId };
   }
 
   private async userRow(id: string): Promise<UserRow | null> {
@@ -561,13 +562,13 @@ export class AuthService {
 
   // ----- recovery -----
 
-  private async recoveryLink(u: UserRow, by: User | null, intro?: string): Promise<{ url: string; expiresAt: Date; email: MailMessage }> {
+  private async recoveryLink(u: UserRow, by: User | null, intro?: string, appClientId: string | null = null): Promise<{ url: string; expiresAt: Date; email: MailMessage }> {
     const token = newToken();
     const expiresAt = new Date(Date.now() + RECOVERY_MINUTES * 60_000);
     await this.db.transaction(async (tx) => {
       await tx.update(links).set({ revokedAt: new Date() })
         .where(and(eq(links.kind, 'recovery'), eq(links.userId, u.id), isNull(links.usedAt), isNull(links.revokedAt)));
-      await tx.insert(links).values({ kind: 'recovery', tokenHash: hashToken(token), userId: u.id, email: u.email, createdBy: by?.id ?? null, expiresAt });
+      await tx.insert(links).values({ kind: 'recovery', tokenHash: hashToken(token), userId: u.id, email: u.email, createdBy: by?.id ?? null, appClientId, expiresAt });
     });
     const url = `${this.origin}/#/recover/${token}`;
     const site = this.opts.siteName;
@@ -592,7 +593,7 @@ export class AuthService {
    * an active account. Says nothing either way, so it can't be used to find out
    * who has an account. Not repeated within a minute for the same account.
    */
-  async requestRecovery(email: string, why: 'recovery' | 'signup' = 'recovery'): Promise<void> {
+  async requestRecovery(email: string, why: 'recovery' | 'signup' = 'recovery', appClientId: string | null = null): Promise<void> {
     const [u] = await this.db.select().from(users).where(and(sameEmail(users.email, email.trim()), isNull(users.disabledAt)));
     const note = (outcome: string) => this.audit.record({ kind: 'recovery.requested', actor: null, subject: email.trim().slice(0, 200), detail: { outcome, ...(why === 'signup' ? { via: 'signup' } : {}) } });
     if (!u) return note('no such account');
@@ -602,7 +603,7 @@ export class AuthService {
     if (recent.length >= RECOVERY_PER_HOUR) return note('too many this hour');
     const r = await this.recoveryLink(u, null, why === 'signup'
       ? `Someone, hopefully you, tried to sign up to ${this.opts.siteName} with this address. You already have an account: sign in with your passkey, or use this link to add a new one.`
-      : undefined);
+      : undefined, appClientId);
     const sent = await this.trySend(r.email);
     if (!sent.emailed) this.log(`Recovery email to ${u.email} could not be sent: ${sent.emailError}`);
     await note(sent.emailed ? 'emailed' : `email failed: ${sent.emailError}`);
@@ -618,14 +619,14 @@ export class AuthService {
    * and a removed account gets nothing. Not repeated within a minute, and at
    * most 3 an hour, for one address.
    */
-  async requestSignup(req: { displayName: string; email: string }): Promise<void> {
+  async requestSignup(req: { displayName: string; email: string }, appClientId: string | null = null): Promise<void> {
     const email = req.email.trim();
     const note = (outcome: string) => this.audit.record({ kind: 'signup.requested', actor: null, subject: email.slice(0, 200), detail: { outcome } });
     const [u] = await this.db.select().from(users).where(sameEmail(users.email, email));
     if (u) {
       if (u.disabledAt) return note('account removed');
       await note('already has an account');
-      return this.requestRecovery(email, 'signup');
+      return this.requestRecovery(email, 'signup', appClientId);
     }
     const recent = await this.db.select({ at: links.createdAt }).from(links)
       // Only links not yet used count: someone who deleted their account can sign up again straight away.
@@ -637,7 +638,7 @@ export class AuthService {
     await this.db.transaction(async (tx) => {
       await tx.update(links).set({ revokedAt: new Date() })
         .where(and(eq(links.kind, 'signup'), sameEmail(links.email, email), isNull(links.usedAt), isNull(links.revokedAt)));
-      await tx.insert(links).values({ kind: 'signup', tokenHash: hashToken(token), email, displayName: req.displayName, role: 'user', expiresAt });
+      await tx.insert(links).values({ kind: 'signup', tokenHash: hashToken(token), email, displayName: req.displayName, role: 'user', appClientId, expiresAt });
     });
     const site = this.opts.siteName;
     const sent = await this.trySend(simpleEmail({
