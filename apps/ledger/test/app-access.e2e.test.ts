@@ -9,7 +9,7 @@ import { startTestLedger, type TestLedger } from './helpers.js';
 const SLALOM = 'http://localhost:3200';
 let t: TestLedger;
 const ada = new Browser(), bea = new Browser(), cal = new Browser(); // operator, two users
-interface App { id: string; secret: string; keyId: string }
+interface App { id: string; secret: string; keyId: string; manages?: boolean }
 let app: App, other: App;
 let uploaderId = '';
 
@@ -30,7 +30,7 @@ async function signIn(who: Browser, scope = 'openid profile email uploaders', a 
     code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
   })}`, { redirect: 'manual' });
   const id = r.headers.get('location')!.split('/').pop()!;
-  expect((await (await fetch(`${t.url}/v1/oauth/requests/${id}`)).json() as any).uploaders).toBe(scope.includes('uploaders'));
+  expect((await (await fetch(`${t.url}/v1/oauth/requests/${id}`)).json() as any).uploaders).toBe(scope.includes('uploaders') && a.manages !== false);
   const code = new URL((await who.call('POST', `/v1/oauth/requests/${id}/approve`)).json.redirect).searchParams.get('code')!;
   const tok = await fetch(`${t.url}/v1/oauth/token`, { method: 'POST', headers: basic(a), body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: `${SLALOM}/auth/callback`, code_verifier: verifier }) });
   expect(tok.status).toBe(200);
@@ -52,9 +52,9 @@ async function as(token: string, method: string, path: string, body?: unknown): 
 /** An uploader asking to be paired, as the uploader apps do: the code it shows. */
 const waiting = async () => (await as('', 'POST', '/v1/pairing', { name: 'Finish box' })).json.code as string;
 
-async function newApp(name: string): Promise<App> {
-  const r = (await ada.call('POST', '/v1/console/read-keys', { name, allUploaders: true, appUrl: SLALOM })).json;
-  return { id: r.secret.slice(0, 16), secret: r.secret, keyId: r.key.id };
+async function newApp(name: string, manageUploaders = true): Promise<App> {
+  const r = (await ada.call('POST', '/v1/console/read-keys', { name, allUploaders: true, appUrl: SLALOM, manageUploaders })).json;
+  return { id: r.secret.slice(0, 16), secret: r.secret, keyId: r.key.id, manages: manageUploaders };
 }
 
 beforeAll(async () => {
@@ -124,6 +124,39 @@ describe('an app looking after someone\'s uploaders', () => {
     const tok = await signIn(bea, 'openid profile email');
     expect(tok.expires_in).toBe(3600);
     expect((await as(tok.access_token, 'GET', '/v1/uploaders')).status).toBe(401);
+  });
+
+  it('is only for apps an operator gave it to: others still sign people in, without it', async () => {
+    const plain = await newApp('Reads only', false);
+    const tok = await signIn(bea, undefined, plain);
+    expect(tok).toMatchObject({ scope: 'openid profile email', expires_in: 3600 });
+    expect((await as(tok.access_token, 'GET', '/v1/uploaders')).status).toBe(401);
+    expect((await ada.call('POST', '/v1/console/read-keys', { name: 'No address', allUploaders: true, manageUploaders: true })).status).toBe(400);
+  });
+
+  it('gives an app no say over other people\'s uploaders, even for an operator', async () => {
+    const { access_token: k } = await signIn(ada);
+    expect((await as(k, 'PATCH', `/v1/uploaders/${uploaderId}`, { name: 'Operator' })).status).toBe(403);
+    expect((await ada.call('GET', `/v1/uploaders/${uploaderId}`)).json.canManage).toBe(true);
+  });
+
+  it('ends when the app\'s secret changes, though its id stays the same', async () => {
+    const { access_token: k } = await signIn(bea);
+    expect((await as(k, 'GET', '/v1/uploaders')).status).toBe(200);
+    const { rows } = await t.sql('select hash from ledger.read_keys where id = $1', [app.keyId]);
+    await t.sql(`update ledger.read_keys set hash = 'changed' where id = $1`, [app.keyId]);
+    expect((await as(k, 'GET', '/v1/uploaders')).status).toBe(401);
+    await t.sql('update ledger.read_keys set hash = $2 where id = $1', [app.keyId, rows[0].hash]);
+    expect((await as(k, 'GET', '/v1/uploaders')).status).toBe(200);
+  });
+
+  it('ends when the person ends one of their sign-ins on the ledger (a lost phone)', async () => {
+    const { access_token: k } = await signIn(cal);
+    const [s] = (await cal.call('GET', '/v1/auth/sessions')).json;
+    await t.sql(`insert into auth.sessions (user_id, token_hash, expires_at) select user_id, 'lost', now() + interval '1 day' from auth.sessions where id = $1`, [s.id]);
+    const lost = (await cal.call('GET', '/v1/auth/sessions')).json.find((x: any) => x.id !== s.id);
+    expect((await cal.call('DELETE', `/v1/auth/sessions/${lost.id}`)).status).toBe(200);
+    expect((await as(k, 'GET', '/v1/uploaders')).status).toBe(401);
   });
 
   it('is never accepted in an address', async () => {

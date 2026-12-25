@@ -115,7 +115,7 @@ export class OidcController {
 
   /** The app gives up someone's access token, as they signed out of it. */
   @Post('revoke')
-  @RateLimit(LIMITS.appToken)
+  @RateLimit(LIMITS.appRevoke)
   async revoke(@Req() req: Request, @Body() body: unknown, @Res() res: Response): Promise<void> {
     this.networkOnly();
     res.setHeader('cache-control', 'no-store');

@@ -97,6 +97,7 @@ export class SitesController {
   async link(@Req() req: AuthedRequest, @Param('id') id: string, @Param('uploaderId', ParseUUIDPipe) uid: string) {
     await this.uploaders.mustManage(uid, this.viewer(req));
     await this.sites.linkUploader(id, uid, actor(req));
+    await this.auth.audit.record({ kind: 'site.uploader.linked', subject: uid, detail: { siteId: id, uploaderId: uid } });
   }
 
   @Delete(':id/uploaders/:uploaderId')
@@ -105,6 +106,7 @@ export class SitesController {
   async unlink(@Req() req: AuthedRequest, @Param('id') id: string, @Param('uploaderId', ParseUUIDPipe) uid: string) {
     await this.uploaders.mustManage(uid, this.viewer(req));
     await this.sites.unlinkUploader(id, uid);
+    await this.auth.audit.record({ kind: 'site.uploader.unlinked', subject: uid, detail: { siteId: id, uploaderId: uid } });
   }
 
   private viewer(req: AuthedRequest) {

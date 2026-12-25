@@ -384,10 +384,13 @@ export const CreateReadKeyRequest = z.object({
   name: z.string().trim().min(1, 'Give the key a name, e.g. Slalom app on the club laptop').max(60),
   /** The app's address, if it may also sign people in with this ledger (network mode). */
   appUrl: AppUrl.nullish(),
+  /** With an address: the app may also look after uploaders for the people signed in to it. */
+  manageUploaders: z.boolean().default(false),
   /** Every uploader, now and later. Otherwise only uploaderIds. */
   allUploaders: z.boolean().default(false),
   uploaderIds: z.array(z.uuid()).max(200).default([]),
-}).refine((r) => r.allUploaders || r.uploaderIds.length > 0, { message: 'Choose at least one uploader, or every uploader' });
+}).refine((r) => r.allUploaders || r.uploaderIds.length > 0, { message: 'Choose at least one uploader, or every uploader' })
+  .refine((r) => !r.manageUploaders || r.appUrl, { message: 'Looking after uploaders for people needs the app\'s address, so they can sign in to it' });
 export type CreateReadKeyRequest = z.input<typeof CreateReadKeyRequest>;
 
 export const ReadKey = z.object({
@@ -402,6 +405,8 @@ export const ReadKey = z.object({
   lastUsedAt: z.string().nullable(),
   /** Set when the app may also sign people in with this ledger: its address. */
   appUrl: z.string().nullable(),
+  /** The app may also look after uploaders for the people signed in to it. */
+  manageUploaders: z.boolean().default(false),
 });
 export type ReadKey = z.infer<typeof ReadKey>;
 

@@ -23,8 +23,9 @@ const ClearMissedRequest = z.object({ actor: z.string().trim().min(1).max(60).op
  * Uploaders: one per device. Anyone signed in can register one (and becomes
  * its admin), see every uploader, and clone one. Only an uploader's admins
  * (and operators) change it, manage its admins or see its keys. A connected app may do most of
- * this for someone signed in to it (AppMay), but never get a new key: only the pairing code's
- * uploader is given one.
+ * this for someone signed in to it (AppMay), but is never given a key: typing in a pairing code
+ * starts the key the waiting uploader already holds. Such keys, and admins added this way, stay
+ * after the app's access ends, like any other.
  */
 @Controller('v1/uploaders')
 @UseGuards(AccessGuard)

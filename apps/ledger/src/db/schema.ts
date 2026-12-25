@@ -85,6 +85,8 @@ export const readKeys = ledger.table('read_keys', {
    * `<app_url>/auth/callback`.
    */
   appUrl: text('app_url'),
+  /** With an app address: the app may also look after uploaders for the people signed in to it. */
+  manageUploaders: boolean('manage_uploaders').notNull().default(false),
 });
 
 /** The uploaders a read key may read, when it isn't for every uploader. */
@@ -231,6 +233,8 @@ export const signInTokens = ledger.table('sign_in_tokens', {
   clientId: text('client_id').notNull(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   scope: text('scope').notNull(),
+  /** Which secret the app had when it got this: a token ends when the app's secret changes. */
+  clientSecretHash: text('client_secret_hash').notNull().default(''),
   expiresAt: ts('expires_at').notNull(),
 }, (t) => [index('sign_in_tokens_expires_idx').on(t.expiresAt)]);
 

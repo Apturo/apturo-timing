@@ -6,6 +6,7 @@ import { createRemoteJWKSet, type JWTVerifyGetKey, jwtVerify } from 'jose';
 import type { Person } from '../common/actor.js';
 import { SLALOM_CONFIG, type SlalomConfig } from '../config.js';
 import { DB, type Db } from '../db/db.module.js';
+import { LedgerLink } from '../ledger-link.js';
 import { people, sessions, signInFlows } from '../db/schema.js';
 import { lock, unlock } from './token-box.js';
 
@@ -14,6 +15,7 @@ export const FLOW_COOKIE = 'apturo_slalom_signin';
 const FLOW_MS = 10 * 60_000;
 /** The ledger's sign-in settings are read again after this long, so an upgraded ledger is noticed. */
 const DISCOVERY_MS = 3_600_000;
+const GIVE_UP_AGAIN_MS = 40_000;
 
 const b64u = (b: Buffer) => b.toString('base64url');
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -50,7 +52,7 @@ export class SessionsService {
   private discovered?: Promise<{ d: Discovery; keys: JWTVerifyGetKey }>;
   private discoveredAt = 0;
 
-  constructor(@Inject(DB) private readonly db: Db, @Inject(SLALOM_CONFIG) private readonly config: SlalomConfig) {}
+  constructor(@Inject(DB) private readonly db: Db, @Inject(SLALOM_CONFIG) private readonly config: SlalomConfig, private readonly ledger: LedgerLink) {}
 
   get secure(): boolean {
     return !!this.config.SLALOM_PUBLIC_URL?.startsWith('https:');
@@ -166,8 +168,11 @@ export class SessionsService {
     if (permission) void this.giveUp(permission);
   }
 
-  /** Nobody waits for this: the app has already forgotten the token, and it runs out by itself. */
-  private async giveUp(accessToken: string): Promise<void> {
+  /**
+   * Nobody waits for this: the app has already forgotten the token, and it runs out by itself.
+   * Tried for a couple of minutes, as a hosted ledger may be asleep.
+   */
+  private async giveUp(accessToken: string, tries = 4): Promise<void> {
     try {
       const { d } = await this.discovery();
       if (!d.revocation_endpoint) return;
@@ -176,6 +181,11 @@ export class SessionsService {
       });
       if (!r.ok) throw new Error(`the ledger answered ${r.status}`);
     } catch (e) {
+      if (tries > 1) {
+        this.ledger.wake();
+        setTimeout(() => void this.giveUp(accessToken, tries - 1), GIVE_UP_AGAIN_MS).unref();
+        return;
+      }
       this.log.warn(`Couldn't tell the ledger someone signed out: ${(e as Error).message}`);
     }
   }

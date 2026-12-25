@@ -45,8 +45,9 @@ export class AuditLog {
         actorName: actor?.name ?? null,
         subject: e.subject ?? null,
         detail: ctx?.actor?.via ? { ...e.detail, via: ctx.actor.via } : e.detail ?? null,
-        ip: ctx?.ip ?? null,
-        userAgent: ctx?.userAgent?.slice(0, 300) ?? null,
+        // Through an app, these are its server's, not the person's.
+        ip: ctx?.actor?.via ? null : ctx?.ip ?? null,
+        userAgent: ctx?.actor?.via ? null : ctx?.userAgent?.slice(0, 300) ?? null,
       });
     } catch (err) {
       this.onError(err);

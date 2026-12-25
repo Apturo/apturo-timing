@@ -90,7 +90,10 @@ export class AuthController {
     this.network(req);
     const signedIn = (await this.auth.sessionUser(sessionCookie(req.headers.cookie)))?.user;
     const r = await run(() => this.auth.finishRegistration(body.flowId, body.response, body.passkeyName, req.headers['user-agent'], signedIn));
-    if (r.sessionToken) this.setCookie(res, r.sessionToken);
+    if (r.sessionToken) {
+      this.setCookie(res, r.sessionToken);
+      await this.oidc.endFor(r.user.id); // an account recovered: whatever was signed in before may be lost
+    }
     return { user: r.user };
   }
 
@@ -169,6 +172,7 @@ export class AuthController {
   @UseGuards(AccessGuard)
   async deletePasskey(@Req() req: AuthedRequest, @Param('id') id: string) {
     await run(() => this.auth.deletePasskey(this.me_(req).id, id));
+    await this.oidc.endFor(this.me_(req).id);
     return { ok: true };
   }
 
@@ -203,6 +207,7 @@ export class AuthController {
   @UseGuards(AccessGuard)
   async endSession(@Req() req: AuthedRequest, @Param('id') id: string) {
     await run(() => this.auth.endSession(this.me_(req).id, id));
+    await this.oidc.endFor(this.me_(req).id);
     return { ok: true };
   }
 

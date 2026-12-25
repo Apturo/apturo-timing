@@ -105,6 +105,19 @@ describe('looking after uploaders from the slalom app', () => {
     expect((await net.slalom.sql('select ledger_token from slalom.sessions where ended_at is not null')).rows).toEqual([{ ledger_token: null }]);
   });
 
+  it('signing in again replaces the browser\'s old sign-in and its permission', async () => {
+    const fay = await net.person('Fay', 'fay@example.org');
+    const go = await fay.fetch(`${net.slalom.url}/auth/sign-in?next=/`);
+    const id = (await fay.fetch(go.headers.get('location')!)).headers.get('location')!.split('/').pop()!;
+    const back = new URL((await fay.ledger('POST', `/v1/oauth/requests/${id}/approve`)).json.redirect);
+    expect((await fay.fetch(`${net.slalom.url}${back.pathname}${back.search}`)).status).toBe(302);
+    expect((await fay.api('GET', '/v1/uploaders')).status).toBe(200);
+    const live = async () => Number((await net.ledger.sql(`select count(*) n from ledger.sign_in_tokens where user_id = (select id from auth.users where email = 'fay@example.org')`)).rows[0].n);
+    await until(async () => (await live()) === 1);
+    expect(await live()).toBe(1);
+    expect((await net.slalom.sql(`select count(*)::int n from slalom.sessions s join slalom.people p on p.id = s.person_id where p.name = 'Fay' and s.ended_at is null`)).rows[0].n).toBe(1);
+  });
+
   it('isn\'t offered in local mode, where nobody is signed in to the ledger', async () => {
     const s = await startTestSlalom({ LEDGER_URL: net.ledgerUrl });
     try {

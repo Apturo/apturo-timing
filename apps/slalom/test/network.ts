@@ -79,7 +79,7 @@ export async function startNetwork(env: Record<string, string> = {}): Promise<Ne
   const setup = new URL((await ledger.app.get(AuthService).createSetupLink()).url).hash.split('/').pop()!;
   const start = (await op.ledger('POST', '/v1/auth/register/options', { token: setup, displayName: 'Op', email: 'op@example.org' })).json;
   await op.ledger('POST', '/v1/auth/register/verify', { flowId: start.flowId, response: new SoftAuthenticator(ledgerUrl).create(start.options) });
-  const k = (await op.ledger('POST', '/v1/console/read-keys', { name: 'Club slalom', allUploaders: true, appUrl: SLALOM })).json;
+  const k = (await op.ledger('POST', '/v1/console/read-keys', { name: 'Club slalom', allUploaders: true, appUrl: SLALOM, manageUploaders: true })).json;
   net.slalom = await startTestSlalom({ LEDGER_URL: ledgerUrl, LEDGER_KEY: k.secret, SLALOM_MODE: 'network', SLALOM_PUBLIC_URL: SLALOM, ...env });
   net.person = async (name, email) => {
     const b = new Browser(net, ledgerUrl);
