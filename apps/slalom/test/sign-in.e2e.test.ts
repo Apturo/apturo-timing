@@ -201,6 +201,39 @@ describe('Sign in with Apturo (network mode)', () => {
     expect((await sam1.api('GET', `/v1/events/${id}`)).json.gates).toEqual([expect.objectContaining({ gate: 1, value: 50 })]);
   });
 
+  it('lets only a lead delete a race, with everything in it, and not while it\'s live', async () => {
+    const lead = await ledgerUser('Lea', 'lea@example.org');
+    const off = await ledgerUser('Olly', 'olly@example.org');
+    await signIn(lead);
+    await signIn(off);
+    const make = async (name: string) => {
+      const id = (await lead.api('POST', '/v1/events', { name })).json.event.id as string;
+      const set = (await lead.api('POST', `/v1/events/${id}/sets`, { name: 'Run 1', course: { gates: 2, sections: [] } })).json.set;
+      await lead.api('POST', `/v1/sets/${set.id}/runs`, { text: 'Bib\tName\tClass\n11\tAroha Ngata\tK1W\n12\tBen Carter\tK1M' });
+      const run = (await lead.api('GET', `/v1/events/${id}`)).json.runs[0];
+      await lead.api('POST', '/v1/marks', { runId: run.id, gate: 1, value: 2, version: 0 });
+      return { id, setId: set.id as string };
+    };
+    const ghost = await make('Ghosts'), real = await make('Club race');
+    const token = (await lead.api('POST', `/v1/events/${ghost.id}/link`)).json.url.split('/').pop();
+    expect((await off.api('DELETE', `/v1/events/${ghost.id}`)).status).toBe(404);
+    await off.api('POST', '/v1/join', { token });
+    expect((await off.api('DELETE', `/v1/events/${ghost.id}`)).status).toBe(403);
+    await lead.api('POST', `/v1/events/${ghost.id}/live`, { setId: ghost.setId, version: 1 });
+    expect((await lead.api('DELETE', `/v1/events/${ghost.id}`)).status).toBe(409);
+    await lead.api('POST', `/v1/events/${ghost.id}/live`, { setId: null, version: 2 });
+    expect((await lead.api('DELETE', `/v1/events/${ghost.id}`)).status).toBe(204);
+    expect((await off.api('GET', `/v1/events/${ghost.id}`)).status).toBe(404);
+    // Nothing of it is left, the names on its start list included; the other race is untouched.
+    for (const t of ['events where id', 'sets where event_id', 'runs where event_id', 'classes where event_id', 'penalty_marks where event_id', 'cell_history where event_id', 'event_people where event_id']) {
+      expect((await s.sql(`select count(*)::int as n from slalom.${t} = $1`, [ghost.id])).rows[0].n, t).toBe(0);
+    }
+    expect((await s.sql(`select count(*)::int as n from slalom.paddlers where event_id is null and person_id is null and name in ('Aroha Ngata', 'Ben Carter')`)).rows[0].n).toBe(0);
+    const d = (await lead.api('GET', `/v1/events/${real.id}`)).json;
+    expect(d.runs.map((r: { name: string }) => r.name)).toEqual(['Aroha Ngata', 'Ben Carter']);
+    expect(d.marks).toHaveLength(1);
+  });
+
   it('takes changes only from the app\'s own pages', async () => {
     const id = (await ann.api('POST', '/v1/events', { name: 'Origin check' })).json.event.id;
     const r = await ann.fetch(`${s.url}/v1/events/${id}/points`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://evil.example' }, body: JSON.stringify({ name: 'Start', role: 'start' }) });

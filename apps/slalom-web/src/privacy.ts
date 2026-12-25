@@ -66,7 +66,7 @@ export async function privacyPage(page: (body: string) => string): Promise<void>
     <ul class="list-disc pl-6">
       <li><b>Delete a paddler</b> on Your paddlers: their date of birth and details are deleted at once. Their name stays on start lists and results already made, as on a printed results sheet.</li>
       <li><b>Delete your Apturo account</b>${p.ledgerPrivacyUrl ? ' (on the ledger\'s Account page)' : ''}: within an hour this app deletes all your paddlers' dates of birth and details and forgets your account. Names on races already made stay.</li>
-      <li><b>Races</b> (entries, start lists, times, penalties and results) are kept as the record of the race.</li>
+      <li><b>Races</b> (entries, start lists, times, penalties and results) are kept as the record of the race. A race's lead can delete it, with everything in it.</li>
     </ul>
 
     <p>There are no adverts, no tracking and no analytics. The only cookie is the one that keeps you signed in.</p>

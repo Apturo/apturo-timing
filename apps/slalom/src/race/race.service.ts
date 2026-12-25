@@ -238,6 +238,23 @@ export class RaceService {
     return toEvent(await this.eventRow(this.db, id));
   }
 
+  /**
+   * Delete a race for good, with everything in it: runs, times, penalties, entries, its event page
+   * and its history. The people typed onto its start lists go too; registered paddlers belong to
+   * their accounts and stay. Not while it's racing.
+   */
+  async removeEvent(id: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const [e] = await tx.select().from(events).where(eq(events.id, id)).for('update');
+      if (!e) throw new NotFoundException('No such event');
+      if (e.liveSetId) throw new ConflictException({ message: `${e.name} has a live run. Stop it first.` });
+      // Taken before the race goes: its paddlers would only lose their race, not go with it.
+      const theirs = await tx.select({ id: paddlers.id }).from(paddlers).where(eq(paddlers.eventId, id));
+      await tx.delete(events).where(eq(events.id, id));
+      if (theirs.length) await tx.delete(paddlers).where(inArray(paddlers.id, theirs.map((p) => p.id)));
+    });
+  }
+
   /** Make a set live (or none: stopped). Impulses then go to that set's runs. */
   async setLive(id: string, actor: string, setId: string | null, version: number): Promise<EventSummary> {
     if (setId) {

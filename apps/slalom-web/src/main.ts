@@ -21,7 +21,7 @@ import { eventPage, eventsList, previewPage } from './public.js';
 import { returnToPlace, signInHere } from './place.js';
 import { closeMenu, countHtml, navHtml } from './nav.js';
 import { initUploaders } from './uploaders.js';
-import { day, shell, type RaceTab } from './shell.js';
+import { askDelete, day, shell, type RaceTab } from './shell.js';
 
 // ---------- small helpers ----------
 
@@ -430,9 +430,11 @@ document.addEventListener('click', (e) => {
 // ---------- the races list ----------
 
 async function eventsPage() {
+  const at = location.hash;
   let list: EventSummary[] = [];
   try { list = await api().events(); } catch (e) { if (signedOut(e)) return; note(errText(e), true); }
   if (sites === null) await loadSites(false);
+  if (location.hash !== at) return; // Already gone on to another page.
   const setups = (sites ?? []).filter((s) => s.configs.length);
   app.innerHTML = page(`<h1 class="font-display text-3xl font-semibold">Your races</h1>
     <div class="mt-6 flex flex-col gap-2">${list.length ? list.map((e) => `<a href="#/events/${e.id}" class="panel flex items-baseline gap-3 no-underline text-ink hover:border-line-strong"><span class="font-display text-lg font-semibold">${esc(e.name)}</span><span class="q">${esc(day(e.date))}</span>${e.myRole ? `<span class="q">${e.myRole}</span>` : ''}${e.liveSetId ? '<span class="ml-auto flex items-center gap-2 text-sm text-success"><span class="dot bg-success"></span>Racing</span>' : ''}</a>`).join('') : `<p class="q">${mode === 'network' ? 'You\'re not on any races yet. Make one below, or open the officials\' link a race\'s lead sends you.' : 'No races yet.'}</p>`}</div>
@@ -552,6 +554,12 @@ async function load(background = false): Promise<void> {
       render();
     } catch (e) {
       if (signedOut(e)) return;
+      // Deleted while it was open here (or an old link to it): back to the list.
+      if (e instanceof SlalomError && e.status === 404) {
+        note('That race has been deleted, or you\'re not on it any more.', true);
+        location.hash = '#/';
+        return;
+      }
       note(errText(e), true);
     }
   })();
@@ -1784,7 +1792,6 @@ function newSetDialog() {
  * everyone, so the lead types "delete". Only leads see the button, and not on a live run (it would
  * sit beside Stop); the app refuses both too.
  */
-const DELETE_WORD = 'delete';
 function deleteSet() {
   const v = view();
   if (!ev || !v) return;
@@ -1793,20 +1800,12 @@ function deleteSet() {
   const count = (list: { runId: string }[]) => new Set(list.filter((x) => ids.has(x.runId)).map((x) => x.runId)).size;
   const boats = v.runs.length, timed = count(ev.times.filter((t) => t.time)), judged = count(ev.gates);
   const having = [...(timed ? [`${timed} with times`] : []), ...(judged ? [`${judged} with penalties`] : [])].join(' and ');
-  dialog(`Delete ${set.name}?`, `<p>This deletes <b>${esc(set.name)}</b> for everyone on this race: its course and its start list of ${boats} boat${boats === 1 ? '' : 's'}${having ? `, <b>${having}</b>` : ''}. If its start list is on the event page, it comes off there too.</p>
-    <p><b>It can't be undone.</b>${ev.sets.length > 1 ? ' The race\'s other runs stay as they are.' : ''}</p>
-    <label class="f">Type ${DELETE_WORD} to confirm<input name="word" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`,
-  `Delete ${set.name}`, async (f) => {
-    if (val(f, 'word').toLowerCase() !== DELETE_WORD) return false;
+  askDelete(set.name, `<p>This deletes <b>${esc(set.name)}</b> for everyone on this race: its course and its start list of ${boats} boat${boats === 1 ? '' : 's'}${having ? `, <b>${having}</b>` : ''}. If its start list is on the event page, it comes off there too.</p>
+    <p><b>It can't be undone.</b>${ev.sets.length > 1 ? ' The race\'s other runs stay as they are.' : ''}</p>`, async () => {
     const ok = await act([], (c) => c.removeSet(set.id, set.version), `${set.name} deleted.`);
     if (ok) location.hash = `#/events/${evId}`;
     return ok;
   });
-  const okB = $('dlgF').querySelector<HTMLButtonElement>('button[value=ok]')!;
-  okB.className = 'danger';
-  okB.disabled = true;
-  const word = $('dlgF').querySelector<HTMLInputElement>('input[name=word]')!;
-  word.oninput = () => { okB.disabled = word.value.trim().toLowerCase() !== DELETE_WORD; };
 }
 
 // ---------- events on the page ----------
