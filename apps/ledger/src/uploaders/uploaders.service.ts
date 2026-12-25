@@ -24,12 +24,13 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export type Viewer = { kind: 'local' } | { kind: 'token' } | { kind: 'user'; user: User };
 
 type StatusRow = typeof uploaderStatus.$inferSelect;
-const toStatus = (r: StatusRow, now = Date.now()): UploaderStatus => ({
+export const toStatus = (r: StatusRow, now = Date.now()): UploaderStatus => ({
   checkedInAt: r.checkedInAt.toISOString(),
   online: now - r.checkedInAt.getTime() < ONLINE_WITHIN_MS,
   deviceConnected: r.deviceConnected,
   // Device minus the uploader's computer, plus that computer minus the ledger: device minus the ledger.
-  clockOffsetMs: r.clockOffsetMs === null ? null : r.clockOffsetMs + (r.computerOffsetMs ?? 0),
+  // Not known until both are (an uploader's first check-in can't say how its computer compares yet).
+  clockOffsetMs: r.clockOffsetMs === null || r.computerOffsetMs === null ? null : r.clockOffsetMs + r.computerOffsetMs,
   queued: r.queued,
   software: r.software,
   // Gaps noticed before someone cleared the warnings are left out. noticedAt is on the uploader

@@ -335,6 +335,12 @@ export const ReadableUploader = z.object({
   siteIds: z.array(z.string()).default([]),
   /** Checked in with the ledger in the last little while (its uploader is running). */
   online: z.boolean().default(false),
+  /** When it last checked in (null: never). */
+  checkedInAt: z.string().nullable().default(null),
+  /** Whether it can reach its device (null: it hasn't said). */
+  deviceConnected: z.boolean().nullable().default(null),
+  /** Its device's clock minus the ledger's, in ms, as of that check-in (null: not known). See checkClocks. */
+  clockOffsetMs: z.number().nullable().default(null),
   /** With ?person=: whether that person keeps it (registered it, or was made one of its admins). */
   yours: z.boolean().optional(),
 });

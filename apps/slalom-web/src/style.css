@@ -278,13 +278,23 @@ button.link-btn { min-height: 24px; padding: 0; background: none; border: 0; col
 .tbar { display: flex; align-items: baseline; gap: 12px; padding: 14px 18px; border: 1px solid var(--ap-line-100); border-radius: 12px; background: var(--ap-bg-100); font-size: 14px; color: var(--ap-ink-muted); }
 .tbar b { font-size: 20px; color: var(--ap-violet); flex: none; }
 .tbar.ok b { color: var(--ap-success); }
-.tlist { border: 1px solid var(--ap-line-100); border-radius: 12px; background: var(--ap-bg-100); overflow: hidden; }
+.tbar.clocks b { font-size: inherit; color: var(--ap-ink); }
+.tbar.clocks.ok b { color: var(--ap-success); }
+.tbar.warn { border-color: var(--ap-amber); background: var(--ap-amber-soft); color: var(--ap-ink); }
+.tlist { container-type: inline-size; border: 1px solid var(--ap-line-100); border-radius: 12px; background: var(--ap-bg-100); overflow: hidden; }
 .trow { position: relative; display: grid; grid-template-columns: 22px minmax(80px, 120px) minmax(0, 1fr) auto; gap: 8px 18px; align-items: center; padding: 18px 20px; border-bottom: 1px solid var(--ap-line-100); }
 .trow:last-child { border-bottom: 0; }
 .trow::before { content: ''; position: absolute; left: 30px; top: 0; bottom: 0; width: 2px; background: var(--ap-line-200); }
 .trow:first-child::before { top: 50%; }
 .trow:last-child::before { bottom: 50%; }
 .trow:only-child::before { display: none; }
+/* Narrow (the setup menu and the uploaders beside it): the channels go under the name. */
+@container (max-width: 480px) {
+  .trow { grid-template-columns: 22px minmax(0, 1fr) auto; }
+  .tchs { grid-row: 2; grid-column: 2 / -1; }
+  .trow:first-child::before { top: 40px; }
+  .trow:last-child::before { bottom: auto; height: 40px; }
+}
 .trow.editing { background: var(--ap-bg-200); }
 .tmark { position: relative; z-index: 1; width: 14px; height: 14px; justify-self: center; }
 .tmark.sq { background: var(--ap-ink); border-radius: 3px; }
@@ -294,6 +304,7 @@ button.link-btn { min-height: 24px; padding: 0; background: none; border: 0; col
 .tname b { font-size: 17px; overflow-wrap: anywhere; }
 .tchs { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .tchip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid var(--ap-line-200); border-radius: 8px; background: var(--ap-bg-000); font-size: 13px; color: var(--ap-ink-muted); }
+.tchip { white-space: nowrap; }
 .tchip b { font-size: 14px; color: var(--ap-ink); }
 .tchip .ok { color: var(--ap-success); font-weight: 700; }
 .tchip.wait { border: 1px dashed var(--ap-violet); background: var(--ap-violet-soft); color: var(--ap-violet); }

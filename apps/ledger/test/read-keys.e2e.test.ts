@@ -156,8 +156,13 @@ describe('read-only keys (Connect a slalom app)', () => {
 
   it('say which uploaders are online, and which channels an uploader has sent on (newest first, no tests)', async () => {
     expect((await reader(readToken).readableUploaders()).find((u) => u.id === shed.id)!.online).toBe(false);
-    await shed.client.checkIn({ deviceConnected: true });
-    expect((await reader(readToken).readableUploaders()).find((u) => u.id === shed.id)!.online).toBe(true);
+    const look = async () => (await reader(readToken).readableUploaders()).find((u) => u.id === shed.id)!;
+    expect(await look()).toMatchObject({ checkedInAt: null, deviceConnected: null, clockOffsetMs: null });
+    await shed.client.checkIn({ deviceConnected: true, clockOffsetMs: 1500 });
+    // Its computer's clock isn't known yet, so neither is the device's.
+    expect(await look()).toMatchObject({ online: true, deviceConnected: true, clockOffsetMs: null });
+    await shed.client.checkIn({ deviceConnected: true, clockOffsetMs: 1500, computerOffsetMs: -200 });
+    expect(await look()).toMatchObject({ online: true, clockOffsetMs: 1300, checkedInAt: expect.any(String) });
     await shed.client.postImpulses({ impulses: [impulse({ channel: 'C3' }), impulse({ channel: 'TEST', flags: ['test'] })] });
     const ch = await reader(readToken).uploaderChannels(shed.id);
     expect(ch.channels[0]!.channel).toBe('C3');

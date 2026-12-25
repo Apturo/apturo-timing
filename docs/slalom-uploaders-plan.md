@@ -1,6 +1,6 @@
 # Plan: uploaders and the clock check in the slalom app
 
-Status: agreed (2026-12-25). The Ledger link goes in step 4, before Sites moves.
+Status: agreed (2026-12-25). The Ledger link goes in step 4, before Sites moves. **Step 1 built** (PR #75). **Step 2 built** (the clock check; missed impulses come with the Uploaders pages in step 4, where they can be cleared).
 
 ## The aim
 

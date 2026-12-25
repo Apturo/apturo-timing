@@ -6,7 +6,7 @@
  * fetches it again whenever the app says something changed.
  */
 import './style.css';
-import type { FiredResponse, ReadableSite, ReadableUploader, UploaderChannels } from '@apturo-timing/ledger-client';
+import { checkClocks, clockSecs, clockWords, type FiredResponse, type ReadableSite, type ReadableUploader, type UploaderChannels } from '@apturo-timing/ledger-client';
 import {
   type EventDetail, type EventPeople, type EventSummary, type GateResult, type Me, type Marker, type PenaltyMark, type PenaltyValue, type RecoverList, type Run,
   type RunResult, type RunSet, type RunTime, SlalomClient, SlalomError, type TimingPoint,
@@ -264,16 +264,66 @@ function raceUploaders(d: EventDetail): ReadableUploader[] | null {
   return ids.map((id) => uploaders!.find((u) => u.id === id)).filter((u): u is ReadableUploader => !!u);
 }
 
-/** How the race's timing is, at its worst: the ledger out of reach, then any uploader it uses offline. */
-function timingState(d: EventDetail): { tone: 'ok' | 'warn' | 'bad'; text: string; title: string; offline: ReadableUploader[] } | null {
+/** Something wrong with a race's timing. `key` says what (not by how much), for noticing a change. */
+interface TimingProblem { key: string; bad?: boolean; short: string; html: string }
+
+/** What's wrong with the race's timing, worst first: the ledger out of reach, uploaders it uses offline or without their device, clocks that disagree. */
+function timingProblems(d: EventDetail): TimingProblem[] {
+  const led = info?.ledger;
+  if (!led) return [];
+  if (!led.canRead) return [{ key: 'ledger', bad: true, short: 'Ledger not connected', html: '<b>The ledger isn\'t connected.</b> New times won\'t show here until it is.' }];
+  const ups = raceUploaders(d) ?? [];
+  const out: TimingProblem[] = [];
+  const names = (l: ReadableUploader[]) => l.map((u) => u.name).join(', ');
+  const off = ups.filter((u) => !u.online);
+  if (off.length) {
+    const one = off.length === 1;
+    out.push({ key: `off:${names(off)}`, short: one ? `${off[0]!.name} offline` : `${off.length} uploaders offline`,
+      html: `<b>${esc(names(off))} ${one ? 'is' : 'are'} offline.</b> New times from ${one ? 'it' : 'them'} won't show here until ${one ? 'it\'s' : 'they\'re'} back.` });
+  }
+  for (const u of ups.filter((x) => x.online && x.deviceConnected === false)) {
+    out.push({ key: `device:${u.id}`, short: `${u.name} can't reach its device`, html: `<b>${esc(u.name)} can't reach its device.</b> Check the device is on and connected.` });
+  }
+  const c = checkClocks(ups);
+  if (c.apart && !c.agree) {
+    out.push({ key: `clocks:${c.apart.ahead.id}:${c.apart.behind.id}`, short: `Clocks ${clockSecs(c.apart.ms)} apart`,
+      html: `<b>${esc(c.apart.ahead.name)}'s clock is ${clockSecs(c.apart.ms)} ahead of ${esc(c.apart.behind.name)}'s.</b> Run times between them are out by that much. Sync the clocks.` });
+  }
+  return out;
+}
+
+/** The race bar's timing status: what's wrong, or that it's all working. */
+function timingState(d: EventDetail): { tone: 'ok' | 'warn' | 'bad'; text: string; title: string } | null {
   const led = info?.ledger;
   if (!led) return null;
-  if (!led.canRead) return { tone: 'bad', text: 'Ledger not connected', title: led.problem ?? led.url, offline: [] };
+  const p = timingProblems(d);
+  if (p.length) return { tone: p[0]!.bad ? 'bad' : 'warn', text: p[0]!.short + (p.length > 1 ? ` (and ${p.length - 1} more)` : ''), title: p[0]!.bad ? led.problem ?? led.url : p.map((x) => x.short).join('; ') };
   const ups = raceUploaders(d);
-  const off = (ups ?? []).filter((u) => !u.online);
-  if (off.length) return { tone: 'warn', text: off.length === 1 ? `${off[0]!.name} offline` : `${off.length} uploaders offline`, title: off.map((u) => u.name).join(', '), offline: off };
-  if (ups?.length) return { tone: 'ok', text: ups.length === 1 ? `${ups[0]!.name} online` : 'Uploaders online', title: `Ledger connected: ${led.url}`, offline: [] };
-  return { tone: 'ok', text: 'Ledger connected', title: led.url, offline: [] };
+  if (ups?.length) return { tone: 'ok', text: ups.length === 1 ? `${ups[0]!.name} online` : 'Uploaders online', title: `Ledger connected: ${led.url}` };
+  return { tone: 'ok', text: 'Ledger connected', title: led.url };
+}
+
+/** In Setup: whether the race's uploaders' clocks agree. Nothing to say with one uploader, unless its clock is well out. */
+function clocksHtml(d: EventDetail): string {
+  const ups = raceUploaders(d) ?? [];
+  if (!ups.length) return '';
+  if (ups.length === 1) {
+    const u = ups[0]!;
+    if (!u.online || u.clockOffsetMs === null || Math.abs(u.clockOffsetMs) <= 1000) return '';
+    return `<p class="q">${esc(u.name)}'s clock is ${clockWords(u.clockOffsetMs)}. Run times are still right, because it times everything; sync it if the time of day matters.</p>`;
+  }
+  const c = checkClocks(ups);
+  const bits: string[] = [];
+  if (c.apart) {
+    const n = c.compared.map((u) => esc(u.name));
+    bits.push(c.agree
+      ? `<b>Clocks agree.</b> ${n.slice(0, -1).join(', ')} and ${n.at(-1)} are within ${clockSecs(Math.max(c.apart.ms, 10))} of each other.`
+      : `<b>Clocks ${clockSecs(c.apart.ms)} apart.</b> ${esc(c.apart.ahead.name)} is ahead of ${esc(c.apart.behind.name)}, so run times between them are out by that much. Sync them before racing.`);
+  }
+  for (const u of c.silent) bits.push(`No clock check for ${esc(u.name)}: it isn't saying what its device's clock reads.`);
+  for (const u of c.offline) bits.push(`${esc(u.name)}'s clock ${u.checkedInAt ? `hasn't been checked since ${clockOf(u.checkedInAt)}${Date.now() - Date.parse(u.checkedInAt) > 86_400_000 ? ` on ${day(u.checkedInAt.slice(0, 10))}` : ''}` : 'has never been checked'}: it's offline.`);
+  const ok = c.agree && !c.silent.length && !c.offline.length;
+  return `<div class="tbar clocks${ok ? ' ok' : c.agree === false ? ' warn' : ''}"${c.agree === false ? ' role="alert"' : ''}><span>${bits.join('<br>')}</span></div>`;
 }
 
 function statusHtml(d: EventDetail): string {
@@ -288,21 +338,32 @@ function refreshStatus() {
   if (el && statusFor) el.innerHTML = statusHtml(statusFor);
 }
 
-/** While a race's page is open, ask the ledger again now and then whether its uploaders are online. */
+let statusAt = 0;
+/**
+ * While a race's page is open, ask the ledger again now and then how its uploaders are: every minute,
+ * or every 15 s on the Timing points page, where someone may be syncing a clock and watching it.
+ */
 setInterval(() => {
   if (!statusFor || document.hidden) return;
+  const setup = !!document.getElementById('timing');
+  if (!setup && Date.now() - statusAt < 60_000) return;
+  statusAt = Date.now();
   void (async () => {
     try {
       const r = await backgroundFetch('/v1/info/uploaders');
       const list = r.ok ? await r.json() as ReadableUploader[] : null;
       if (!Array.isArray(list)) return;
-      const before = JSON.stringify((uploaders ?? []).map((u) => [u.id, u.online]));
+      const race = statusFor;
+      if (!race) return;
+      const what = () => JSON.stringify([timingProblems(race).map((p) => p.key), (uploaders ?? []).map((u) => [u.id, u.online])]);
+      const before = what();
       uploaders = list;
-      if (JSON.stringify(list.map((u) => [u.id, u.online])) === before) return;
-      if (ev) render(); else refreshStatus();
+      refreshStatus();
+      if (document.getElementById('timing')) renderTiming();
+      else if (ev && what() !== before) render();
     } catch { /* next time */ }
   })();
-}, 60_000);
+}, 15_000);
 
 /** A page in the app's frame: everything on one left edge, at most 1280 wide. */
 const page = (body: string, wide = false) => {
@@ -638,7 +699,7 @@ function render() {
     ? frame(raceBar(ev, 'setup', true), `<main class="wrap py-6">${setup(v)}</main>`)
     : frame(raceBar(ev, 'run', true), `<main class="full flex flex-col gap-4 py-5">
         ${runsRow(v)}
-        ${offlineWarning()}
+        ${timingWarning()}
         ${v ? strip(v) + selBar(v) + table(v) + legend() : `<div class="panel flex flex-col gap-3"><p>${ev.sets.length ? 'Choose a run above.' : 'No runs yet.'} ${ev.points.length ? '' : 'Add the start and finish under Setup, then a run with its start list.'}</p><div><a class="btn on" href="#/events/${evId}/setup">Open Setup</a></div></div>`}
       </main>`, true);
   putBack(typed);
@@ -666,15 +727,12 @@ function runsRow(v: View | null): string {
   return `<div class="flex flex-wrap items-center gap-2"><nav class="flex flex-wrap items-center gap-2" aria-label="Runs">${runs}<button id="addSet" class="tab add">Add a run</button></nav><span class="flex-1"></span>${right}</div>`;
 }
 
-/** Over the sheet while the race's timing is in trouble: an uploader it uses offline, or the ledger out of reach. */
-function offlineWarning(): string {
+/** Over the sheet while the race's timing is in trouble (timingProblems). */
+function timingWarning(): string {
   if (!ev) return '';
-  const s = timingState(ev);
-  if (!s || s.tone === 'ok') return '';
-  const what = s.tone === 'bad'
-    ? '<b>The ledger isn\'t connected.</b> New times won\'t show here until it is.'
-    : `<b>${esc(s.offline.length === 1 ? `${s.offline[0]!.name} is offline` : `${s.offline.map((u) => u.name).join(', ')} are offline`)}.</b> New times from ${s.offline.length === 1 ? 'it' : 'them'} won't show here until ${s.offline.length === 1 ? 'it\'s' : 'they\'re'} back.`;
-  return `<div class="warnbar${s.tone === 'bad' ? ' bad' : ''}" role="alert"><span class="flex-[1_1_320px]">${what}</span><a class="btn no-underline" href="#/events/${evId}/setup/points">Check timing points</a></div>`;
+  const p = timingProblems(ev);
+  if (!p.length) return '';
+  return `<div class="warnbar${p[0]!.bad ? ' bad' : ''}" role="alert"><span class="flex-[1_1_320px]">${p.map((x) => x.html).join('<br>')}</span><a class="btn no-underline" href="#/events/${evId}/setup/points">Check timing points</a></div>`;
 }
 
 /** Boats on the course (started, not finished, within 15 minutes) and the next start with its countdown. */
@@ -982,6 +1040,29 @@ async function crewAction(b: HTMLElement) {
   }
 }
 
+/** Make the run shown live. If clocks disagree, say by how much first: it's a warning, not a block. */
+async function makeLive() {
+  const set = viewSet;
+  const go = () => act([], (c) => c.setLive(evId, set, ev!.event.liveVersion));
+  const apart = () => { const c = ev && checkClocks(raceUploaders(ev) ?? []); return c?.apart && !c.agree ? c.apart : null; };
+  // They may have just synced them: look again before warning.
+  if (apart()) await fetchUploaders();
+  const a = apart();
+  if (!a) { await go(); return; }
+  const name = ev?.sets.find((x) => x.id === set)?.name ?? 'this run';
+  dialog(`Make ${name} live with clocks ${clockSecs(a.ms)} apart?`,
+    `<p><b>${esc(a.ahead.name)}</b>'s clock is ${clockSecs(a.ms)} ahead of <b>${esc(a.behind.name)}</b>'s. A run started on one and finished on the other will be out by that much.</p><p class="q">Sync the clocks first if you can. It takes up to a minute to show here.</p>`,
+    'Make live anyway', go);
+}
+
+/** The ledger's uploaders again; keeps the list there was if it can't be read. */
+async function fetchUploaders() {
+  try {
+    const l = await (await fetch('/v1/info/uploaders')).json() as unknown;
+    if (Array.isArray(l)) uploaders = l as ReadableUploader[];
+  } catch { /* keep the last ones */ }
+}
+
 async function loadUploaders() {
   uploaders = [];
   try { uploaders = await (await fetch('/v1/info/uploaders')).json() as ReadableUploader[]; if (!Array.isArray(uploaders)) uploaders = []; } catch { uploaders = []; }
@@ -1202,7 +1283,7 @@ function timingSetup(): string {
   return `<section id="timing" class="tgrid" aria-label="Timing points">
     <div class="flex min-w-0 flex-col gap-4">
       <div class="flex flex-wrap items-end gap-4"><div class="flex min-w-[260px] flex-1 flex-col gap-1"><h2 class="part-title">Timing points</h2>${sub ? `<p class="text-muted">${sub}</p>` : ''}</div>${td ? '' : '<button type="button" class="on" data-td-add>Add a timing point</button>'}</div>
-      ${list}
+      ${clocksHtml(ev)}${list}
     </div>
     <aside class="flex min-w-0 flex-col gap-4">${panel()}${!td || !td.channels.length || td.more ? cards(!!td) : ''}</aside>
   </section>`;
@@ -1276,6 +1357,7 @@ function cards(adding: boolean): string {
       ? `<form class="chc other" data-td-other="${u.id}"><input id="tdOther" maxlength="8" placeholder="C9" aria-label="Channel" autocomplete="off"></form>`
       : `<button type="button" class="chc add" data-td-otherb="${u.id}"><span class="mono">+</span><span>Other…</span></button>`;
     return `<div class="panel flex flex-col gap-3"><div class="flex items-center justify-between gap-2"><b class="truncate" title="${esc(u.device ?? '')}">${esc(u.name)}</b><span class="flex items-center gap-2 text-sm ${u.online ? 'text-success' : 'text-subtle'}"><span class="dot" style="background:${u.online ? 'var(--ap-success)' : 'var(--ap-ink-subtle)'}"></span>${u.online ? 'Online' : 'Offline'}</span></div>
+      ${u.online && u.deviceConnected === false ? '<p class="text-sm text-amber">Can\'t reach its device. Check it\'s on and connected.</p>' : u.online && u.clockOffsetMs !== null ? `<p class="q">Clock ${clockWords(u.clockOffsetMs)}</p>` : ''}
       ${chs.length ? '' : '<p class="q">No channels sent yet. Make it fire, or type one.</p>'}
       <div class="grid grid-cols-3 gap-2">${chs.map((ch) => cell(u, ch)).join('')}${other}</div></div>`;
   };
@@ -1596,7 +1678,7 @@ app.addEventListener('click', (e) => {
     return;
   }
   if (btn?.id === 'liveB') {
-    void act([], (c) => c.setLive(evId, viewSet, ev!.event.liveVersion));
+    void makeLive();
     return;
   }
   if (btn?.dataset.act) {
