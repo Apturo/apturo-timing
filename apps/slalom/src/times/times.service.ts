@@ -5,10 +5,12 @@ import { ESTIMATED_FLAG } from '@apturo-timing/ledger-client';
 import { formatSeconds, tryParseTimeOfDay } from '@apturo-timing/exact-time';
 import { CROSSING_WINDOW_MICROS, DAY_MICROS, keyedTime, nextRow, type PlacedTime, type PlacementView, type Row } from '@apturo-timing/race-sheet';
 import type { CellConflict, Marker, RecoverList, RunTime, TimesResponse, UndoResponse } from '@apturo-timing/slalom-client';
+import { latestEntry } from '@apturo-timing/slalom-rules';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.module.js';
 import { cellHistory, crossings, events, impulses, markers, penaltyMarks, runs, runTimes, sets, timingPoints } from '../db/schema.js';
 import { conflictMessage, historySeq, isCellKind, lastChange, record, restoreField, type Tx, type Who } from '../race/cells.js';
+import { entryOf, markBefore, markCell, markState } from '../penalties/marks.js';
 import { ChangeBus } from './bus.js';
 
 type Kind = 'primary' | 'backup' | 'button' | 'hand';
@@ -505,7 +507,7 @@ export class TimesService {
   /**
    * Take back your own last change in the event: every cell it changed goes back, if nobody has
    * changed it since (otherwise nothing is undone, and you're told who did). Times that arrived
-   * since are never taken back.
+   * since are never taken back. Changes to a run (or a set) that has been deleted are passed over.
    */
   async undo(eventId: string, actor: Actor): Promise<UndoResponse> {
     let n = 0;
@@ -515,6 +517,10 @@ export class TimesService {
         SELECT h.action FROM slalom.cell_history h
         WHERE h.event_id = ${eventId} AND h.actor_id = ${actor.id} AND h.action IS NOT NULL AND h.undoes IS NULL
           AND NOT EXISTS (SELECT 1 FROM slalom.cell_history u WHERE u.undoes = h.action)
+          AND NOT EXISTS (
+            SELECT 1 FROM slalom.cell_history x WHERE x.action = h.action AND (
+              (split_part(x.cell, ':', 1) IN ('time', 'mark', 'run') AND NOT EXISTS (SELECT 1 FROM slalom.runs r WHERE r.id::text = split_part(x.cell, ':', 2)))
+              OR (split_part(x.cell, ':', 1) IN ('marker', 'set') AND NOT EXISTS (SELECT 1 FROM slalom.sets s WHERE s.id::text = split_part(x.cell, ':', 2)))))
         ORDER BY h.seq DESC LIMIT 1`);
       const action = r.rows[0]?.action;
       if (!action) throw new ConflictException({ message: 'You have nothing to undo in this event.' });
@@ -552,8 +558,17 @@ export class TimesService {
           const key = and(eq(penaltyMarks.runId, runId), eq(penaltyMarks.gate, Number(gate)), eq(penaltyMarks.judge, decodeURIComponent(judge)));
           const [m] = await tx.select().from(penaltyMarks).where(key).for('update');
           if (!m || m.version !== h.version) await refuse(h.cell);
-          await tx.update(penaltyMarks).set({ value: h.old as number | null, version: m!.version + 1, at: new Date() }).where(key);
-          await record(tx, who, h.cell, h.new, h.old, m!.version + 1);
+          const [e] = await tx.select({ crowd: events.crowdJudging }).from(events).where(eq(events.id, eventId));
+          if (!e!.crowd) {
+            // The last entry counts: if someone else has entered this gate since, theirs stands.
+            const all = await tx.select().from(penaltyMarks).where(and(eq(penaltyMarks.runId, runId), eq(penaltyMarks.gate, Number(gate))));
+            const last = latestEntry(all.map(entryOf));
+            if (last && last.judge !== m!.judge) await refuse(markCell(runId, Number(gate), last.judge));
+          }
+          // Back to what it was, and to when it was entered, so an earlier entry of someone else's counts again.
+          const was = markBefore(h.old);
+          await tx.update(penaltyMarks).set({ value: was.value, cleared: was.cleared, at: was.at ? new Date(was.at) : new Date(), version: m!.version + 1 }).where(key);
+          await record(tx, who, h.cell, markState(m!), was.value, m!.version + 1);
         } else if (isCellKind(kind) && field) {
           if (!await restoreField(tx, who, kind, id, field, h.old, h.version ?? -1)) await refuse(h.cell);
         } else {

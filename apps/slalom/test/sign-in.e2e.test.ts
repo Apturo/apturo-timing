@@ -189,6 +189,9 @@ describe('Sign in with Apturo (network mode)', () => {
     await sam1.api('POST', `/v1/sets/${set.id}/runs`, { text: 'Bib\tName\n11\tAroha Ngata' });
     const token = (await sam1.api('POST', `/v1/events/${id}/link`)).json.url.split('/').pop();
     await sam2.api('POST', '/v1/join', { token });
+    // Both marks count with crowd judging, which only a lead can turn on.
+    expect((await sam2.api('PATCH', `/v1/events/${id}`, { field: 'crowdJudging', value: true, version: 1 })).status).toBe(403);
+    expect((await sam1.api('PATCH', `/v1/events/${id}`, { field: 'crowdJudging', value: true, version: 1 })).status).toBe(200);
     const run = (await sam1.api('GET', `/v1/events/${id}`)).json.runs[0];
     expect((await sam1.api('POST', '/v1/marks', { runId: run.id, gate: 1, value: 50, version: 0 })).status).toBe(200);
     expect((await sam2.api('POST', '/v1/marks', { runId: run.id, gate: 1, value: 2, version: 0 })).status).toBe(200);

@@ -155,8 +155,19 @@ button.iconb:hover { background: var(--ap-bg-200); color: var(--ap-ink); }
 button.sq { width: 44px; padding: 0; font-size: 18px; }
 .csec { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: var(--ap-bg-000); border: 1px solid var(--ap-line-100); }
 .csec > span { font-size: 13px; font-weight: 600; color: var(--ap-ink-muted); }
-.gbtn { width: 44px; min-height: 44px; padding: 0; font-weight: 600; }
-.gbtn:disabled { opacity: 1; cursor: default; }
+.csecs { display: flex; flex-direction: column; gap: 10px; }
+.csec.drop { border-color: var(--ap-success); background: var(--ap-success-soft); }
+.csec.nodrop { border-color: var(--ap-danger); background: var(--ap-danger-soft); }
+.gbtn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; min-height: 44px; padding: 0; font-weight: 600; border: 1px solid var(--ap-line-100); border-radius: 8px; background: var(--ap-bg-100); }
+/* A gate you can drag: a finger on it drags rather than scrolls the page. */
+.gbtn.move { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; border-color: var(--ap-line-200); }
+.gbtn.going { border: 1px dashed var(--ap-success); color: var(--ap-success); }
+.gghost { position: fixed; z-index: 40; transform: translate(-50%, -60%); pointer-events: none; background: var(--ap-action); color: var(--ap-action-ink); box-shadow: var(--ap-shadow-pop); }
+/* A choice explained in a sentence, with its radio button. */
+.jopt { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
+.jopt.cur { border-color: var(--ap-ink); }
+.jopt input { width: 18px; height: 18px; min-height: 0; margin-top: 3px; flex: none; accent-color: var(--ap-action); }
+.jopt:has(input:disabled) { cursor: default; }
 button.big { min-height: 52px; font-size: 16px; }
 .tdch { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 6px 6px 6px 14px; border-radius: 10px; background: var(--ap-bg-000); border: 1px solid var(--ap-line-200); }
 .tdch button:not(.x) { min-height: 36px; padding: 0 10px; font-size: 13px; white-space: nowrap; }

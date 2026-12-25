@@ -13,7 +13,7 @@ export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
  * has its own.
  */
 const CELLS = {
-  event: { table: 'events', fields: { name: ['name', 'version'], date: ['date', 'version'], timeZone: ['time_zone', 'version'], live: ['live_set_id', 'live_version'] } },
+  event: { table: 'events', fields: { name: ['name', 'version'], date: ['date', 'version'], timeZone: ['time_zone', 'version'], live: ['live_set_id', 'live_version'], crowdJudging: ['crowd_judging', 'crowd_version'] } },
   point: { table: 'timing_points', fields: { name: ['name', 'version'], role: ['role', 'version'], channels: ['channels', 'version'], position: ['position', 'version'] } },
   class: { table: 'classes', fields: { name: ['name', 'version'], position: ['position', 'version'], rule: ['rule', 'version'], limit: ['entry_limit', 'version'] } },
   set: { table: 'sets', fields: { name: ['name', 'version'], position: ['position', 'version'] } },
@@ -37,7 +37,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
 const JSON_FIELDS = new Set(['channels', 'rule']);
 const sqlValue = (field: string, value: unknown) => (JSON_FIELDS.has(field)
   ? (value === null || value === undefined ? sql`NULL` : sql`${JSON.stringify(value)}::jsonb`)
-  : sql`${value as string | number | null}`);
+  : sql`${value as string | number | boolean | null}`);
 
 /**
  * Who is changing something. `action` groups the cells one person's change touched (a swap
@@ -62,7 +62,7 @@ export async function lastChange(tx: Tx, cell: string): Promise<{ by: string; at
 
 /** "Sam set bib 12's start time to 10:14:00 a moment ago." */
 export function conflictMessage(label: string, value: unknown, last: { by: string; at: Date } | null): string {
-  const shown = value === null || value === '' ? 'blank' : typeof value === 'object' ? 'something else' : String(value);
+  const shown = value === null || value === '' ? 'blank' : typeof value === 'boolean' ? (value ? 'on' : 'off') : typeof value === 'object' ? 'something else' : String(value);
   const when = !last ? '' : Date.now() - last.at.getTime() < 120_000 ? ' a moment ago' : ` at ${last.at.toISOString().slice(11, 16)} UTC`;
   return `${last?.by ?? 'Someone'} set ${label} to ${shown}${when}. It's showing now: check it and try again if you still want to change it.`;
 }
