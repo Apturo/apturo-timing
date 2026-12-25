@@ -53,7 +53,6 @@ function render(): void {
       ${area('description', 'About', p.description, 'What kind of race it is, who it\'s for…')}
       ${area('programme', 'Programme', p.programme, '9:00 briefing\n10:00 first start')}
       ${area('fees', 'Fees and how to pay them', p.fees, '$20 a class, paid to the club\'s account before the day')}
-      ${area('bring', 'What to bring', p.bring)}
       ${area('contact', 'Contact', p.contact, 'Who to ask, and how')}
       <h2 class="font-display text-xl font-semibold">Entries <a class="text-sm font-normal" href="#/events/${id}/entries">See who has entered</a></h2>
       <label class="check"><input type="checkbox" name="takeEntries" ${p.entriesCloseAt ? 'checked' : ''}> Paddlers enter online, from this page</label>
@@ -81,7 +80,7 @@ async function save(f: HTMLFormElement, p: EventPage): Promise<void> {
   try {
     await shell.api().setEventPage(id, {
       name: v('name'), date: v('date') || null, endDate: v('endDate') || null, timeZone: zone, venue: v('venue'), mapUrl: v('mapUrl'),
-      description: v('description'), programme: v('programme'), fees: v('fees'), bring: v('bring'), contact: v('contact'),
+      description: v('description'), programme: v('programme'), fees: v('fees'), contact: v('contact'),
       slug: v('slug') || null, entriesCloseAt: on('takeEntries') ? endOfDayIn(v('closeDay'), zone) : null, hideNames: on('hideNames'), version: p.version,
     });
     shell.note('Saved.');
