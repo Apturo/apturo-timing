@@ -1,0 +1,27 @@
+{
+  "name": "@apturo-timing/uploader-pages",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "The Uploaders pages (list, pairing, status, impulses, admins), drawn by both the ledger console and the slalom app.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@apturo-timing/ledger-client": "workspace:*"
+  }
+}

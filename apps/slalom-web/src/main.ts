@@ -18,7 +18,8 @@ import { startListPage } from './startlist.js';
 import { fixPrivacyLinks, privacyPage } from './privacy.js';
 import { eventPage, eventsList, previewPage } from './public.js';
 import { returnToPlace, signInHere } from './place.js';
-import { closeMenu, navHtml } from './nav.js';
+import { closeMenu, countHtml, navHtml } from './nav.js';
+import { initUploaders } from './uploaders.js';
 import { day, shell, type RaceTab } from './shell.js';
 
 // ---------- small helpers ----------
@@ -194,6 +195,8 @@ function route() {
   if (h === '#/events' || (mode === 'network' && !person && (h === '' || h === '#/'))) { void eventsList(); return; }
   if (mode === 'network' && !person) { signInPage(); return; }
   if (mode === 'local' && !me) { nameForm(); return; }
+  void uploadersUi.count();
+  if (uploadersUi.route(h)) return;
   const j = /^#\/join\/(sj_[A-Za-z0-9_-]+)$/.exec(location.hash);
   if (j && mode === 'network') { void joinEvent(j[1]!); return; }
   const pv = /^#\/preview\/([0-9a-f-]{36})$/.exec(h);
@@ -212,17 +215,14 @@ function route() {
 
 // ---------- the page frame: the app's nav at the side (as the ledger's), and a race's bar on top ----------
 
-/** The ledger's console, when this browser can open it: not a loopback address unless this page is on one too. */
-function ledgerUrl(): string | null {
-  const u = info?.ledger?.url;
-  if (!u) return null;
-  try {
-    const loop = (h: string) => /^(localhost|127\.|\[::1\])/.test(h);
-    return loop(new URL(u).hostname) && !loop(location.hostname) ? null : u;
-  } catch { return null; }
-}
+/** How many of your uploaders need looking at, in the nav. */
+let problemCount = 0;
+const uploadersUi = initUploaders({
+  fetch: wakingFetch, background: backgroundFetch, me: () => me,
+  onCount: (n) => { problemCount = n; const el = document.getElementById('upCount'); if (el) el.innerHTML = countHtml(n); },
+});
 
-const nav = (compact: boolean) => navHtml({ mode, person, me, ledgerUrl: ledgerUrl() }, compact);
+const nav = (compact: boolean) => navHtml({ mode, person, me, problems: problemCount }, compact);
 
 /**
  * The frame every page sits in. Most pages: the nav beside them (above them on phones), and
@@ -1277,7 +1277,7 @@ function timingSetup(): string {
   const setups = (sites ?? []).filter((s) => s.configs.length);
   const fromSite = pts.length ? '' : sites === null ? '<p class="q">Looking for sites in the ledger…</p>' : setups.length
     ? `<form id="siteF" class="panel flex flex-col gap-3"><b>Use a site's setup</b><div class="flex flex-wrap items-end gap-3"><select id="siteSel" class="grow" aria-label="Site's setup">${setups.map((s) => `<optgroup label="${esc(s.name)}">${s.configs.map((c) => `<option value="${s.id}|${c.id}"${e.siteId === s.id && e.configId === c.id ? ' selected' : ''}>${esc(s.name)} · ${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select><button class="on">Use it</button></div><p class="q">Brings the start, splits and finish with their uploaders and channels, as saved for the site in the ledger. Or add them one at a time.</p></form>`
-    : '<p class="q">No site in the ledger has a saved setup yet (Sites, in the ledger\'s console). Add the timing points one at a time.</p>';
+    : '<p class="q">No site has a saved setup yet. Add the timing points one at a time.</p>';
   const list = pts.length
     ? `${bar}<ol class="tlist">${rows}</ol><p class="q">In the order boats reach them. If the main channel misses a boat, the backup's time is used, then the manual one.</p>`
     : `<p class="q">No timing points yet: a start and a finish, and any splits between them.</p>${fromSite}`;
@@ -1368,8 +1368,8 @@ function cards(adding: boolean): string {
     .sort((a, b) => (b.lastImpulseAt ?? '').localeCompare(a.lastImpulseAt ?? '')).slice(0, 12) : [];
   const find = finding
     ? `<div class="panel flex flex-col gap-2"><input id="tdFind" placeholder="Name or device" value="${esc(findText)}" aria-label="Find an uploader" autocomplete="off"><div id="tdFound" class="flex flex-col gap-2">${foundList(found)}</div><button type="button" data-td-find>Close</button></div>`
-    : '<button type="button" class="w-full" data-td-find>Find another uploader</button>';
-  const none = uploaders !== null && !uploaders.length ? '<p class="q">This app can\'t read any uploaders yet. Check the ledger link: in network mode it needs a read-only key from the ledger\'s Connected apps.</p>' : '';
+    : `<button type="button" class="w-full" data-td-find>Find another uploader</button>${mode === 'network' ? '<button type="button" class="w-full" data-td-pair title="Type in the pairing code a new uploader is showing">Add an uploader</button>' : ''}`;
+  const none = uploaders !== null && !uploaders.length ? `<p class="q">${esc(info?.ledger.problem ?? (mode === 'network' ? 'No uploaders yet. Start one beside its device, then add it with the code it shows.' : 'No uploaders yet. Start one on this network and it appears here.'))}</p>` : '';
   return `${ups.length ? `<h3 class="font-display text-xl font-bold">${adding ? 'Or pick a free channel' : 'Uploaders'}</h3>` : ''}${ups.map(card).join('')}${none}${find}`;
 }
 const foundList = (found: ReadableUploader[]) => found.map((u) => `<button type="button" class="found" data-td-found="${u.id}"><b>${esc(u.name)}</b>${u.device ? ` <span class="q">${esc(u.device)}</span>` : ''}${u.online ? ' <span class="text-sm text-success">● online</span>' : ''}</button>`).join('') || '<p class="q">None found.</p>';
@@ -1427,7 +1427,15 @@ function timingClick(btn: HTMLElement): boolean {
     arm();
   } else if (d.tdOtherb) { otherFor = d.tdOtherb; renderTiming(); document.getElementById('tdOther')?.focus(); return true; }
   else if (btn.hasAttribute('data-td-find')) { finding = !finding; findText = ''; renderTiming(); if (finding) document.getElementById('tdFind')?.focus(); return true; }
-  else if (d.tdFound) { extraUps.add(d.tdFound); finding = false; findText = ''; }
+  else if (btn.hasAttribute('data-td-pair')) {
+    uploadersUi.add(async (u) => {
+      await fetchUploaders();
+      if (uploaders?.some((x) => x.id === u.id)) { extraUps.add(u.id); note(`${u.name} added. Make it fire to choose its channels.`); }
+      else note(`${u.name} added, but this app's key can't read it yet. An operator can add it to the key under Connected apps in the ledger.`, true);
+      if (td || showSetup) renderTiming();
+    });
+    return true;
+  } else if (d.tdFound) { extraUps.add(d.tdFound); finding = false; findText = ''; }
   else if (d.tdMove && td?.pointId && ev) {
     // Between its new neighbours, in the order boats reach them.
     const pts = ev.points;

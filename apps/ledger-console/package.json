@@ -16,6 +16,7 @@
     "@apturo-timing/exact-time": "workspace:*",
     "@apturo-timing/ledger-client": "workspace:*",
     "@apturo-timing/race-sheet": "workspace:*",
+    "@apturo-timing/uploader-pages": "workspace:*",
     "@fontsource-variable/bricolage-grotesque": "^5.3.2",
     "@fontsource-variable/inter": "^5.3.2",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",

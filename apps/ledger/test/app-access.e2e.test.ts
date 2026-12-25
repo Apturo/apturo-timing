@@ -165,6 +165,22 @@ describe('an app looking after someone\'s uploaders', () => {
     expect((await as('', 'GET', `/v1/impulses/stream?access_token=${k}`)).status).toBe(403);
   });
 
+  it('shows on the person\'s account, where they can stop it', async () => {
+    await t.sql('delete from ledger.sign_in_tokens');
+    const { access_token: k } = await signIn(bea);
+    await signIn(bea, 'openid profile email'); // only knows who they are: not listed
+    const { access_token: theirs } = await signIn(cal);
+    const mine = await bea.call('GET', '/v1/console/app-access');
+    expect(mine.json).toEqual([{ clientId: app.id, name: expect.any(String), url: SLALOM, until: expect.any(String) }]);
+    // An app can't look at or change this for someone.
+    expect((await as(k, 'GET', '/v1/console/app-access')).status).toBe(403);
+    expect((await as(k, 'DELETE', `/v1/console/app-access/${app.id}`)).status).toBe(403);
+    expect((await bea.call('DELETE', `/v1/console/app-access/${app.id}`)).status).toBe(204);
+    expect((await as(k, 'GET', '/v1/uploaders')).status).toBe(401);
+    expect((await as(theirs, 'GET', '/v1/uploaders')).status).toBe(200);
+    expect((await bea.call('GET', '/v1/console/app-access')).json).toEqual([]);
+  });
+
   it('ends when the app gives it up, which only that app can do', async () => {
     const { access_token: k } = await signIn(bea);
     const revoke = (a: App, token = k) => fetch(`${t.url}/v1/oauth/revoke`, { method: 'POST', headers: basic(a), body: new URLSearchParams({ token }) });

@@ -37,6 +37,7 @@ import { MetricsController } from './common/metrics.controller.js';
 import { WakeController } from './wake.controller.js';
 import { OrganisationsController } from './organisations/organisations.controller.js';
 import { OrganisationsService } from './organisations/organisations.service.js';
+import { AppAccessController } from './account/app-access.controller.js';
 import { PersonalKeysController } from './account/personal-keys.controller.js';
 import { PersonalKeysService } from './account/personal-keys.service.js';
 import { ReadController, ReadKeysController } from './read/read.controller.js';
@@ -53,7 +54,7 @@ export class LedgerModule {
       module: LedgerModule,
       global: true,
       imports: [DbModule],
-      controllers: [HealthController, InfoController, AuthController, UploadersController, ImpulsesController, ConsoleController, InvitationsController, SitesController, OrganisationsController, PairingController, MetricsController, PersonalKeysController, McpController, WakeController, ReadController, ReadKeysController, OidcController],
+      controllers: [HealthController, InfoController, AuthController, UploadersController, ImpulsesController, ConsoleController, InvitationsController, SitesController, OrganisationsController, PairingController, MetricsController, PersonalKeysController, AppAccessController, McpController, WakeController, ReadController, ReadKeysController, OidcController],
       providers: [
         { provide: LEDGER_CONFIG, useValue: config },
         UploadersService, ImpulsesService, ImpulseHub, UploaderKeyGuard, AccessGuard, SiteAdminGuard, RateLimiter, RateLimitGuard,

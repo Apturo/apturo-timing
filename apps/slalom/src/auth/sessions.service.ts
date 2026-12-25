@@ -16,6 +16,8 @@ const FLOW_MS = 10 * 60_000;
 /** The ledger's sign-in settings are read again after this long, so an upgraded ledger is noticed. */
 const DISCOVERY_MS = 3_600_000;
 const GIVE_UP_AGAIN_MS = 40_000;
+/** Kept in place of the ledger's permission when signing in asked for it and didn't get it, so people aren't sent round to sign in again for nothing. */
+const NOT_GIVEN = '';
 
 const b64u = (b: Buffer) => b.toString('base64url');
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -127,7 +129,7 @@ export class SessionsService {
     const token = b64u(randomBytes(32));
     const days = this.config.SESSION_DAYS;
     const tokenHash = sha256(token);
-    const ledgerToken = tok.access_token && tok.scope?.split(' ').includes('uploaders') ? lock(tok.access_token, token, tokenHash) : null;
+    const ledgerToken = tok.access_token && tok.scope?.split(' ').includes('uploaders') ? lock(tok.access_token, token, tokenHash) : NOT_GIVEN;
     await this.db.insert(sessions).values({ personId: p!.id, tokenHash, ledgerToken, expiresAt: new Date(Date.now() + days * 86_400_000) });
     await this.db.delete(sessions).where(lt(sessions.expiresAt, new Date(Date.now() - 86_400_000)));
     return { cookie: `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${days * 86_400}${this.secure ? '; Secure' : ''}`, next: flow.next };
@@ -145,12 +147,20 @@ export class SessionsService {
 
   /** The ledger's permission to look after the uploaders of the person on this request, if this sign-in has one. */
   async ledgerToken(req: Request): Promise<string | null> {
+    const t = await this.uploaderAccess(req);
+    return typeof t === 'object' ? t.token : null;
+  }
+
+  /** That permission, or why there isn't one: signing in again would get it, or the ledger doesn't give it to this app. */
+  async uploaderAccess(req: Request): Promise<{ token: string } | 'sign-in' | 'not-given'> {
     const token = cookie(req.headers.cookie, SESSION_COOKIE);
-    if (!token) return null;
+    if (!token) return 'sign-in';
     const hash = sha256(token);
     const [row] = await this.db.select({ locked: sessions.ledgerToken }).from(sessions)
       .where(and(eq(sessions.tokenHash, hash), isNull(sessions.endedAt), gt(sessions.expiresAt, new Date())));
-    return row?.locked ? unlock(row.locked, token, hash) : null;
+    if (row?.locked === NOT_GIVEN) return 'not-given';
+    const open = row?.locked ? unlock(row.locked, token, hash) : null;
+    return open ? { token: open } : 'sign-in';
   }
 
   /** The ledger no longer accepts it: forget it, so the person is asked to sign in again. */

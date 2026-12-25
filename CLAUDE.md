@@ -9,7 +9,7 @@ An open-source timing system for canoe slalom and other timed sports, inspired b
 
 ## Layout
 - `apps/` deployable programs: `ledger`, `ledger-console`, `uploader`, `uploader-desktop`, `uploader-ios`, `uploader-android`, `slalom` (race control), `site-agent`, `penalty-entry`.
-- `packages/` shared libraries: `timy`, `alge-displays`, `exact-time`, `ledger-client`, `slalom-rules`, `auth`, `mail`.
+- `packages/` shared libraries: `timy`, `alge-displays`, `exact-time`, `ledger-client`, `slalom-rules`, `uploader-pages` (the Uploaders pages both web apps draw), `auth`, `mail`.
 - `tools/` `simulators`, `timy-probe`. `deploy/` hosting and Pi setups. `mockups/` clickable UI mock-ups. `docs/` design and hardware notes.
 - Each folder's README says what belongs there.
 

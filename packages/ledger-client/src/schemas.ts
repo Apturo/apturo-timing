@@ -381,6 +381,8 @@ export const ReadableSite = z.object({
     uploaderIds: z.array(z.string()),
     columns: z.array(ReadableColumn),
   })),
+  /** Uploaders whose admins say they're used here (setups may use others). */
+  linkedUploaderIds: z.array(z.string()).default([]),
 });
 export type ReadableSite = z.infer<typeof ReadableSite>;
 

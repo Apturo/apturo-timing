@@ -1,9 +1,12 @@
 import { randomBytes } from 'node:crypto';
+import { startTestLedger } from '@apturo-timing/ledger/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { lock, unlock } from '../src/auth/token-box.js';
 import { startTestSlalom } from '../src/testing.js';
 import { type Browser, type Network, startNetwork } from './network.js';
 
+/** An id nothing has. */
+const NOBODY = '00000000-0000-4000-8000-000000000000';
 let net: Network;
 let bea: Browser, cal: Browser;
 
@@ -58,6 +61,7 @@ describe('looking after uploaders from the slalom app', () => {
     const used = async () => Number((await net.ledger.sql('select count(*) n from console.site_uploaders where uploader_id = $1', [id])).rows[0].n);
     expect((await bea.api('PUT', `/v1/console/sites/${site}/uploaders/${id}`)).status).toBe(204);
     expect(await used()).toBe(1);
+    expect((await bea.api('GET', '/v1/info/sites')).json.find((s: any) => s.id === site).linkedUploaderIds).toEqual([id]);
     expect((await bea.api('DELETE', `/v1/console/sites/${site}/uploaders/${id}`)).status).toBe(204);
     expect(await used()).toBe(0);
   });
@@ -79,7 +83,7 @@ describe('looking after uploaders from the slalom app', () => {
     // One person's locked token moved onto another's sign-in is no use.
     const calHash = rows[1].token_hash, before = rows[1].ledger_token;
     await net.slalom.sql('update slalom.sessions set ledger_token = $1 where token_hash = $2', [rows[0].ledger_token, calHash]);
-    expect((await cal.api('GET', '/v1/uploaders')).json.signInAgain).toBe(true);
+    expect((await cal.api('PATCH', `/v1/uploaders/${NOBODY}`, { name: 'x' })).json.signInAgain).toBe(true);
     await net.slalom.sql('update slalom.sessions set ledger_token = $1 where token_hash = $2', [before, calHash]);
     expect((await cal.api('GET', '/v1/uploaders')).status).toBe(200);
   });
@@ -87,9 +91,20 @@ describe('looking after uploaders from the slalom app', () => {
   it('asks people who signed in before this, or whose permission ended, to sign in again', async () => {
     const dee = await net.person('Dee', 'dee@example.org');
     await net.ledger.sql(`delete from ledger.sign_in_tokens where user_id = (select id from auth.users where email = 'dee@example.org')`);
+    // They can still look: what the app's own key may read, theirs marked as theirs, nothing to change.
     for (let i = 0; i < 2; i++) {
-      const r = await dee.api('GET', '/v1/uploaders');
-      expect(r).toMatchObject({ status: 403, json: { signInAgain: true } });
+      const r = await dee.fetch(`${net.slalom.url}/v1/uploaders`);
+      expect(r.status).toBe(200);
+      expect(r.headers.get('x-uploaders-look-only')).toBe('sign-in');
+      const list = await r.json() as any[];
+      expect(list.length).toBeGreaterThan(0);
+      expect(list.every((u) => !u.canManage && !u.keys.length && !u.admins.length)).toBe(true);
+      const one = await dee.api('GET', `/v1/uploaders/${list[0].id}`);
+      expect(one.json).toMatchObject({ id: list[0].id, canManage: false });
+      expect((await dee.api('GET', '/v1/uploaders/fired')).status).toBe(200);
+      for (const [m, p, b] of [['PATCH', `/v1/uploaders/${list[0].id}`, { name: 'x' }], ['POST', '/v1/uploaders/pair', { code: 'ABCD-EFGH' }], ['GET', `/v1/uploaders/${list[0].id}/impulses`]] as const) {
+        expect(await dee.api(m, p, b)).toMatchObject({ status: 403, json: { signInAgain: true } });
+      }
     }
     expect((await dee.api('GET', '/v1/me')).json.person.name).toBe('Dee'); // still signed in for everything else
     expect((await dee.api('GET', '/v1/events')).status).toBe(200);
@@ -118,11 +133,48 @@ describe('looking after uploaders from the slalom app', () => {
     expect((await net.slalom.sql(`select count(*)::int n from slalom.sessions s join slalom.people p on p.id = s.person_id where p.name = 'Fay' and s.ended_at is null`)).rows[0].n).toBe(1);
   });
 
-  it('isn\'t offered in local mode, where nobody is signed in to the ledger', async () => {
-    const s = await startTestSlalom({ LEDGER_URL: net.ledgerUrl });
+  it('says when the ledger doesn\'t let the app change uploaders, instead of sending people to sign in again', async () => {
+    await net.ledger.sql('update ledger.read_keys set manage_uploaders = false');
     try {
-      expect((await fetch(`${s.url}/v1/uploaders`)).status).toBe(403);
+      const gus = await net.person('Gus', 'gus@example.org');
+      const r = await gus.fetch(`${net.slalom.url}/v1/uploaders`);
+      expect([r.status, r.headers.get('x-uploaders-look-only')]).toEqual([200, 'not-given']);
+      const no = await gus.api('POST', '/v1/uploaders/pair', { code: 'ABCD-EFGH' });
+      expect(no.status).toBe(403);
+      expect(no.json.signInAgain).toBeUndefined();
+      expect(no.json.message).toContain('Connected apps');
+    } finally { await net.ledger.sql('update ledger.read_keys set manage_uploaders = true'); }
+  });
+
+  it('only looks in local mode with an online ledger, where nobody is signed in to it', async () => {
+    const s = await startTestSlalom({ LEDGER_URL: net.ledgerUrl, LEDGER_KEY: net.slalom.config.LEDGER_KEY! });
+    const h = { 'x-actor': 'Ann', 'content-type': 'application/json' };
+    try {
+      const r = await fetch(`${s.url}/v1/uploaders`, { headers: h });
+      expect([r.status, r.headers.get('x-uploaders-look-only')]).toEqual([200, 'online-ledger']);
+      const [u] = await r.json() as any[];
+      const no = await fetch(`${s.url}/v1/uploaders/${u.id}`, { method: 'PATCH', headers: h, body: '{"name":"x"}' });
+      expect(no.status).toBe(403);
+      expect((await no.json() as any).message).toContain('Nobody is signed in');
     } finally { await s.close(); }
+  });
+
+  it('looks after a local ledger\'s uploaders in local mode, once a name is typed', async () => {
+    const ledger = await startTestLedger();
+    const s = await startTestSlalom({ LEDGER_URL: ledger.url });
+    const json = { 'content-type': 'application/json' };
+    try {
+      // Uploaders on the network register themselves.
+      await fetch(`${ledger.url}/v1/pairing`, { method: 'POST', headers: json, body: '{"name":"Shed"}' });
+      const r = await fetch(`${s.url}/v1/uploaders`);
+      expect([r.status, r.headers.get('x-uploaders-look-only')]).toEqual([200, null]);
+      const u = (await r.json() as any[]).find((x) => x.name === 'Shed');
+      expect(u.canManage).toBe(true);
+      const rename = (headers: Record<string, string>) => fetch(`${s.url}/v1/uploaders/${u.id}`, { method: 'PATCH', headers: { ...json, ...headers }, body: '{"name":"Timing shed"}' });
+      expect((await rename({})).status).toBe(400);
+      const ok = await rename({ 'x-actor': 'Ann' });
+      expect([ok.status, (await ok.json() as any).name]).toEqual([200, 'Timing shed']);
+    } finally { await s.close(); await ledger.close(); }
   });
 });
 

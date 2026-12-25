@@ -152,6 +152,7 @@ Anyone with an account can make a personal key and connect Claude, or another as
 | [`packages/mail`](../packages/mail) | Email by Amazon SES, SMTP, or to the log for development | Working |
 | [`packages/exact-time`](../packages/exact-time) | Time-of-day arithmetic at full precision, never rounded | Working |
 | [`packages/alge-displays`](../packages/alge-displays) | GAZ board and start clock message formats | Planned |
+| [`packages/uploader-pages`](../packages/uploader-pages) | The Uploaders pages, drawn by the ledger console and the slalom app | Working |
 | [`packages/slalom-rules`](../packages/slalom-rules) | Canoe slalom rules: penalties, totals, ranking, promotion | Planned |
 | [`tools/simulators`](../tools/simulators) | A pretend Timy on a network port, for working without hardware | Working |
 | [`tools/timy-probe`](../tools/timy-probe) | Connect to a real Timy and print what it sends | Planned |

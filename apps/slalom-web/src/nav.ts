@@ -11,8 +11,8 @@ export interface NavState {
   person: { name: string; email: string | null } | null;
   /** Local mode: the name changes are recorded against ('' until it's typed). */
   me: string;
-  /** The ledger's console, when this browser can open it (null: don't link to it). */
-  ledgerUrl: string | null;
+  /** How many of your uploaders need looking at (the red count beside Uploaders). */
+  problems: number;
 }
 
 const svg = (d: string) => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -20,8 +20,7 @@ const ICON = {
   races: svg('<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>'),
   events: svg('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
   paddlers: svg('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'),
-  ledger: svg('<circle cx="12" cy="14" r="8"/><path d="M12 14v-4M10 2h4"/>'),
-  out: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>',
+  uploaders: svg('<circle cx="12" cy="14" r="8"/><path d="M12 14v-4M10 2h4"/>'),
   signout: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'),
   menu: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
 };
@@ -34,24 +33,26 @@ function section(hash: string): string {
   const h = hash || '#/';
   if (h === '#/events' || h.startsWith('#/e/')) return 'events';
   if (h.startsWith('#/paddlers')) return 'paddlers';
+  if (h.startsWith('#/uploaders')) return 'uploaders';
   if (h === '#/' || h === '#' || h.startsWith('#/events/') || h.startsWith('#/preview/')) return 'races';
   return '';
 }
+
+/** "2", red, with what it means. */
+export const countHtml = (n: number) => (n ? `<span class="navcount" title="${n} of your uploaders need looking at">${n}<span class="sr-only"> need looking at</span></span>` : '');
 
 /** Whether the drop-down is open (kept across the page's redraws; a new page closes it). */
 let open = false;
 
 export function navHtml(s: NavState, compact: boolean, hash = location.hash): string {
   const on = section(hash);
-  const link = (key: string, href: string, label: string, icon: string) =>
-    `<a href="${href}" class="navi${on === key ? ' on' : ''}"${on === key ? ' aria-current="page"' : ''}>${icon}<span class="flex-1">${label}</span></a>`;
+  const link = (key: string, href: string, label: string, icon: string, extra = '') =>
+    `<a href="${href}" class="navi${on === key ? ' on' : ''}"${on === key ? ' aria-current="page"' : ''}>${icon}<span class="flex-1">${label}</span>${extra}</a>`;
   const group = (title: string, links: string) => `<div class="flex flex-col gap-0.5"><p class="navh">${title}</p>${links}</div>`;
   const racing = (s.mode === 'local' || s.person ? link('races', '#/', 'Your races', ICON.races) : '')
     + link('events', '#/events', 'Events', ICON.events)
     + (s.person ? link('paddlers', '#/paddlers', 'Your paddlers', ICON.paddlers) : '');
-  const ledger = s.ledgerUrl && (s.mode === 'local' || s.person)
-    ? group('Timing', `<a href="${esc(s.ledgerUrl)}" target="_blank" rel="noopener" class="navi" title="Uploaders, sites and their setups are kept in the Apturo ledger">${ICON.ledger}<span class="flex-1">Ledger</span>${ICON.out}</a>`)
-    : '';
+  const timing = s.mode === 'local' || s.person ? group('Timing', link('uploaders', '#/uploaders', 'Uploaders', ICON.uploaders, `<span id="upCount">${countHtml(s.problems)}</span>`)) : '';
   const avatar = (name: string) => `<span class="avatar" aria-hidden="true">${esc(initials(name))}</span>`;
   const who = s.mode === 'network'
     ? s.person
@@ -75,7 +76,7 @@ export function navHtml(s: NavState, compact: boolean, hash = location.hash): st
   </header>
   <aside id="sidebar" class="sidebar${open ? ' open' : ''}">
     ${compact ? '' : `<a href="#/" class="sidebrand">${mark('text-xl')}</a>`}
-    <nav aria-label="Apturo Slalom" class="flex flex-col gap-6 px-3 py-4">${group('Racing', racing)}${ledger}</nav>
+    <nav aria-label="Apturo Slalom" class="flex flex-col gap-6 px-3 py-4">${group('Racing', racing)}${timing}</nav>
     ${foot}
   </aside>
 </div>`;

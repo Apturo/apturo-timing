@@ -143,11 +143,3 @@ export function setProblems(n: number): void {
   const nav = document.getElementById('nav');
   if (nav && !nav.hidden) nav.innerHTML = navHtml(last, location.hash, document.body.dataset.layout === 'wide');
 }
-
-/**
- * An uploader of yours (you're one of its admins; anyone's in local mode) that needs looking at: online but can't reach its device, or
- * with impulses it never received (the last 12 hours). One that's simply switched off
- * between races isn't a problem.
- */
-export const needsLooking = (u: UploaderWithKeys, meId: string | null) =>
-  (meId ? u.admins.some((a) => a.id === meId) : u.canManage) && !!u.status && ((u.status.online && u.status.deviceConnected === false) || u.status.missed.length > 0);

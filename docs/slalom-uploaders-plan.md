@@ -1,6 +1,6 @@
 # Plan: uploaders and the clock check in the slalom app
 
-Status: agreed (2026-12-25). The Ledger link goes in step 4, before Sites moves. **Step 1 built** (PR #75). **Step 2 built** (the clock check; missed impulses come with the Uploaders pages in step 4, where they can be cleared). **Step 3 built** (the `uploaders` permission, and the slalom app's routes that use it; nothing on screen until step 4).
+Status: agreed (2026-12-25). The Ledger link goes in step 4, before Sites moves. **Step 1 built** (PR #75). **Step 2 built** (the clock check; missed impulses come with the Uploaders pages in step 4, where they can be cleared). **Step 3 built** (the `uploaders` permission, and the slalom app's routes that use it). **Step 4 built** (the shared Uploaders pages, Add an uploader in Setup, the Ledger link gone, and the apps that can change your uploaders on the ledger's Account page).
 
 ## The aim
 
@@ -53,7 +53,7 @@ Its key is read-only, and stays so. A key that could change uploaders for everyo
 - The slalom server keeps it encrypted and makes the calls. The browser never sees it. It's encrypted with a key made from the browser's sign-in cookie, which the server doesn't keep, so a copy of the database can't use it.
 - The ledger's rate limits and per-person limits apply to the person, not to the slalom server's address. Its audit log records the person, and that it came through the slalom app.
 
-People already signed in when this ships are asked to sign in again the first time they add or change an uploader, not before.
+People already signed in when this ships are asked to sign in again the first time they add or change an uploader, not before. Until then they see every uploader, read with the app's own key.
 
 ## The clock check
 

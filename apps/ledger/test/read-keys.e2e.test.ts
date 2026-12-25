@@ -146,10 +146,15 @@ describe('read-only keys (Connect a slalom app)', () => {
         ] },
         expect.objectContaining({ name: 'Two boxes', uploaderIds: [shed.id, finish.id] }),
       ],
+      linkedUploaderIds: [],
     }]);
     // A key for the shed only can't use a setup that needs the finish Timy too.
     const shedOnly = await newKey({ name: 'Shed sites', uploaderIds: [shed.id] });
     expect((await reader(shedOnly).readableSites())[0]!.configs.map((c) => c.name)).toEqual(['Wired shed']);
+    // The ones their admins say are used here, as far as the key may read.
+    await t.sql('insert into console.site_uploaders (site_id, uploader_id) values ($1, $2)', [site.id, finish.id]);
+    expect((await reader(readToken).readableSites())[0]!.linkedUploaderIds).toEqual([finish.id]);
+    expect((await reader(shedOnly).readableSites())[0]!.linkedUploaderIds).toEqual([]);
     // Uploaders say where they're used.
     expect((await reader(readToken).readableUploaders()).map((u) => [u.name, u.siteIds])).toEqual([['Finish Timy', [site.id]], ['Shed Timy', [site.id]]]);
   });

@@ -9,6 +9,7 @@
 @import "@fontsource-variable/jetbrains-mono";
 @import "./style.css" layer(legacy);
 @source "./";
+@source "../../../packages/uploader-pages/src";
 @source "../index.html";
 
 @custom-variant light (&:where(.light, .light *));
