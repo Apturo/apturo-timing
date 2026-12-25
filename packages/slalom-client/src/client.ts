@@ -46,6 +46,8 @@ export class SlalomClient {
   async events(): Promise<EventSummary[]> { return EventSummary.array().parse(await this.request('GET', '/v1/events')); }
   async createEvent(req: CreateEventRequest): Promise<EventDetail> { return EventDetail.parse(await this.request('POST', '/v1/events', req)); }
   async event(id: string): Promise<EventDetail> { return EventDetail.parse(await this.request('GET', `/v1/events/${id}`)); }
+  /** Delete a race and everything in it, for good (leads; not while a run is live). */
+  async removeEvent(id: string): Promise<void> { await this.request('DELETE', `/v1/events/${id}`); }
   async changeEvent(id: string, c: CellChange): Promise<EventSummary> { return EventSummary.parse(await this.request('PATCH', `/v1/events/${id}`, c)); }
   async setLive(id: string, setId: string | null, version: number): Promise<EventSummary> {
     return EventSummary.parse(await this.request('POST', `/v1/events/${id}/live`, { setId, version }));

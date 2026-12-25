@@ -62,6 +62,14 @@ export class RaceController {
     return this.race.changeEvent(id, this.who(req), c);
   }
 
+  @Delete('events/:id')
+  @LeadOnly('event', 'params.id')
+  @HttpCode(204)
+  async removeEvent(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string) {
+    this.who(req);
+    await this.race.removeEvent(id);
+  }
+
   @Post('events/:id/live')
   @EventOf('event', 'params.id')
   @HttpCode(200)

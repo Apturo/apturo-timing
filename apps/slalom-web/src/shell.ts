@@ -32,6 +32,23 @@ export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export const app = () => $('app');
 
+/**
+ * A dialog for deleting something for good: its red button only works once "delete" is typed.
+ * `ok` returns false to keep the dialog open.
+ */
+const DELETE_WORD = 'delete';
+export function askDelete(what: string, body: string, ok: () => Promise<boolean>): void {
+  const typed = (f: HTMLFormElement) => (f.elements.namedItem('word') as HTMLInputElement).value.trim().toLowerCase() === DELETE_WORD;
+  shell.dialog(`Delete ${what}?`, `${body}
+    <label class="f">Type ${DELETE_WORD} to confirm<input name="word" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`,
+  `Delete ${what}`, async (f) => (typed(f) ? ok() : false));
+  const f = $<HTMLFormElement>('dlgF');
+  const b = f.querySelector<HTMLButtonElement>('button[value=ok]')!;
+  b.className = 'danger';
+  b.disabled = true;
+  f.querySelector<HTMLInputElement>('input[name=word]')!.oninput = () => { b.disabled = !typed(f); };
+}
+
 /** "Sun, 7 March 2027" for a date (YYYY-MM-DD). */
 export function day(d: string | null, withYear = true): string {
   if (!d) return '';

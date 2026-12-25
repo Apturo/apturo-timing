@@ -6,7 +6,7 @@
  */
 import { type ClassRule, type EventDetail, type EventPage, SlalomError, type SlalomClass } from '@apturo-timing/slalom-client';
 import { CLASS_LIST, describeRule, templateFor } from '@apturo-timing/slalom-rules';
-import { $, app, dateIn, endOfDayIn, esc, pageUrl, shell, when } from './shell.js';
+import { $, app, askDelete, dateIn, endOfDayIn, esc, pageUrl, shell, when } from './shell.js';
 
 let d: EventDetail | null = null;
 let id = '';
@@ -65,7 +65,11 @@ function render(): void {
       <div class="flex items-center gap-3"><button class="on">Save</button><span class="q">Saved together. If someone else saved since you opened this, theirs is shown instead.</span></div>
     </form>
     ${classesHtml(d)}
+    <section class="panel flex flex-col gap-3"><h2 class="font-display text-xl font-semibold">Delete this race</h2>
+      <p class="q">For a practice, or a race made by mistake. Everything in it goes, for everyone, and it can't be undone.</p>
+      <div>${e.liveSetId ? '<p class="q">A run is live. Stop it on the run sheet first.</p>' : `<button id="delRace" class="danger">Delete ${esc(e.name)}…</button>`}</div></section>
   </div>`);
+  document.getElementById('delRace')?.addEventListener('click', () => void deleteRace());
   $('pageF').onsubmit = (ev) => { ev.preventDefault(); void save($<HTMLFormElement>('pageF'), p); };
   document.getElementById('pubB')?.addEventListener('click', () => void publish(true));
   document.getElementById('unpubB')?.addEventListener('click', () => shell.dialog('Take it off the events list?', '<p>The page goes back to being a draft: its link stops working for everyone but this race\'s people. Entries already made stay.</p>', 'Take it off', () => publish(false)));
@@ -91,6 +95,30 @@ async function save(f: HTMLFormElement, p: EventPage): Promise<void> {
     if (!(e instanceof SlalomError && e.status === 409)) return;
   }
   await load();
+}
+
+/** Say what goes, from the race as it is now, then delete it once "delete" is typed. */
+async function deleteRace(): Promise<void> {
+  let x: EventDetail, entered: number;
+  try {
+    x = await shell.api().event(id);
+    entered = (await shell.api().entries(id)).list.filter((n) => !n.withdrawnAt).length;
+  } catch (e) { if (!shell.signedOut(e)) shell.note(shell.errText(e), true); return; }
+  const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+  const timed = new Set(x.times.filter((t) => t.time).map((t) => t.runId)).size;
+  askDelete(x.event.name, `<p>This deletes <b>${esc(x.event.name)}</b> for everyone on it: ${n(x.sets.length, 'run')} with ${n(x.runs.length, 'boat')}${timed ? `, <b>${timed} with times</b>` : ''}, its penalties, its setup and its event page.</p>
+    ${entered ? `<p><b>${n(entered, 'entry', 'entries')} will be deleted.</b> Nobody is told, so let them know first.</p>` : ''}
+    <p><b>It can't be undone.</b></p>`, async () => {
+    try {
+      await shell.api().removeEvent(id);
+    } catch (e) {
+      if (!shell.signedOut(e)) shell.note(shell.errText(e), true);
+      return false;
+    }
+    shell.note(`${x.event.name} deleted.`);
+    location.hash = '#/';
+    return true;
+  });
 }
 
 async function publish(on: boolean): Promise<boolean> {
