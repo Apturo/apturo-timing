@@ -2,7 +2,7 @@ import { Impulse, LedgerError, readEventStream } from '@apturo-timing/ledger-cli
 import type { ActionInput } from './actions.js';
 import {
   ActionEntry, type AddPersonRequest, AddPersonResponse, type ConfigContent, ConfigVersion, CONSOLE_EVENTS, type CreateConfigRequest,
-  type CreatePersonalKeyRequest, type CreateReadKeyRequest, type CreateSiteRequest, EventDetail, NewPersonalKey, NewReadKey, PersonalKey, ReadKey, Invitation, EventImpulsesResponse, EventPeople, EventPerson, type EventRole, EventSummary, KeyedTimeResponse,
+  AppAccess, type CreatePersonalKeyRequest, type CreateReadKeyRequest, type CreateSiteRequest, EventDetail, NewPersonalKey, NewReadKey, PersonalKey, ReadKey, Invitation, EventImpulsesResponse, EventPeople, EventPerson, type EventRole, EventSummary, KeyedTimeResponse,
   LiveUploader, Organisation, OrganisationDetail, PostActionResponse, Site, SiteConfig, SiteDetail, SiteSummary, type UpdateEventRequest, type UpdateSiteRequest,
 } from './api.js';
 
@@ -180,6 +180,15 @@ export class ConsoleClient {
 
   async revokePersonalKey(id: string): Promise<void> {
     await this.request('DELETE', `~/keys/${id}`);
+  }
+
+  /** Apps you've signed in to that can look after your uploaders for you. */
+  async appAccess(): Promise<AppAccess[]> {
+    return AppAccess.array().parse(await this.request('GET', '~/app-access'));
+  }
+
+  async endAppAccess(clientId: string): Promise<void> {
+    await this.request('DELETE', `~/app-access/${encodeURIComponent(clientId)}`);
   }
 
   /** Read-only keys for apps such as the slalom app (operators only). */

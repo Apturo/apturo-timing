@@ -15,12 +15,13 @@ import {
 import { checkClocks, clockSecs, clockWords, type Impulse, isTestImpulse, LedgerClient, LedgerError, TEST_CHANNEL, type UploaderWithKeys } from '@apturo-timing/ledger-client';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { beepsOn, dueState, scheduleBeeps, schedMs, setBeeps, testBeep, todMs, untilMs, type Due } from './countdown.js';
-import { ago, initPlaces, isOnline, likelyFirst, missedText, plural, recentlyActive, statusHtml, watchFired } from './places.js';
+import { ago, isOnline, likelyFirst, missedText, needsLooking, plural, recentlyActive, statusHtml, watchFired } from '@apturo-timing/uploader-pages';
+import { initPlaces } from './places.js';
 import { legalLink, legalLinks, showLegal } from './legal.js';
 import { promoHtml, promotionReady } from './promotion.js';
 import { showArchived } from './archived.js';
 import { initDashboard } from './dashboard.js';
-import { layout, needsLooking, setProblems } from './shell.js';
+import { layout, setProblems } from './shell.js';
 
 // Dark by default (the design's); light when this computer is set to light, which reads
 // better outdoors in the sun.
@@ -32,7 +33,7 @@ import {
   type ActionEntry, type ActionInput, type AddPersonResponse, type LiveUploader, type SiteSummary, chanKey, channelColumnId, type EventPeople, type EventRole, type Column, ConsoleClient, type Crossing, effectiveColumns, type EventDetail, insertBySeq,
   atOf, boatsOnCourse, DAY_MICROS, eventGroup, type EventSummary, foldLog, type Invitation, todayIn, fromLedger, lastUndoable, type LiveConflict, liveSetId, StaleConflict, newRowsOnly, orderWarnings,
   ON_COURSE_WINDOW_MICROS, parseStartList, type PastedRow, nearestTo, probableTime, type Replay, delayFrom, moveRowActions, parseClock, parseMinutes, replay, type SchedChange, scheduleFrom, type Row, runLabels, setOf, type SheetColumn, type SheetImpulse,
-  type SheetState, span, swapped, Timeline, type PersonalKey, type ReadKey,
+  type SheetState, span, swapped, Timeline, type AppAccess, type PersonalKey, type ReadKey,
   endMarks, type EndMarks, keyedTime,
   type BibChange, copyCompetitors, type CopyOrder, elapsed, fillBibs, nextBib, parseBibList, parseFirstBib, renumber,
 } from '@apturo-timing/race-sheet';
@@ -503,9 +504,9 @@ const deviceOf = (ua: string | null) => {
 async function showAccount() {
   document.title = 'Account';
   const head = header('<p class="crumbs"><a href="#/">Dashboard</a></p><h1>Account</h1>');
-  let keys: Passkey[], sess: Session[], aiKeys: PersonalKey[];
+  let keys: Passkey[], sess: Session[], aiKeys: PersonalKey[], appsIn: AppAccess[];
   try {
-    [keys, sess, aiKeys] = await Promise.all([auth.passkeys(), auth.sessions(), api.personalKeys()]);
+    [keys, sess, aiKeys, appsIn] = await Promise.all([auth.passkeys(), auth.sessions(), api.personalKeys(), api.appAccess()]);
   } catch (e) {
     $('#app').innerHTML = head + `<p class="err">${esc(errText(e))}</p>`;
     return;
@@ -523,6 +524,11 @@ async function showAccount() {
   <table class="evlist acct"><thead><tr><th>Browser</th><th>Signed in</th><th>Last active</th><th></th></tr></thead><tbody>
   ${sess.map((x) => `<tr><td>${esc(deviceOf(x.userAgent))}</td><td>${when(x.createdAt)}</td><td>${when(x.lastSeenAt)}</td><td>${x.current ? '<span class="pill">this browser</span>' : `<button data-endsess="${esc(x.id)}">Sign out</button>`}</td></tr>`).join('')}
   </tbody></table>
+  ${appsIn.length ? `<h2 class="h2">Apps that can change your uploaders</h2>
+  <p class="q">You signed in to these with your Apturo account, so you can add and look after your uploaders there too. Nothing else here is open to them.</p>
+  <table class="evlist acct"><thead><tr><th>App</th><th>Until</th><th></th></tr></thead><tbody>
+  ${appsIn.map((a) => `<tr><td>${a.url ? `<a href="${esc(a.url)}">${esc(a.name)}</a>` : esc(a.name)}</td><td>${when(a.until)}, or you sign out there</td><td><button data-rmapp="${esc(a.clientId)}">Stop</button></td></tr>`).join('')}
+  </tbody></table>` : ''}
   <h2 class="h2">Keys for AI assistants</h2>
   <p class="q">A key lets Claude or another AI assistant (an MCP client) work with your events as you: make start lists from your spreadsheets, create events and read results. It can do only what you can, can't sign in here, and can't run a race. Its changes show your name and the key's, and can be undone on the race sheet.</p>
   ${aiKeys.length ? `<table class="evlist acct"><thead><tr><th>Name</th><th>Key</th><th>Access</th><th>Made</th><th>Last used</th><th></th></tr></thead><tbody>
@@ -2399,6 +2405,10 @@ document.addEventListener('click', (e) => {
   if (target.id === 'signin') { void signIn(); return; }
   if (target.id === 'addkey') { void addPasskey(); return; }
   if (target.dataset.copyfrom) { void copy(document.getElementById(target.dataset.copyfrom)?.textContent ?? '', 'it'); return; }
+  if (target.dataset.rmapp) {
+    void api.endAppAccess(target.dataset.rmapp).then(() => { toast('Stopped. It asks you to sign in again if you want to change uploaders there.'); void showAccount(); }, (x) => toast(errText(x)));
+    return;
+  }
   if (target.dataset.rmaik) {
     const id = target.dataset.rmaik, name = target.dataset.aikname ?? 'this key';
     ask(`Revoke ${name}?`, '<p>Any assistant using it stops working straight away. Changes it already made stay.</p>', 'Revoke', () =>

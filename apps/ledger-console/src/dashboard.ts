@@ -7,7 +7,7 @@
 import type { User } from '@apturo-timing/auth/api';
 import type { LedgerClient, UploaderWithKeys } from '@apturo-timing/ledger-client';
 import { type ConsoleClient, type EventSummary, eventGroup, type Invitation, type LiveUploader, type SiteSummary } from '@apturo-timing/race-sheet';
-import { ago, clearMissedBtn, clockText, isOnline, plural } from './places.js';
+import { ago, clearMissedBtn, clockText, isOnline, plural } from '@apturo-timing/uploader-pages';
 import { esc, ICON, range, statusTags, tag } from './ui.js';
 
 export interface DashboardContext {

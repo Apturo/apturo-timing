@@ -257,6 +257,9 @@ importers:
       '@apturo-timing/race-sheet':
         specifier: workspace:*
         version: link:../../packages/race-sheet
+      '@apturo-timing/uploader-pages':
+        specifier: workspace:*
+        version: link:../../packages/uploader-pages
       '@fontsource-variable/bricolage-grotesque':
         specifier: ^5.3.2
         version: 5.3.2
@@ -364,6 +367,9 @@ importers:
       '@apturo-timing/slalom-rules':
         specifier: workspace:*
         version: link:../../packages/slalom-rules
+      '@apturo-timing/uploader-pages':
+        specifier: workspace:*
+        version: link:../../packages/uploader-pages
       '@fontsource-variable/bricolage-grotesque':
         specifier: ^5.3.2
         version: 5.3.2
@@ -527,6 +533,12 @@ importers:
   packages/slalom-rules: {}
 
   packages/timy: {}
+
+  packages/uploader-pages:
+    dependencies:
+      '@apturo-timing/ledger-client':
+        specifier: workspace:*
+        version: link:../ledger-client
 
   tools/simulators:
     dependencies:

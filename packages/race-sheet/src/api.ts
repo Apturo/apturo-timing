@@ -368,6 +368,10 @@ export const PersonalKey = z.object({
 });
 export type PersonalKey = z.infer<typeof PersonalKey>;
 
+/** A connected app you've signed in to that can look after your uploaders for you, until you sign out of it or this time. */
+export const AppAccess = z.object({ clientId: z.string(), name: z.string(), url: z.string().nullable(), until: z.string() });
+export type AppAccess = z.infer<typeof AppAccess>;
+
 // ---------- read-only keys for apps (operators) ----------
 // "Connect a slalom app": a key that only reads impulses and uploaders.
 

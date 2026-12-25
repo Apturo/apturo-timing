@@ -111,7 +111,7 @@ export class ReadController {
   @Get('sites')
   async sites(@Req() req: ReadRequest): Promise<ReadableSite[]> {
     const limit = readLimit(req);
-    const [rows, configs] = await Promise.all([this.db.select().from(sites).orderBy(sql`lower(${sites.name})`), this.configs()]);
+    const [rows, configs, linked] = await Promise.all([this.db.select().from(sites).orderBy(sql`lower(${sites.name})`), this.configs(), this.db.select().from(siteUploaders)]);
     const readable = (c: { uploaderIds: string[] }) => !limit || c.uploaderIds.every((id) => limit.includes(id));
     return rows.map((s) => ({
       id: s.id, name: s.name, location: s.location, timeZone: s.timeZone,
@@ -119,6 +119,7 @@ export class ReadController {
         id: c.id, name: c.name, version: c.version, uploaderIds: c.uploaderIds,
         columns: c.columns.map((col) => ({ name: col.name, role: col.role, channels: col.channels.map((ch) => ({ uploaderId: ch.uploaderId, channel: ch.channel })) })),
       })),
+      linkedUploaderIds: linked.filter((l) => l.siteId === s.id && (!limit || limit.includes(l.uploaderId))).map((l) => l.uploaderId),
     }));
   }
 }

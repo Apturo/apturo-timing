@@ -277,6 +277,28 @@ export class OidcService {
     await this.db.delete(signInTokens).where(and(eq(signInTokens.hash, sha256(token)), eq(signInTokens.clientId, client.id)));
   }
 
+  /** The apps that can look after someone's uploaders for them just now (they signed in to them), and until when. */
+  async appsFor(userId: string): Promise<{ clientId: string; name: string; url: string; until: string }[]> {
+    const rows = await this.db.select().from(signInTokens).where(and(eq(signInTokens.userId, userId), gt(signInTokens.expiresAt, new Date())));
+    const until = new Map<string, Date>();
+    for (const t of rows) {
+      if (!t.scope.split(' ').includes('uploaders')) continue;
+      const app = await this.client(t.clientId);
+      if (!app?.uploaders || app.secretHash !== t.clientSecretHash) continue;
+      const was = until.get(t.clientId);
+      if (!was || was < t.expiresAt) until.set(t.clientId, t.expiresAt);
+    }
+    return Promise.all([...until].map(async ([clientId, at]) => {
+      const app = (await this.client(clientId))!;
+      return { clientId, name: app.name, url: new URL(app.redirectUri).origin, until: at.toISOString() };
+    }));
+  }
+
+  /** Someone takes back an app's access to their uploaders, on every browser they signed in to it with. */
+  async endAppFor(userId: string, clientId: string): Promise<void> {
+    await this.db.delete(signInTokens).where(and(eq(signInTokens.userId, userId), eq(signInTokens.clientId, clientId)));
+  }
+
   /**
    * Every app's access for someone ends for good: they were removed (even if they're restored
    * later), or they ended a sign-in, deleted a passkey or recovered their account, perhaps

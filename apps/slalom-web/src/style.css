@@ -9,6 +9,7 @@
 @import "@fontsource-variable/bricolage-grotesque";
 @import "@fontsource-variable/jetbrains-mono";
 @source "./";
+@source "../../../packages/uploader-pages/src";
 @source "../index.html";
 
 @custom-variant light (&:where(.light, .light *));
@@ -58,6 +59,9 @@
   --color-danger: var(--ap-danger);
   --color-amber: var(--ap-amber);
   --color-violet: var(--ap-violet);
+  --color-success-soft: var(--ap-success-soft);
+  --color-coach: var(--ap-violet);
+  --color-coach-soft: var(--ap-violet-soft);
   --color-blue: var(--ap-blue);
   --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
   --font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", sans-serif;
@@ -379,3 +383,55 @@ button.link:hover { color: var(--ap-danger); }
 }
 ol.entered { list-style: decimal; padding-left: 1.6em; columns: 2 16em; }
 ol.entered li { break-inside: avoid; }
+
+/* The nav's red count beside Uploaders. */
+.navcount { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--ap-danger-soft); color: var(--ap-danger); }
+
+/*
+ * The Uploaders pages, shared with the ledger console (packages/uploader-pages): the console's
+ * names for things, looking as they do there.
+ */
+.uppages h1 { font: 600 28px/1.15 var(--font-display); letter-spacing: -.02em; margin: 0 0 12px; }
+.uppages .crumbs { margin: 0 0 4px; font-size: 13px; color: var(--ap-ink-muted); }
+.uppages .lead { margin: 0 0 16px; max-width: 70ch; }
+.uppages .h2, .uppages .t-section { font: 600 20px/26px var(--font-display); letter-spacing: -.01em; }
+.uppages .h2 { margin: 24px 0 10px; }
+.uppages .panel, .uppages .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-bottom: 12px; padding: 12px 16px; }
+.uppages .banner { border: 1px solid var(--ap-amber); border-radius: 12px; background: var(--ap-amber-soft); }
+.uppages .grp, .uppages .form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.uppages .form { max-width: 100%; }
+.uppages .search { width: 26em; max-width: 100%; }
+.uppages input.code { text-transform: uppercase; }
+.uppages input.code::placeholder { text-transform: none; }
+.uppages .warnt, .uppages .err { color: var(--ap-danger); }
+.uppages .pill { border-radius: 999px; font-weight: 500; }
+.uppages .pill.ok { background: var(--ap-success-soft); color: var(--ap-success); }
+.uppages .pill.off { background: var(--ap-bg-300); }
+.uppages .fired { color: var(--ap-success); }
+.uppages button.linkish { min-height: 24px; padding: 0; border: 0; background: none; color: var(--ap-ink-muted); font-size: 13px; text-decoration: underline; }
+.uppages .chip .x { min-height: 24px; min-width: 24px; padding: 0; border: 0; background: none; color: var(--ap-ink-muted); font-size: 16px; line-height: 1; }
+.uppages .chip .x:hover { color: var(--ap-danger); }
+.uppages .card, .uppages .evlist { border: 1px solid var(--ap-line-100); border-radius: 12px; background: var(--ap-bg-100); }
+.uppages table.evlist, .uppages .dt { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.uppages .evlist.empty { padding: 24px 16px; color: var(--ap-ink-muted); }
+.uppages .evlist th, .uppages .evlist td, .uppages .dt th, .uppages .dt td { padding: 12px 16px; text-align: left; vertical-align: middle; }
+.uppages .evlist thead th, .uppages .dt thead th { font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ap-ink-subtle); }
+.uppages .evlist tbody tr + tr td, .uppages .evlist thead + tbody td, .uppages .dt tbody td { border-top: 1px solid var(--ap-line-100); }
+.uppages .evlist td a { font-weight: 600; }
+.uppages .dt-sticky thead th { position: sticky; top: 0; z-index: 1; background: var(--ap-bg-100); }
+.uppages .tag { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.uppages .field { height: 36px; border-radius: 8px; }
+.uppages .hitrow td, .uppages tr.newimp td { animation: uphit 2.5s ease-out; }
+@keyframes uphit { 0% { background: var(--ap-success-soft); } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .uppages .hitrow td { animation: none; background: var(--ap-success-soft); } .uppages tr.newimp td { animation: none; } }
+/* On phones each uploader is a block, not a row of a table wider than the screen. */
+@media (max-width: 640px) {
+  .uppages .evlist thead { display: none; }
+  .uppages .evlist, .uppages .evlist tbody, .uppages .evlist tr, .uppages .evlist td { display: block; }
+  .uppages .evlist td { padding: 2px 16px; }
+  .uppages .evlist td:first-child { padding-top: 12px; } .uppages .evlist td:last-child { padding-bottom: 12px; }
+  .uppages .evlist td:empty { display: none; }
+  .uppages .evlist tbody tr td + td { border-top: 0; }
+  .uppages .form input, .uppages .form select, .uppages .form button { width: 100% !important; min-width: 0 !important; }
+  .uppages .form { width: 100%; }
+}
