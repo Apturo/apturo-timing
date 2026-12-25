@@ -12,10 +12,10 @@ import { formatSeconds, formatTimeOfDay, MAX_DECIMALS, tryParseTimeOfDay } from 
 import {
   type AuditEntry, AuthClient, AuthError, type Invite, type LinkCheck, type LinkSent, type Passkey, type Session, type SiteUser, type User,
 } from '@apturo-timing/auth/api';
-import { type Impulse, isTestImpulse, LedgerClient, LedgerError, TEST_CHANNEL, type UploaderWithKeys } from '@apturo-timing/ledger-client';
+import { checkClocks, clockSecs, clockWords, type Impulse, isTestImpulse, LedgerClient, LedgerError, TEST_CHANNEL, type UploaderWithKeys } from '@apturo-timing/ledger-client';
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { beepsOn, dueState, scheduleBeeps, schedMs, setBeeps, testBeep, todMs, untilMs, type Due } from './countdown.js';
-import { ago, clockText, initPlaces, isOnline, likelyFirst, missedText, plural, recentlyActive, secs, statusHtml, watchFired } from './places.js';
+import { ago, initPlaces, isOnline, likelyFirst, missedText, plural, recentlyActive, statusHtml, watchFired } from './places.js';
 import { legalLink, legalLinks, showLegal } from './legal.js';
 import { promoHtml, promotionReady } from './promotion.js';
 import { showArchived } from './archived.js';
@@ -1612,8 +1612,6 @@ function readyShown(e: Ev): boolean {
 }
 /** How long ago a beam test still counts. */
 const BEAM_TEST_MS = 3 * 3600_000;
-/** Clocks further apart than this get a "sync the clocks". The check itself is only good to a few ms. */
-const CLOCKS_AGREE_MS = 50;
 
 /**
  * Before racing: each uploader online and reaching its device, their clocks
@@ -1641,17 +1639,18 @@ function readyHtml(e: Ev): string {
     const l = e.liveOn.find((x) => x.uploaderId === u.id && x.eventId !== e.id);
     if (l) items.push({ ok: null, html: `${n} is also live on ${esc(l.eventName)}${l.lead ? ` (${esc(l.lead)})` : ''}. Both events get its times; check it's the one in front of you (Identify, under Uploaders).` });
   }
-  // Clocks: each against the first one with a clock reading.
-  const clocked = ups.filter((u) => u.status?.online && u.status.clockOffsetMs !== null);
-  const ref = clocked[0];
-  for (const u of clocked.slice(1)) {
-    const d = u.status!.clockOffsetMs! - ref!.status!.clockOffsetMs!;
-    items.push(Math.abs(d) <= CLOCKS_AGREE_MS
-      ? { ok: true, html: `<b>${esc(ref!.name)}</b> and <b>${esc(u.name)}</b> clocks agree within ${secs(Math.max(Math.abs(d), 10))}.` }
-      : { ok: false, html: `<b>${esc(u.name)}</b> is ${secs(d)} ${d < 0 ? 'behind' : 'ahead of'} <b>${esc(ref!.name)}</b>: sync the clocks before racing.` });
+  // Clocks: the two furthest apart must agree, or run times between them are wrong.
+  const clocks = checkClocks(ups.map((u) => ({ id: u.id, name: u.name, online: !!u.status?.online, clockOffsetMs: u.status?.clockOffsetMs ?? null })));
+  if (clocks.apart) {
+    const { ahead, behind, ms } = clocks.apart;
+    const names = clocks.compared.map((u) => `<b>${esc(u.name)}</b>`);
+    items.push(clocks.agree
+      ? { ok: true, html: `${names.slice(0, -1).join(', ')} and ${names.at(-1)} clocks agree within ${clockSecs(Math.max(ms, 10))}.` }
+      : { ok: false, html: `<b>${esc(ahead.name)}</b> is ${clockSecs(ms)} ahead of <b>${esc(behind.name)}</b>: sync the clocks before racing.` });
   }
-  if (clocked.length === 1 && Math.abs(ref!.status!.clockOffsetMs!) > 1000) {
-    items.push({ ok: null, html: `<b>${esc(ref!.name)}</b>'s clock is ${esc(clockText(ref!) ?? '')}. Run times are fine; sync it if the time of day matters.` });
+  const only = clocks.compared.length === 1 ? clocks.compared[0]! : null;
+  if (only && Math.abs(only.clockOffsetMs!) > 1000) {
+    items.push({ ok: null, html: `<b>${esc(only.name)}</b>'s clock is ${esc(clockWords(only.clockOffsetMs!))}. Run times are fine; sync it if the time of day matters.` });
   }
   for (const u of ups.filter((x) => x.status?.online && x.status.deviceConnected !== false && x.status.clockOffsetMs === null)) {
     items.push({ ok: null, html: `<b>${esc(u.name)}</b>: no clock check, because its device isn't sending its clock.` });

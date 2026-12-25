@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { users } from '@apturo-timing/auth/schema';
-import { type DeletedAccounts, ONLINE_WITHIN_MS, type ReadableSite, type ReadableUploader, type UploaderChannels } from '@apturo-timing/ledger-client';
+import { type DeletedAccounts, type ReadableSite, type ReadableUploader, type UploaderChannels } from '@apturo-timing/ledger-client';
 import { CreateReadKeyRequest, type NewReadKey, type ReadKey } from '@apturo-timing/race-sheet';
 import { and, asc, eq, gt, inArray, isNotNull, isNull, max, sql } from 'drizzle-orm';
 import type { z } from 'zod';
@@ -8,6 +8,7 @@ import { type AuthedRequest, SiteAdminGuard } from '../auth/guards.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { DB, type Db } from '../db/db.module.js';
 import { impulses, siteConfigs, siteConfigVersions, sites, siteUploaders, uploaderAdmins, uploaders, uploaderStatus } from '../db/schema.js';
+import { toStatus } from '../uploaders/uploaders.service.js';
 import { ReadKeysService } from './read-keys.service.js';
 import { ReadGuard, type ReadRequest, readLimit } from './read.guard.js';
 
@@ -86,18 +87,22 @@ export class ReadController {
       person
         ? this.db.select({ uploaderId: uploaderAdmins.uploaderId }).from(uploaderAdmins).where(eq(uploaderAdmins.userId, person))
         : Promise.resolve([] as { uploaderId: string }[]),
-      this.db.select({ uploaderId: uploaderStatus.uploaderId, at: uploaderStatus.checkedInAt }).from(uploaderStatus).where(inArray(uploaderStatus.uploaderId, ids)),
+      this.db.select().from(uploaderStatus).where(inArray(uploaderStatus.uploaderId, ids)),
     ]);
     const now = Date.now();
     const sitesOf = (id: string) => [...new Set([
       ...linked.filter((l) => l.uploaderId === id).map((l) => l.siteId),
       ...configs.filter((c) => c.uploaderIds.includes(id)).map((c) => c.siteId),
     ])];
+    const statusOf = new Map(status.map((s) => [s.uploaderId, toStatus(s, now)]));
     return rows.map((u) => ({
       id: u.id, name: u.name, kind: u.kind, description: u.description, device: u.device,
       lastImpulseAt: last.find((l) => l.uploaderId === u.id)?.at?.toISOString() ?? null,
       siteIds: sitesOf(u.id),
-      online: status.some((s) => s.uploaderId === u.id && now - s.at.getTime() < ONLINE_WITHIN_MS),
+      online: statusOf.get(u.id)?.online ?? false,
+      checkedInAt: statusOf.get(u.id)?.checkedInAt ?? null,
+      deviceConnected: statusOf.get(u.id)?.deviceConnected ?? null,
+      clockOffsetMs: statusOf.get(u.id)?.clockOffsetMs ?? null,
       ...(person ? { yours: kept.some((k) => k.uploaderId === u.id) } : {}),
     }));
   }

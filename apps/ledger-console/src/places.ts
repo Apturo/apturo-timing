@@ -6,7 +6,7 @@
  * for finding a club's uploaders; network mode).
  */
 import type { User } from '@apturo-timing/auth/api';
-import { type Fired, type Impulse, isTestImpulse, type LedgerClient, type NewUploaderKey, TEST_CHANNEL, type UploaderWithKeys } from '@apturo-timing/ledger-client';
+import { clockWords, type Fired, type Impulse, isTestImpulse, type LedgerClient, type NewUploaderKey, TEST_CHANNEL, type UploaderWithKeys } from '@apturo-timing/ledger-client';
 import {
   type Column, type ConsoleClient, type EventSummary, type LiveUploader, type Organisation, type Role, type SiteConfig, type SiteDetail, type SiteSummary, todayIn,
 } from '@apturo-timing/race-sheet';
@@ -54,17 +54,10 @@ export const recentlyActive = (u: { lastImpulseAt: string | null }, ms = 120_000
 /** Checked in within the last 90 seconds (or, for an uploader too old to check in, fired in the last two minutes). */
 export const isOnline = (u: UploaderWithKeys) => (u.status ? u.status.online : recentlyActive(u));
 
-/** A clock difference in seconds, for people: "0.01 s", "2.3 s". */
-export function secs(ms: number): string {
-  const a = Math.abs(ms) / 1000;
-  return a < 0.01 ? '0.01 s' : a < 10 ? `${a.toFixed(2)} s` : a < 120 ? `${a.toFixed(1)} s` : `${Math.round(a / 60)} min`;
-}
-
 /** How a device's clock compares with real time (the ledger's clock), or null if unknown. */
 export function clockText(u: UploaderWithKeys): string | null {
   const ms = u.status?.clockOffsetMs;
-  if (ms === null || ms === undefined) return null;
-  return Math.abs(ms) < 10 ? 'within 0.01 s of real time' : `${secs(ms)} ${ms < 0 ? 'behind' : 'ahead of'} real time`;
+  return ms === null || ms === undefined ? null : clockWords(ms);
 }
 
 /**

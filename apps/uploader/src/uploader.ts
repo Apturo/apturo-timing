@@ -5,6 +5,7 @@ import path from 'node:path';
 import { Channel, type ImpulseInput, LedgerClient, LedgerError, type PostStatus, SIMULATED_FLAG, TEST_CHANNEL, TEST_FLAG } from '@apturo-timing/ledger-client';
 import { channelName, impulseFlags, type TimyLine } from '@apturo-timing/timy';
 import { parseTimyAddress, type UploaderConfig } from './config.js';
+import { ComputerClock } from './computer-clock.js';
 import { DiskQueue } from './disk-queue.js';
 import { gapText, type NumberGap, NumberWatch } from './number-watch.js';
 import { TimyLink } from './timy-link.js';
@@ -117,6 +118,7 @@ export class Uploader {
   private numbers!: NumberWatch;
   private link!: TimyLink;
   private client: LedgerClient | null = null;
+  private readonly computerClock = new ComputerClock();
   private running = false;
   private loops: Promise<void>[] = [];
   private statusTimer: NodeJS.Timeout | null = null;
@@ -282,7 +284,8 @@ export class Uploader {
   /** Tell the ledger this uploader is alive, whether the Timy is connected, and how its clock compares. */
   async checkIn(): Promise<void> {
     if (!this.client) return;
-    const sent = Date.now();
+    const now = () => ({ wall: Date.now(), steady: performance.now() });
+    const sent = now();
     const r = await this.client.checkIn({
       deviceConnected: this.stats.timyConnected,
       clockOffsetMs: this.stats.clockOffsetMs,
@@ -291,12 +294,15 @@ export class Uploader {
       software: this.options.software ?? SOFTWARE,
       missed: this.numbers.recent(),
     });
-    const back = Date.now();
-    // The ledger's clock was read about halfway through the round trip.
-    this.stats.computerOffsetMs = Math.round((sent + back) / 2 - Date.parse(r.serverTime));
+    const back = now();
+    this.computerClock.add(sent, back, Date.parse(r.serverTime));
+    const first = this.stats.computerOffsetMs === null;
+    this.stats.computerOffsetMs = this.computerClock.offsetMs;
+    // The ledger can't tell how the device's clock compares until it knows this: don't leave it for 30 s.
+    if (first && this.stats.computerOffsetMs !== null) this.nudge();
     if (this.stats.uploaderName !== r.uploader.name) this.log(`Checked in with the ledger as "${r.uploader.name}"`);
     this.stats.uploaderName = r.uploader.name;
-    this.stats.lastCheckIn = new Date(back).toISOString();
+    this.stats.lastCheckIn = new Date(back.wall).toISOString();
     this.stats.lastLedgerContact = this.stats.lastCheckIn;
     this.stats.keyRefused = false;
     this.stats.missed = this.numbers.recent();
