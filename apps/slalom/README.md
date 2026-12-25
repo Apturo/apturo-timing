@@ -42,7 +42,7 @@ In network mode people sign in with their **Apturo account**: their account on t
 
 Every race can have a **public page**, one link (and QR code) for its whole life: its details, then entries, the start list and results as they happen. Its leads write it under **Event page** (`#/events/<id>/page`):
 
-- **Details:** name, first and last day, time zone, venue and map link, about, programme, fees and how to pay, what to bring, and contact. They're saved together, under the event's version, so a lead's save never quietly overwrites another's: the second save is refused and shows what's there now.
+- **Details:** name, first and last day, time zone, venue and map link, about, programme, fees and how to pay, and contact. They're saved together, under the event's version, so a lead's save never quietly overwrites another's: the second save is refused and shows what's there now.
 - **Entries:** whether paddlers enter online, and the day entries close (two weeks before by default, at the end of that day where the event is held). **Hide names** is for a junior race, say: the public page then shows how many have entered each class, and only bibs, clubs and classes on the start list and results.
 - **Classes:** ready-made ICF and national classes ([`packages/slalom-rules`](../../packages/slalom-rules)) know who can enter them; a class pasted in a start list with a ready-made name gets its rule too. Leads can add their own, with a boat, who it's for, age limits counted by the year or on the day, and a limit on numbers.
 - **Publish** puts it on the public events list (`#/events`) at a short address (`#/e/<slug>`, made from the name and year). It needs a date and a venue. Until then it's a draft that only the event's people can preview (`#/preview/<id>`).

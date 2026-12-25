@@ -28,7 +28,7 @@ const refused = async (p: Promise<unknown>): Promise<SlalomError> => {
 
 const details = (over: Partial<EventPageRequest> & { version: number }): EventPageRequest => ({
   name: 'Mangahao Club Race', date: '2027-03-07', timeZone: 'Pacific/Auckland', venue: 'Mangahao Power Station', mapUrl: 'https://maps.example.org/mangahao',
-  description: 'A friendly club race.\nAll welcome.', programme: '9:00 briefing\n10:00 first start', fees: '$20, pay on the day', bring: 'Your own boat', contact: 'Ann, 021 000 000',
+  description: 'A friendly club race.\nAll welcome.', programme: '9:00 briefing\n10:00 first start', fees: '$20, pay on the day', contact: 'Ann, 021 000 000',
   ...over,
 });
 
@@ -50,7 +50,11 @@ describe('the event page', () => {
   it('saves the details together, suggests a closing date, and refuses a save over someone else\'s', async () => {
     const d = await ann.createEvent({ name: 'Mangahao', date: '2027-03-07', timeZone: 'Pacific/Auckland' });
     expect(d.page).toMatchObject({ venue: '', publishedAt: null, entriesCloseAt: null, hideNames: false, suggestedClose: '2027-02-21T10:59:59.000Z' });
+    // "What to bring" was taken off the page: anything typed there before isn't shown, or lost by a save.
+    await s.sql(`update slalom.events set bring = 'Your own boat' where id = $1`, [d.event.id]);
+    expect(d.page).not.toHaveProperty('bring');
     const p = await ann.setEventPage(d.event.id, details({ version: d.page!.version, entriesCloseAt: d.page!.suggestedClose }));
+    expect((await s.sql('select bring from slalom.events where id = $1', [d.event.id])).rows[0].bring).toBe('Your own boat');
     expect(p).toMatchObject({ name: 'Mangahao Club Race', venue: 'Mangahao Power Station', entriesCloseAt: '2027-02-21T10:59:59.000Z', version: d.page!.version + 1 });
     // Saving the same again is fine; Bob saving over Ann's change with the old version isn't.
     await ann.setEventPage(d.event.id, details({ version: d.page!.version, entriesCloseAt: d.page!.suggestedClose }));
