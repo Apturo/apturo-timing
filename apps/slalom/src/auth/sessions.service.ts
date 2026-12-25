@@ -7,10 +7,13 @@ import type { Person } from '../common/actor.js';
 import { SLALOM_CONFIG, type SlalomConfig } from '../config.js';
 import { DB, type Db } from '../db/db.module.js';
 import { people, sessions, signInFlows } from '../db/schema.js';
+import { lock, unlock } from './token-box.js';
 
 export const SESSION_COOKIE = 'apturo_slalom';
 export const FLOW_COOKIE = 'apturo_slalom_signin';
 const FLOW_MS = 10 * 60_000;
+/** The ledger's sign-in settings are read again after this long, so an upgraded ledger is noticed. */
+const DISCOVERY_MS = 3_600_000;
 
 const b64u = (b: Buffer) => b.toString('base64url');
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -29,7 +32,7 @@ export function cookie(header: string | undefined, name: string): string | null 
 /** Why signing in didn't work, in words for the person. */
 export class SignInProblem extends Error {}
 
-interface Discovery { issuer: string; authorization_endpoint: string; token_endpoint: string; jwks_uri: string }
+interface Discovery { issuer: string; authorization_endpoint: string; token_endpoint: string; jwks_uri: string; revocation_endpoint?: string; scopes_supported?: string[] }
 
 /**
  * Sign in with Apturo (network mode): the app is an OpenID Connect client of its ledger. It
@@ -37,11 +40,15 @@ interface Discovery { issuer: string; authorization_endpoint: string; token_endp
  * short-lived cookie, and a nonce; swaps the code at the token endpoint with its read key as the
  * secret; checks the ID token's signature, issuer, audience and nonce; then keeps its own
  * session (a cookie whose token is only stored as a hash).
+ *
+ * It also asks to look after the person's uploaders for them (the `uploaders` scope, where the
+ * ledger has it), and keeps that permission locked with the cookie (token-box.ts).
  */
 @Injectable()
 export class SessionsService {
   private readonly log = new Logger('SignIn');
   private discovered?: Promise<{ d: Discovery; keys: JWTVerifyGetKey }>;
+  private discoveredAt = 0;
 
   constructor(@Inject(DB) private readonly db: Db, @Inject(SLALOM_CONFIG) private readonly config: SlalomConfig) {}
 
@@ -54,6 +61,8 @@ export class SessionsService {
   }
 
   private discovery() {
+    if (Date.now() - this.discoveredAt > DISCOVERY_MS) this.discovered = undefined;
+    if (!this.discovered) this.discoveredAt = Date.now();
     this.discovered ??= (async () => {
       const r = await fetch(`${this.config.LEDGER_URL}/v1/oauth/.well-known/openid-configuration`, { signal: AbortSignal.timeout(10_000) });
       if (!r.ok) throw new SignInProblem(r.status === 404 ? 'The ledger doesn\'t offer Sign in with Apturo: it must be in network mode.' : `The ledger answered ${r.status}.`);
@@ -72,7 +81,8 @@ export class SessionsService {
     await this.db.delete(signInFlows).where(lt(signInFlows.createdAt, new Date(Date.now() - FLOW_MS)));
     const u = new URL(d.authorization_endpoint);
     u.search = new URLSearchParams({
-      response_type: 'code', client_id: this.config.SIGN_IN_CLIENT_ID!, redirect_uri: this.callbackUrl, scope: 'openid profile email',
+      response_type: 'code', client_id: this.config.SIGN_IN_CLIENT_ID!, redirect_uri: this.callbackUrl,
+      scope: `openid profile email${d.scopes_supported?.includes('uploaders') ? ' uploaders' : ''}`,
       state, nonce, code_challenge: b64u(createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256',
     }).toString();
     return { url: u.toString(), cookie: `${FLOW_COOKIE}=${state}; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=600${this.secure ? '; Secure' : ''}` };
@@ -93,14 +103,11 @@ export class SessionsService {
     if (!code) throw new SignInProblem('The ledger didn\'t send a code.');
     const r = await fetch(d.token_endpoint, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/x-www-form-urlencoded',
-        authorization: `Basic ${Buffer.from(`${encodeURIComponent(this.config.SIGN_IN_CLIENT_ID!)}:${encodeURIComponent(this.config.LEDGER_KEY!)}`).toString('base64')}`,
-      },
+      headers: this.clientHeaders(),
       body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: this.callbackUrl, code_verifier: flow.verifier }),
       signal: AbortSignal.timeout(10_000),
     });
-    const tok = await r.json().catch(() => ({})) as { id_token?: string; error?: string; error_description?: string };
+    const tok = await r.json().catch(() => ({})) as { id_token?: string; access_token?: string; scope?: string; error?: string; error_description?: string };
     if (!r.ok || !tok.id_token) {
       this.log.warn(`Token endpoint answered ${r.status}: ${tok.error ?? ''} ${tok.error_description ?? ''}`);
       throw new SignInProblem(r.status === 401
@@ -117,7 +124,9 @@ export class SessionsService {
       .onConflictDoUpdate({ target: people.ledgerSub, set: { name, email, operator, lastSignInAt: new Date() } }).returning();
     const token = b64u(randomBytes(32));
     const days = this.config.SESSION_DAYS;
-    await this.db.insert(sessions).values({ personId: p!.id, tokenHash: sha256(token), expiresAt: new Date(Date.now() + days * 86_400_000) });
+    const tokenHash = sha256(token);
+    const ledgerToken = tok.access_token && tok.scope?.split(' ').includes('uploaders') ? lock(tok.access_token, token, tokenHash) : null;
+    await this.db.insert(sessions).values({ personId: p!.id, tokenHash, ledgerToken, expiresAt: new Date(Date.now() + days * 86_400_000) });
     await this.db.delete(sessions).where(lt(sessions.expiresAt, new Date(Date.now() - 86_400_000)));
     return { cookie: `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${days * 86_400}${this.secure ? '; Secure' : ''}`, next: flow.next };
   }
@@ -132,8 +141,51 @@ export class SessionsService {
     return { person: { id: row.p.id, name: row.p.name, email: row.p.email, operator: row.p.operator }, sessionId: row.s.id };
   }
 
-  async end(sessionId: string): Promise<void> {
-    await this.db.update(sessions).set({ endedAt: new Date() }).where(eq(sessions.id, sessionId));
+  /** The ledger's permission to look after the uploaders of the person on this request, if this sign-in has one. */
+  async ledgerToken(req: Request): Promise<string | null> {
+    const token = cookie(req.headers.cookie, SESSION_COOKIE);
+    if (!token) return null;
+    const hash = sha256(token);
+    const [row] = await this.db.select({ locked: sessions.ledgerToken }).from(sessions)
+      .where(and(eq(sessions.tokenHash, hash), isNull(sessions.endedAt), gt(sessions.expiresAt, new Date())));
+    return row?.locked ? unlock(row.locked, token, hash) : null;
+  }
+
+  /** The ledger no longer accepts it: forget it, so the person is asked to sign in again. */
+  async forgetLedgerToken(req: Request): Promise<void> {
+    const token = cookie(req.headers.cookie, SESSION_COOKIE);
+    if (token) await this.db.update(sessions).set({ ledgerToken: null }).where(eq(sessions.tokenHash, sha256(token)));
+  }
+
+  /** Sign out: this app forgets its permission from the ledger, and tells the ledger to end it. */
+  async end(req: Request): Promise<void> {
+    const s = await this.fromRequest(req);
+    if (!s) return;
+    const permission = await this.ledgerToken(req);
+    await this.db.update(sessions).set({ endedAt: new Date(), ledgerToken: null }).where(eq(sessions.id, s.sessionId));
+    if (permission) void this.giveUp(permission);
+  }
+
+  /** Nobody waits for this: the app has already forgotten the token, and it runs out by itself. */
+  private async giveUp(accessToken: string): Promise<void> {
+    try {
+      const { d } = await this.discovery();
+      if (!d.revocation_endpoint) return;
+      const r = await fetch(d.revocation_endpoint, {
+        method: 'POST', headers: this.clientHeaders(), body: new URLSearchParams({ token: accessToken }), signal: AbortSignal.timeout(10_000),
+      });
+      if (!r.ok) throw new Error(`the ledger answered ${r.status}`);
+    } catch (e) {
+      this.log.warn(`Couldn't tell the ledger someone signed out: ${(e as Error).message}`);
+    }
+  }
+
+  /** How the app proves who it is to the ledger's token endpoints: its read key is its secret. */
+  private clientHeaders(): Record<string, string> {
+    return {
+      'content-type': 'application/x-www-form-urlencoded',
+      authorization: `Basic ${Buffer.from(`${encodeURIComponent(this.config.SIGN_IN_CLIENT_ID!)}:${encodeURIComponent(this.config.LEDGER_KEY!)}`).toString('base64')}`,
+    };
   }
 
   clearCookie(): string {

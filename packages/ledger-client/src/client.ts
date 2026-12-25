@@ -179,6 +179,11 @@ export class LedgerClient {
     await this.request('DELETE', `/v1/uploaders/${uploaderId}/keys/${keyId}`);
   }
 
+  /** Say an uploader is used at a site, or no longer is. Its admins only. */
+  async setUploaderSite(siteId: string, uploaderId: string, used: boolean): Promise<void> {
+    await this.request(used ? 'PUT' : 'DELETE', `/v1/console/sites/${siteId}/uploaders/${uploaderId}`);
+  }
+
   /**
    * Follow new impulses live. Delivers everything after `afterSeq` first, then
    * new impulses as they arrive. Resolves when `signal` aborts or the server

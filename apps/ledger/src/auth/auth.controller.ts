@@ -227,7 +227,11 @@ export class AuthController {
   @UseGuards(SiteAdminGuard)
   removeUser(@Req() req: AuthedRequest, @Param('id') uid: string) {
     this.networkOnly();
-    return run(() => this.auth.removeUser(id(uid), req.user ?? null));
+    return run(async () => {
+      const r = await this.auth.removeUser(id(uid), req.user ?? null);
+      await this.oidc.endFor(id(uid));
+      return r;
+    });
   }
 
   @Post('users/:id/restore')

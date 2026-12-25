@@ -106,9 +106,12 @@ Network mode only. A connected app with an address (a read key's `appUrl`, or `R
 | `GET /v1/oauth/.well-known/openid-configuration`, `GET /v1/oauth/jwks` | Discovery and the ES256 public key | none |
 | `GET /v1/oauth/authorize` | The app sends people here. A good request goes on to the console's `#/sign-in-to/<id>`, which signs them in if need be and sends them back with a code (`code`, `state`, `iss`) | none (120 per 5 min per address) |
 | `GET /v1/oauth/requests/:id`, `POST /v1/oauth/requests/:id/approve` | For the console's page: which app is asking (10 minutes); send the signed-in person back with a one-time code (2 minutes) | none / signed in, from the console |
-| `POST /v1/oauth/token` | A form: `grant_type=authorization_code`, `code`, `redirect_uri`, `code_verifier`, with the app's id and secret (Basic, or in the form). Returns `id_token` (ES256: `sub`, `name`, `email`, `email_verified`, `apturo_role`, `nonce`), and an access token for userinfo (an hour) | the app |
+| `POST /v1/oauth/token` | A form: `grant_type=authorization_code`, `code`, `redirect_uri`, `code_verifier`, with the app's id and secret (Basic, or in the form). Returns `id_token` (ES256: `sub`, `name`, `email`, `email_verified`, `apturo_role`, `nonce`), and an access token (an hour, or 14 days with the `uploaders` scope) | the app |
+| `POST /v1/oauth/revoke` | A form: `token`, with the app's id and secret. The app gives up an access token it was given, as someone signs out of it (RFC 7009) | the app |
 | `GET /v1/oauth/userinfo` | Who the access token's person is | access token |
 | `GET /v1/oauth/apps` | The connected apps people can open: `[{ name, url }]` | signed in |
+
+**Looking after uploaders for someone.** Scopes are `openid`, `profile`, `email` and `uploaders`. With `uploaders`, the access token (`ato_…`, as a bearer token) also works on the uploader routes: list, see, pair, rename, impulses, fire to identify, clear missed, admins, revoke a key, and used at a site. The app can do only what that person could do here themselves, and every other route refuses it, including making keys, registering and cloning. Routes opt in with `@AppMay('uploaders')`. Limits count per person, and the audit log records the person with the app in `via`. The token ends when it's given up or runs out, when the app's key is revoked, and when the person's account is removed or deleted.
 
 Apps are connected by an operator, so the console approves them without asking. Codes, access tokens and requests are kept as hashes and cleared by Housekeeping. The signing key is made the first time it's needed and kept in the database: an app only trusts ID tokens it got itself from the token endpoint with its secret, so the key leaking wouldn't let anyone sign in to it.
 

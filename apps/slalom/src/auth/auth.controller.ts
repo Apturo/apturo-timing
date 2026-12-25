@@ -68,8 +68,7 @@ export class AuthController {
   async signOut(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
     this.networkOnly();
     if (req.headers.origin !== new URL(this.config.SLALOM_PUBLIC_URL!).origin) throw new ForbiddenException('Sign out from this app\'s own pages');
-    const s = await this.sessions.fromRequest(req);
-    if (s) await this.sessions.end(s.sessionId);
+    await this.sessions.end(req);
     res.setHeader('set-cookie', this.sessions.clearCookie());
   }
 }

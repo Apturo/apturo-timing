@@ -1,0 +1,1 @@
+ALTER TABLE "slalom"."sessions" ADD COLUMN "ledger_token" text;

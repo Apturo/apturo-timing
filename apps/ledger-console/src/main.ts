@@ -354,14 +354,14 @@ async function signInTo(id: string) {
       ${appUrl ? `<div class="grp"><a class="btn on" href="${esc(appUrl)}">Back to the app</a></div>` : ''}</div></div>`;
   };
   const r = await fetch(`/v1/oauth/requests/${id}`, { cache: 'no-store' });
-  const body = await r.json().catch(() => ({})) as { app?: string; appUrl?: string; message?: string };
+  const body = await r.json().catch(() => ({})) as { app?: string; appUrl?: string; uploaders?: boolean; message?: string };
   if (!r.ok || !body.app) { fail(body.message ?? 'This sign-in has expired. Go back to the app and sign in again.'); return; }
   if (!me) {
     showSignIn();
     signInRequest = id;
     const h = $('#app .gate h1');
     h.textContent = `Sign in to ${body.app}`;
-    h.insertAdjacentHTML('afterend', `<p class="q" style="margin:-6px 0 14px">${esc(new URL(body.appUrl!).host)} uses your account here. It gets your name and email, and you come straight back.</p>`);
+    h.insertAdjacentHTML('afterend', `<p class="q" style="margin:-6px 0 14px">${esc(new URL(body.appUrl!).host)} uses your account here. It gets your name and email${body.uploaders ? ', and can add and look after your uploaders for you' : ''}, and you come straight back.</p>`);
     return;
   }
   $('#app').innerHTML = `<div class="gate"><h1><span class="spin"></span> Taking you back to ${esc(body.app)}</h1></div>`;
@@ -564,7 +564,7 @@ async function showApps() {
     </div>
     ${appMode === 'network' ? `<label class="lab" for="rkUrl">The app's address, to let people sign in to it with their accounts here (optional)</label>
     <input id="rkUrl" maxlength="200" placeholder="e.g. https://slalom.example.org" aria-label="The app's address" autocomplete="off">
-    <p class="q">With an address, people sign in to the app with their accounts and passkeys here, and it gets their name and email. It's sent nothing else.</p>` : ''}
+    <p class="q">With an address, people sign in to the app with their accounts and passkeys here, and it gets their name and email. It may also add and look after uploaders for someone signed in to it, as they could here.</p>` : ''}
     <div class="grp"><button class="on">Make a read-only key</button></div>
   </form>${legalLinks()}`;
 }

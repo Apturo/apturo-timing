@@ -109,14 +109,34 @@ export class OidcController {
       const b = body && typeof body === 'object' ? body as Record<string, unknown> : {};
       res.status(200).json(await this.oidc.token(b, basicAuth(req.headers.authorization)));
     } catch (e) {
-      if (!(e instanceof OAuthError)) throw e;
-      // Wrong secrets count towards the same per-address limit as wrong keys anywhere else.
-      if (e.error === 'invalid_client') {
-        const r = await badSecret(this.limiter, this.config, req, e.message);
-        if (r instanceof HttpException && r.getStatus() === 429) throw r;
-      }
-      res.status(e.status).json({ error: e.error, error_description: e.message });
+      await this.refused(e, req, res);
     }
+  }
+
+  /** The app gives up someone's access token, as they signed out of it. */
+  @Post('revoke')
+  @RateLimit(LIMITS.appToken)
+  async revoke(@Req() req: Request, @Body() body: unknown, @Res() res: Response): Promise<void> {
+    this.networkOnly();
+    res.setHeader('cache-control', 'no-store');
+    try {
+      const b = body && typeof body === 'object' ? body as Record<string, unknown> : {};
+      await this.oidc.revoke(b, basicAuth(req.headers.authorization));
+      res.status(200).json({});
+    } catch (e) {
+      await this.refused(e, req, res);
+    }
+  }
+
+  /** Answer an app's refused request the OAuth way. */
+  private async refused(e: unknown, req: Request, res: Response): Promise<void> {
+    if (!(e instanceof OAuthError)) throw e;
+    // Wrong secrets count towards the same per-address limit as wrong keys anywhere else.
+    if (e.error === 'invalid_client') {
+      const r = await badSecret(this.limiter, this.config, req, e.message);
+      if (r instanceof HttpException && r.getStatus() === 429) throw r;
+    }
+    res.status(e.status).json({ error: e.error, error_description: e.message });
   }
 
   @Get('userinfo')

@@ -1,4 +1,5 @@
-import { type CanActivate, type ExecutionContext, ForbiddenException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { type CanActivate, type ExecutionContext, ForbiddenException, Inject, Injectable, SetMetadata, UnauthorizedException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { AuthService, requestContext, sessionCookie, type User } from '@apturo-timing/auth';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Request } from 'express';
@@ -6,6 +7,7 @@ import { RateLimiter, tooMany } from '../common/rate-limit.js';
 import { LEDGER_CONFIG, type LedgerConfig } from '../config.js';
 import { DB, type Db } from '../db/db.module.js';
 import { uploaderKeys } from '../db/schema.js';
+import { OidcService } from '../oidc/oidc.service.js';
 import { bearer, keyPrefix, sameHash, sameSecret, sha256 } from './keys.js';
 
 export interface UploaderRequest extends Request {
@@ -57,6 +59,14 @@ export interface AuthedRequest extends Request {
   viaToken?: boolean;
 }
 
+const APP_MAY = Symbol('app-may');
+/**
+ * A route a connected app (the slalom app) may call for someone signed in to it, with the access
+ * token it got when they signed in. It can do only what that person could do here themselves.
+ * Every route without this refuses such tokens.
+ */
+export const AppMay = (scope: 'uploaders') => SetMetadata(APP_MAY, scope);
+
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 /**
@@ -80,6 +90,8 @@ export class AccessGuard implements CanActivate {
     @Inject(LEDGER_CONFIG) private readonly config: LedgerConfig,
     private readonly auth: AuthService,
     private readonly limiter: RateLimiter,
+    private readonly oidc: OidcService,
+    private readonly reflector: Reflector,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -88,6 +100,18 @@ export class AccessGuard implements CanActivate {
     // ?access_token= only for event streams (EventSource can't send headers); elsewhere it would end up in logs.
     const q = req.method === 'GET' && req.path.endsWith('/stream') ? req.query['access_token'] : undefined;
     const token = bearer(req.headers.authorization) ?? (typeof q === 'string' ? q : null);
+    if (token?.startsWith('ato_')) {
+      // A connected app acting for someone. Wrong ones aren't counted against its address: everyone
+      // using the app shares that, tokens run out as a matter of course, and they can't be guessed.
+      const scope = this.reflector.get<'uploaders' | undefined>(APP_MAY, ctx.getHandler());
+      if (!scope) throw new ForbiddenException('Apps can\'t do this for someone: open the ledger itself');
+      const who = await this.oidc.personFor(token, scope);
+      if (!who) throw new UnauthorizedException('This sign-in has ended. Sign in to the app again.');
+      req.user = who.user;
+      const c = requestContext();
+      if (c) c.actor = { id: who.user.id, name: who.user.displayName, via: who.app };
+      return true;
+    }
     if (token) {
       if (this.config.LEDGER_ADMIN_TOKEN && sameSecret(token, this.config.LEDGER_ADMIN_TOKEN)) {
         req.viaToken = true;

@@ -2,7 +2,7 @@ import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { AuthService, type User } from '@apturo-timing/auth';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.module.js';
-import { eventMembers, events, organisationMembers, personalKeys, uploaderAdmins, uploaders, users } from '../db/schema.js';
+import { eventMembers, events, organisationMembers, personalKeys, signInTokens, uploaderAdmins, uploaders, users } from '../db/schema.js';
 
 const list = (names: string[]) => names.length <= 3 ? names.join(', ') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
 
@@ -47,6 +47,7 @@ export class AccountService {
       await tx.delete(eventMembers).where(eq(eventMembers.userId, me.id));
       await tx.delete(organisationMembers).where(eq(organisationMembers.userId, me.id));
       await tx.update(personalKeys).set({ revokedAt: new Date() }).where(and(eq(personalKeys.userId, me.id), isNull(personalKeys.revokedAt)));
+      await tx.delete(signInTokens).where(eq(signInTokens.userId, me.id));
       return this.auth.deleteAccount(me.id, tx);
     });
     await this.auth.audit.record({ kind: 'account.deleted', actor: { id: me.id, name: r.displayName }, subject: r.displayName });
