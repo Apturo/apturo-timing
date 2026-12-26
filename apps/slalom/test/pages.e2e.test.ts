@@ -92,6 +92,22 @@ describe('the event page', () => {
     expect(await ann.preview(a.event.id)).toMatchObject({ published: false, slug: 'wairoa-slalom-2027' });
   });
 
+  it('says in the races list where a race is, how many are entered, and its runs and boats', async () => {
+    const d = await ann.createEvent({ name: 'Listed race', date: '2027-05-02', timeZone: 'Pacific/Auckland' });
+    const mine = async () => (await ann.events()).find((e) => e.id === d.event.id)!;
+    expect(await mine()).toMatchObject({ venue: '', entriesState: 'none', entriesCloseAt: null, entered: 0, sets: 0, boats: 0 });
+    const p = await ann.setEventPage(d.event.id, details({ name: 'Listed race', date: '2027-05-02', endDate: '2027-05-03', version: d.page!.version, entriesCloseAt: '2027-04-18T11:59:59.000Z' }));
+    await ann.publish(d.event.id, true, p.version);
+    const { set } = await ann.addSet(d.event.id, { name: 'Run 1', course: { gates: 3, sections: [] } });
+    await ann.addSet(d.event.id, { name: 'Run 2', course: { gates: 3, sections: [] } });
+    await ann.addRuns(set.id, { text: 'Bib\tName\tClass\n1\tAroha Ngata\tK1W\n2\tBen Carter\tK1M' });
+    const cls = (await ann.event(d.event.id)).classes[0]!;
+    await ann.addEntry(d.event.id, { name: 'Chloe Tait', classId: cls.id });
+    const out = await ann.addEntry(d.event.id, { name: 'Dan Moss', classId: cls.id });
+    await ann.changeEntry(d.event.id, out.id, { withdrawn: true, version: out.version });
+    expect(await mine()).toMatchObject({ venue: 'Mangahao Power Station', endDate: '2027-05-03', published: true, entriesState: 'open', entered: 1, sets: 2, boats: 2 });
+  });
+
   it('shows whether entries are open, and each class with who can enter it', async () => {
     const d = await ann.createEvent({ name: 'Kaituna Cup', date: '2027-05-01', timeZone: 'Pacific/Auckland' });
     await ann.addClass(d.event.id, { name: 'K1W U16' });

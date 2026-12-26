@@ -49,6 +49,20 @@ export const EventSummary = z.object({
 });
 export type EventSummary = z.infer<typeof EventSummary>;
 
+/** A race in the races list, with what the list says about it. */
+export const RaceListItem = EventSummary.extend({
+  endDate: z.string().nullable().default(null),
+  venue: z.string().default(''),
+  /** Online entries: when they close (null: none taken), whether they're open now, and how many are in. */
+  entriesCloseAt: z.string().nullable().default(null),
+  entriesState: z.enum(['none', 'open', 'closed']).default('none'),
+  entered: z.int().default(0),
+  /** How many runs it has, and how many boats are on its longest start list. */
+  sets: z.int().default(0),
+  boats: z.int().default(0),
+});
+export type RaceListItem = z.infer<typeof RaceListItem>;
+
 /** A site's saved setup in the ledger (Sites › configurations): its timing points come from its columns. */
 export const ConfigRef = z.object({ siteId: z.uuid(), configId: z.uuid() });
 export type ConfigRef = z.infer<typeof ConfigRef>;

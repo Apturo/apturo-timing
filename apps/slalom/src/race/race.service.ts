@@ -7,18 +7,18 @@ import {
 import {
   type AddRunsRequest, type AddRunsResponse, Bib, type CellChange, ClassRule, ChannelRef, type ChangesResponse, type CopyCompetitors, type Course,
   type CreateEventRequest, type CreatePointRequest, type CreateSetRequest, type EntryRow, type EventDetail, type EventSummary, type Gate,
-  Role, type Run, RunStatus, type RunSet, Sched, type Section, type SlalomClass, type TimingPoint,
+  type RaceListItem, Role, type Run, RunStatus, type RunSet, Sched, type Section, type SlalomClass, type TimingPoint,
 } from '@apturo-timing/slalom-client';
 import { templateFor } from '@apturo-timing/slalom-rules';
-import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { DB, type Db } from '../db/db.module.js';
-import { classes, events, gates, impulses, paddlers, runs, runTimes, sections, sets, timingPoints } from '../db/schema.js';
+import { classes, entries, events, gates, impulses, paddlers, runs, runTimes, sections, sets, timingPoints } from '../db/schema.js';
 import { LedgerLink } from '../ledger-link.js';
 import { PenaltiesService } from '../penalties/penalties.service.js';
 import { ChangeBus } from '../times/bus.js';
 import { TimesService } from '../times/times.service.js';
-import { toPage } from '../events/pages.js';
+import { entriesState, toPage } from '../events/pages.js';
 import { cellKey, forceCell, historySeq, record, refuseStale, type Tx, type Who, writeCell } from './cells.js';
 
 type EventRow = typeof events.$inferSelect;
@@ -91,10 +91,23 @@ export class RaceService {
   // ---------- reading ----------
 
   /** Events, newest first: all of them, or only these ids. */
-  async list(ids: string[] | null = null): Promise<EventSummary[]> {
+  async list(ids: string[] | null = null): Promise<RaceListItem[]> {
     if (ids && !ids.length) return [];
     const rows = await this.db.select().from(events).where(ids ? inArray(events.id, ids) : undefined).orderBy(sql`${events.date} DESC NULLS LAST`, desc(events.createdAt));
-    return rows.map(toEvent);
+    if (!rows.length) return [];
+    const shown = rows.map((r) => r.id);
+    const [entered, perSet] = await Promise.all([
+      this.db.select({ id: entries.eventId, n: count() }).from(entries).where(and(inArray(entries.eventId, shown), isNull(entries.withdrawnAt))).groupBy(entries.eventId),
+      this.db.select({ id: sets.eventId, n: count(runs.id) }).from(sets).leftJoin(runs, eq(runs.setId, sets.id)).where(inArray(sets.eventId, shown)).groupBy(sets.eventId, sets.id),
+    ]);
+    const now = new Date();
+    return rows.map((e) => {
+      const own = perSet.filter((x) => x.id === e.id);
+      return {
+        ...toEvent(e), endDate: e.endDate, venue: e.venue, entriesCloseAt: e.entriesCloseAt?.toISOString() ?? null, entriesState: entriesState(e, now),
+        entered: entered.find((x) => x.id === e.id)?.n ?? 0, sets: own.length, boats: Math.max(0, ...own.map((x) => x.n)),
+      };
+    });
   }
 
   private async eventRow(db: Db | Tx, id: string): Promise<EventRow> {

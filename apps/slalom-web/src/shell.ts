@@ -3,6 +3,7 @@
  * frame, notes, dialogs, who is signed in), and the other parts (the public pages, the event
  * page editor, paddlers and entries) use it, so they don't depend on main.ts itself.
  */
+import type { ReadableSite } from '@apturo-timing/ledger-client';
 import type { EventDetail, Me, SlalomClient } from '@apturo-timing/slalom-client';
 
 /** A race's tabs, in the order the race bar shows them. */
@@ -25,6 +26,8 @@ export interface Shell {
   mode(): 'local' | 'network';
   person(): Me['person'];
   route(): void;
+  /** The ledger's sites with their saved setups (none if it can't say). */
+  sites(): Promise<ReadableSite[]>;
 }
 export const shell = {} as Shell;
 
