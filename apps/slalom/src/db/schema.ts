@@ -66,6 +66,8 @@ export const events = slalom.table('events', {
   entriesCloseAt: ts('entries_close_at'),
   /** A junior race, say: the public page shows how many have entered each class, and bibs, clubs and classes only, never names. */
   hideNames: boolean('hide_names').notNull().default(false),
+  /** The kind of race (RACE_TYPES in slalom-rules): how its runs count. Null: not said. */
+  raceType: text('race_type', { enum: ['best', 'combined', 'single', 'heats-final', 'heats-semi-final', 'two-heats-final', 'two-heats-semi-final'] }),
   /** The set made from the entries (late entries are added to it), and when its start list went on the event page. */
   entriesSetId: uuid('entries_set_id'),
   startListPublishedAt: ts('start_list_published_at'),

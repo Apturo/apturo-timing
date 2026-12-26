@@ -1,0 +1,1 @@
+ALTER TABLE "slalom"."events" ADD COLUMN "race_type" text;

@@ -1,7 +1,7 @@
 /**
  * Making the start list from the entries (`#/events/<id>/start-list`, the event's leads): the
  * classes' order, a draw or the order entered, bibs, start times and gaps, with a live preview
- * and warnings for paddlers starting too close together. It becomes a new set on the run sheet.
+ * and warnings for paddlers starting too close together. It goes into the first run with no boats yet.
  */
 import type { EventDetail, OrganiserEntries, StartListPreview, StartListRequest } from '@apturo-timing/slalom-client';
 import { $, app, esc, shell } from './shell.js';
@@ -13,6 +13,8 @@ export async function startListPage(eventId: string): Promise<void> {
   try { [d, l] = await Promise.all([shell.api().event(eventId), shell.api().entries(eventId)]); }
   catch (e) { if (!shell.signedOut(e)) app().innerHTML = shell.page(`<div class="panel"><p>${esc(shell.errText(e))}</p></div>`); return; }
   if (l.startList) { location.hash = `#/events/${eventId}/entries`; return; }
+  // The run it's for: the first with no boats yet (Run 1, or Heats).
+  const waiting = d.sets.filter((x) => !d.runs.some((r) => r.setId === x.id));
   const count = new Map<string, number>();
   for (const x of l.list) if (!x.withdrawnAt) count.set(x.classId, (count.get(x.classId) ?? 0) + 1);
   // Classes with entries first, in the event's order; empty ones can be ticked too.
@@ -23,10 +25,10 @@ export async function startListPage(eventId: string): Promise<void> {
 
   app().innerHTML = shell.racePage(d, 'entries', `<div class="flex flex-col gap-4">
     <div><h2 class="font-display text-[28px] font-bold leading-tight">Make the start list</h2>
-      <p class="q">From the ${[...count.values()].reduce((a, b) => a + b, 0)} entries of ${esc(d.event.name)}, as a new set on the run sheet. Change anything there afterwards; late entries are added to it from Entries.</p></div>
+      <p class="q">From the ${[...count.values()].reduce((a, b) => a + b, 0)} entries of ${esc(d.event.name)}, for one run on the run sheet. Change anything there afterwards; late entries are added to it from Entries.</p></div>
     <div class="grid gap-4 md:grid-cols-[22rem_1fr]">
       <form id="slF" class="panel flex flex-col gap-3">
-        <label class="f">Name of the set<input name="setName" value="Run 1" maxlength="40"></label>
+        ${waiting.length ? `<label class="f">For<select name="setName">${waiting.map((x) => `<option>${esc(x.name)}</option>`).join('')}</select></label>` : '<label class="f">Name of the run<input name="setName" value="Run 1" maxlength="40"></label>'}
         <fieldset class="flex flex-col gap-1"><legend class="text-sm text-muted">Classes, in start order</legend><div id="clsList" class="flex flex-col gap-1"></div></fieldset>
         <fieldset class="flex flex-col gap-1"><legend class="text-sm text-muted">Within each class</legend>
           <label class="check"><input type="radio" name="order" value="draw" checked> A draw <button type="button" id="redraw" class="ml-2">Draw again</button></label>

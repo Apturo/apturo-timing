@@ -4,6 +4,10 @@ import { z } from 'zod';
 // events list, paddlers and their entries. Kept apart from schemas.ts, which imports from here.
 
 const Text = (max: number) => z.string().trim().max(max);
+/** What kind of race it is (its runs and how they count): the ids of RACE_TYPES in slalom-rules. */
+export const RaceTypeId = z.enum(['best', 'combined', 'single', 'heats-final', 'heats-semi-final', 'two-heats-final', 'two-heats-semi-final']);
+export type RaceTypeId = z.infer<typeof RaceTypeId>;
+
 /** A short address for an event page: lower case letters, digits and hyphens. */
 export const Slug = z.string().trim().toLowerCase().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'A short address is lower case letters, digits and hyphens, like mangahao-club-race').min(3).max(60);
 const WebAddress = z.union([z.literal(''), z.url({ protocol: /^https?$/, message: 'A map link starts with https://' }).max(500)]);
@@ -31,6 +35,7 @@ export const EventPage = z.object({
   /** The closing date suggested for this event: two weeks before it starts, at the end of the day where it's held. */
   suggestedClose: z.string().nullable(),
   hideNames: z.boolean(),
+  raceType: RaceTypeId.nullable().default(null),
   version: z.int(),
 });
 export type EventPage = z.infer<typeof EventPage>;
@@ -50,6 +55,8 @@ export const EventPageRequest = z.object({
   slug: Slug.nullable().default(null),
   entriesCloseAt: z.iso.datetime({ offset: true }).nullable().default(null),
   hideNames: z.boolean().default(false),
+  /** Left out: as it was. It says how the runs count; the runs themselves stay. */
+  raceType: RaceTypeId.nullable().optional(),
   version: z.int().min(1),
 }).refine((r) => !r.endDate || !r.date || r.endDate >= r.date, { message: 'The last day is before the first', path: ['endDate'] });
 export type EventPageRequest = z.input<typeof EventPageRequest>;
@@ -115,6 +122,7 @@ export const PublicEvent = z.object({
   published: z.boolean(),
   entries: Entries,
   hideNames: z.boolean(),
+  raceType: RaceTypeId.nullable().default(null),
   classes: z.array(PublicClass),
   /** The person looking, if they're on the event: the run sheet's link is for them. */
   you: z.object({ role: z.enum(['lead', 'official']).nullable() }).nullable(),
@@ -337,7 +345,9 @@ export const EventDownload = z.object({
   format: z.literal(1),
   event: z.object({
     name: z.string().max(80), date: z.string().nullable(), endDate: z.string().nullable(), timeZone: z.string().nullable(),
-    venue: z.string().max(200), hideNames: z.boolean(),
+    venue: z.string().max(200), hideNames: z.boolean(), raceType: RaceTypeId.nullable().default(null),
+    /** Its runs' names, in order. */
+    runs: z.array(z.string().max(40)).max(50).default([]),
   }),
   classes: z.array(z.object({ id: z.string(), name: z.string().max(24), rule: Rule.nullable(), limit: z.int().nullable() })).max(200),
   entries: z.array(z.object({

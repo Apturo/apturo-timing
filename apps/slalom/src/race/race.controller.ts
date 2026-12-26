@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import {
-  AddRunsRequest, CellChange, ConfigRef, CreateClassRequest, CreateEventRequest, CreatePointRequest, CreateSetRequest, DelayRequest, HistorySeq,
+  AddRunsRequest, CellChange, ConfigRef, CreateClassRequest, CreateEventRequest, CreatePointRequest, CopyCompetitors, CreateSetRequest, DelayRequest, HistorySeq,
   MoveRunRequest, RenumberRequest, SetCourseRequest, SetLiveRequest, StartTimesRequest,
 } from '@apturo-timing/slalom-client';
 import type { Request } from 'express';
@@ -158,6 +158,12 @@ export class RaceController {
   @EventOf('set', 'params.id')
   addRuns(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(AddRunsRequest)) b: z.output<typeof AddRunsRequest>) {
     return this.race.addRuns(id, this.who(req), b);
+  }
+
+  @Post('sets/:id/copy')
+  @EventOf('set', 'params.id')
+  copyRuns(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(CopyCompetitors)) b: z.output<typeof CopyCompetitors>) {
+    return this.race.copyRuns(id, this.who(req), b);
   }
 
   @Post('sets/:id/bibs')

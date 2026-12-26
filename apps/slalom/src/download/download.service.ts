@@ -7,6 +7,7 @@ import type { Person } from '../common/actor.js';
 import { SLALOM_CONFIG, type SlalomConfig } from '../config.js';
 import { DB, type Db } from '../db/db.module.js';
 import { classes, entries, events, paddlers, runs, sets } from '../db/schema.js';
+import { runFor } from '../entries/startlist.service.js';
 import { PeopleService } from '../auth/people.service.js';
 import { cellKey, record, type Tx, type Who } from '../race/cells.js';
 
@@ -56,10 +57,11 @@ export class Downloads {
         startList = { setName: s.name, runs: rs.map(({ r, p }) => ({ id: r.id, bib: r.bib, sched: r.sched, classId: r.classId, name: p.name, club: p.club })) };
       }
     }
+    const names = await this.db.select({ name: sets.name }).from(sets).where(eq(sets.eventId, e.id)).orderBy(asc(sets.position));
     await this.db.update(events).set({ downloadedAt: new Date() }).where(eq(events.id, e.id));
     return {
       format: 1,
-      event: { name: e.name, date: e.date, endDate: e.endDate, timeZone: e.timeZone, venue: e.venue, hideNames: e.hideNames },
+      event: { name: e.name, date: e.date, endDate: e.endDate, timeZone: e.timeZone, venue: e.venue, hideNames: e.hideNames, raceType: e.raceType, runs: names.map((x) => x.name) },
       classes: cls.map((c) => ({ id: c.id, name: c.name, rule: c.rule ?? null, limit: c.entryLimit })),
       entries: ens.map(({ e: x, p, partner: q }) => ({
         id: x.id, classId: x.classId, paddler: { name: p.name, showAs: p.showAs }, club: p.club, partner: q ? { name: q.name, showAs: q.showAs } : null,
@@ -97,11 +99,12 @@ export class Downloads {
     const d = await this.fetchEvent(link.trim());
     const r = await this.db.transaction(async (tx) => {
       const [e] = await tx.insert(events).values({
-        name: d.event.name, date: d.event.date, endDate: d.event.endDate, timeZone: d.event.timeZone, venue: d.event.venue, hideNames: d.event.hideNames,
+        name: d.event.name, date: d.event.date, endDate: d.event.endDate, timeZone: d.event.timeZone, venue: d.event.venue, hideNames: d.event.hideNames, raceType: d.event.raceType,
         createdBy: actor, sourceLink: link.trim(), sourceDownloadedAt: new Date(),
       }).returning();
       const who: Who = { eventId: e!.id, actor, reason: 'downloaded' };
       await record(tx, who, cellKey('event', e!.id), null, { name: d.event.name }, 1);
+      if (d.event.runs.length) await tx.insert(sets).values(d.event.runs.map((name, i) => ({ eventId: e!.id, name, position: i + 1 })));
       const classIds = new Map<string, string>();
       for (const [i, c] of d.classes.entries()) {
         const [x] = await tx.insert(classes).values({ eventId: e!.id, name: c.name, position: i + 1, rule: c.rule, entryLimit: c.limit }).returning({ id: classes.id });
@@ -181,8 +184,7 @@ export class Downloads {
     // The start list, if the hosted race has one and this one doesn't yet.
     let startList = false;
     if (d.startList && d.startList.runs.length && !e.entriesSetId) {
-      const [s] = await tx.insert(sets).values({ eventId: e.id, name: d.startList.setName, position: 1 + Math.max(0, ...(await tx.select({ p: sets.position }).from(sets).where(eq(sets.eventId, e.id))).map((x) => x.p)) }).returning();
-      await record(tx, who, cellKey('set', s!.id), null, { name: s!.name, gates: 0, sections: 0 }, 1);
+      const s = await runFor(tx, e.id, d.startList.setName, who);
       const entryOfRun = new Map(d.entries.filter((x) => x.runId).map((x) => [x.runId!, x]));
       let pos = 0;
       for (const r of d.startList.runs) {
@@ -190,12 +192,12 @@ export class Downloads {
         // A crew's run is one paddler named for both, as on the hosted start list.
         const pid = x && !x.partner ? await paddler(x.paddler.name, x.club, x.paddler.showAs) : await paddler(r.name, r.club, 'full');
         const classId = r.classId ? classIds.get(r.classId) ?? null : null;
-        const [run] = await tx.insert(runs).values({ eventId: e.id, setId: s!.id, position: ++pos, bib: r.bib, paddlerId: pid, classId, sched: r.sched }).returning({ id: runs.id });
+        const [run] = await tx.insert(runs).values({ eventId: e.id, setId: s.id, position: ++pos, bib: r.bib, paddlerId: pid, classId, sched: r.sched }).returning({ id: runs.id });
         await record(tx, who, cellKey('run', run!.id), null, { bib: r.bib, name: r.name, club: r.club, sched: r.sched, label: '' }, 1);
         const local = x ? localEntry.get(x.id) : undefined;
         if (local) await tx.update(entries).set({ runId: run!.id }).where(eq(entries.id, local));
       }
-      await tx.update(events).set({ entriesSetId: s!.id }).where(eq(events.id, e.id));
+      await tx.update(events).set({ entriesSetId: s.id }).where(eq(events.id, e.id));
       startList = true;
     }
     return { added, withdrawn, startList };

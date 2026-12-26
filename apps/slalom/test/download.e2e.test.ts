@@ -24,7 +24,7 @@ beforeAll(async () => {
   lead = await net.person('Lena Lead', 'lena@example.org');
   mum = await net.person('Hine Ngata', 'hine@example.org');
   official = await net.person('Ollie Official', 'ollie@example.org');
-  const d = ok(await lead.api('POST', '/v1/events', { name: 'Laptop Race', date: `${year}-06-06`, timeZone: 'Pacific/Auckland' }), 201);
+  const d = ok(await lead.api('POST', '/v1/events', { name: 'Laptop Race', date: `${year}-06-06`, timeZone: 'Pacific/Auckland', raceType: 'heats-final' }), 201);
   eventId = d.event.id;
   for (const c of ['K1W', 'K1M', 'C2X']) cls[c] = ok(await lead.api('POST', `/v1/events/${eventId}/classes`, { name: c }), 201).id;
   const now = ok(await lead.api('GET', `/v1/events/${eventId}`));
@@ -60,7 +60,7 @@ describe('downloading an event to a laptop', () => {
     expect(r).toMatchObject({ added: 3, withdrawn: 0, startList: false });
     localId = r.eventId;
     const d = await shed.event(localId);
-    expect(d.event.name).toBe('Laptop Race');
+    expect([d.event.name, d.event.raceType, d.sets.map((x) => x.name)]).toEqual(['Laptop Race', 'heats-final', ['Heats', 'Final']]);
     expect(d.classes.map((c) => [c.name, c.rule?.category])).toEqual([['K1W', 'women'], ['K1M', 'men'], ['C2X', 'mixed']]);
     const l = await shed.entries(localId);
     // Entries made together share a time, so compare without order (the page groups them by class).
@@ -75,7 +75,7 @@ describe('downloading an event to a laptop', () => {
   });
 
   it('gets the latest entries: new ones added, withdrawn ones marked, the start list once it\'s made, nothing moved', async () => {
-    ok(await lead.api('POST', `/v1/events/${eventId}/start-list`, { classOrder: [cls.K1W, cls.K1M, cls.C2X], order: 'entered', seed: 1, firstStart: '10:00', interval: 60 }), 201);
+    ok(await lead.api('POST', `/v1/events/${eventId}/start-list`, { setName: 'Heats', classOrder: [cls.K1W, cls.K1M, cls.C2X], order: 'entered', seed: 1, firstStart: '10:00', interval: 60 }), 201);
     const hosted = ok(await lead.api('GET', `/v1/events/${eventId}/entries`)).list;
     const wiremu = hosted.find((x: any) => x.name === 'Wiremu Tane');
     ok(await lead.api('PATCH', `/v1/events/${eventId}/entries/${wiremu.id}`, { withdrawn: true, version: wiremu.version }));
@@ -84,7 +84,9 @@ describe('downloading an event to a laptop', () => {
     const r = await shed.latestEntries(localId);
     expect(r).toMatchObject({ added: 1, withdrawn: 1, startList: true });
     const d = await shed.event(localId);
-    const set = d.sets.at(-1)!;
+    // Into the run waiting for it, not a third one.
+    expect(d.sets.map((x) => x.name)).toEqual(['Heats', 'Final']);
+    const set = d.sets[0]!;
     expect(d.runs.filter((x) => x.setId === set.id).map((x) => [x.bib, x.sched])).toEqual([['1', '10:00:00'], ['2', '10:01:00'], ['3', '10:02:00']]);
     const l = await shed.entries(localId);
     expect(l.startList).toMatchObject({ setId: set.id });

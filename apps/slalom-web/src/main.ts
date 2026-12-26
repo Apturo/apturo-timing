@@ -7,7 +7,7 @@
  */
 import './style.css';
 import { checkClocks, clockSecs, clockWords, type FiredResponse, type ReadableSite, type ReadableUploader, type UploaderChannels } from '@apturo-timing/ledger-client';
-import { fitSections, MAX_SECTIONS, moveGate, sectionOf, sectionRanges, splitCourse } from '@apturo-timing/slalom-rules';
+import { comesLater, fitSections, MAX_SECTIONS, moveGate, sectionOf, sectionRanges, splitCourse } from '@apturo-timing/slalom-rules';
 import {
   type EventDetail, type EventPeople, type EventSummary, type GateResult, type Me, type Marker, type PenaltyMark, type PenaltyValue, type RecoverList, type Run,
   type RunResult, type RunSet, type RunTime, SlalomClient, SlalomError, type TimingPoint,
@@ -798,7 +798,7 @@ function table(v: View): string {
     const rank = res?.rank ? (res.rank === 1 ? '<span class="rank1">1</span>' : String(res.rank)) : '';
     return `<tr data-run="${r.id}" class="${cls}"><th class="bib" draggable="true" title="Drag to move this boat in the start order. Right-click for more.">${esc(r.bib)}</th><td${isJust(`r:${r.id}:name`) ? ' class="just"' : ''}>${esc(r.name)}${r.label ? ` <span class="q">${esc(r.label)}</span>` : ''}</td>${showClass ? `<td><span class="cl">${esc(v.cls(r.classId))}</span></td>` : ''}${cells}<td class="r">${elapsed}</td>${gates}<td class="r num">${marked || el ? res?.pen ?? '' : ''}</td><td class="r num">${total}</td><td class="r">${rank}</td></tr>`;
   }).join('');
-  const empty = v.runs.length ? '' : `<p class="q mt-3">No boats in ${esc(set.name)} yet: paste the start list under Setup.</p>`;
+  const empty = v.runs.length ? '' : `<p class="q mt-3">${comesLater(ev?.event.raceType, set.name) ? `Who's in ${esc(set.name)} depends on the results before it.` : `No boats in ${esc(set.name)} yet.`} <a href="#/events/${evId}/setup/start-list/sets/${set.id}">Add them</a> under Setup.</p>`;
   return `<div class="sheet overflow-x-auto rounded-xl border border-line"><table class="rs"><thead>${head1}${head2}</thead><tbody>${rows}</tbody></table></div>${empty}`;
 }
 
@@ -902,7 +902,7 @@ const courseText = (gates: number, sections: number) => !gates ? 'No gates yet' 
 /** The runs to choose between, for the parts that belong to one run, and adding one. */
 function runPicker(): string {
   if (!ev) return '';
-  return `<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Which run">${ev.sets.map((x) => `<a href="#/events/${evId}/setup/${setupPart}/sets/${x.id}" class="tab no-underline${x.id === viewSet ? ' cur' : ''}"${x.id === viewSet ? ' aria-current="true"' : ''}>${x.id === ev!.event.liveSetId ? '<span class="dot" style="background:var(--ap-success)"></span>' : ''}${esc(x.name)}${x.id === ev!.event.liveSetId ? ' · live' : ''}</a>`).join('')}<button id="addSet" class="tab add">Add a run</button></div>`;
+  return `<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Which run">${ev.sets.map((x) => `<a href="#/events/${evId}/setup/${setupPart}/sets/${x.id}" class="tab no-underline${x.id === viewSet ? ' cur' : ''}"${x.id === viewSet ? ' aria-current="true"' : ''}>${x.id === ev!.event.liveSetId ? '<span class="dot" style="background:var(--ap-success)"></span>' : ''}${esc(x.name)}${x.id === ev!.event.liveSetId ? ' · live' : ''}</a>`).join('')}<button id="addSet" class="tab add">Add a run</button>${ev.sets.some((x) => x.id === viewSet) ? '<button id="nameSet">Rename…</button>' : ''}</div>`;
 }
 
 /** A course being changed and not saved yet (its gates, and the first gate of each section), for one run. */
@@ -1076,7 +1076,17 @@ function gateKey(e: KeyboardEvent): boolean {
 
 function startListHtml(v: View | null): string {
   if (!v) return `<div class="flex flex-col gap-4"><h2 class="part-title">Start list</h2><p class="q">No runs yet. Add one: each run has its own course and start list.</p><div><button id="addSet" class="on">Add a run</button></div></div>`;
+  // An empty run can take the paddlers of one that has them: a club race's second run, say.
+  const from = v.runs.length ? [] : ev!.sets.filter((x) => ev!.runs.some((r) => r.setId === x.id));
+  const waits = comesLater(ev!.event.raceType, v.set.name);
+  const take = `<form id="takeF" class="flex flex-col gap-3"><h2 class="part-title">${waits ? `Who's in ${esc(v.set.name)}?` : `Same paddlers as another run`}</h2>
+      ${waits ? `<p class="text-muted">It depends on the results before it. Once you know who's through, paste them below in start order. Or, if everyone goes through, take them all from another run.</p>` : ''}
+      <div class="flex flex-wrap items-end gap-3"><label class="f">Take them from<select name="from">${from.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>
+        <label class="f">Order<select name="order"><option value="start">Same start order</option><option value="reverse">Reversed</option></select></label>
+        <button${waits ? '' : ' class="on"'}>Add them to ${esc(v.set.name)}</button></div>
+      <p class="q">They keep their bibs. Set the start times afterwards: right-click a bib on the run sheet.</p></form>`;
   return `<div class="flex max-w-3xl flex-col gap-4">${runPicker()}
+    ${from.length ? take : waits && !v.runs.length ? `<p class="text-muted">Who's in ${esc(v.set.name)} depends on the results before it, so it stays empty until then.</p>` : ''}
     <form id="pasteF" class="flex flex-col gap-3"><h2 class="part-title">Add to ${esc(v.set.name)}'s start list</h2>
       <p class="text-muted">${v.runs.length} boat${v.runs.length === 1 ? '' : 's'} in it now. Paste from Excel with a header row: <b>Bib, Name, Club, Class, Start</b> (and Run for a label such as Rerun). Bibs are optional: boats without one are numbered after the highest bib. Lines already in the list are skipped. A paddler racing two classes is two lines.</p>
       <label class="f">Start list<textarea id="pasteT" placeholder="Bib	Name	Club	Class	Start&#10;11	Aroha Ngata	Hutt	K1W	10:12"></textarea></label>
@@ -1746,11 +1756,21 @@ function bibMenu(x: number, y: number, v: View, r: Run) {
   ]);
 }
 
+function renameSetDialog() {
+  const s = ev?.sets.find((x) => x.id === viewSet);
+  if (!s) return;
+  dialog(`Rename ${s.name}`, `<label class="f">Name<input name="name" required maxlength="40" value="${esc(s.name)}"></label>`, 'Rename', async (f) => {
+    const name = val(f, 'name').trim();
+    if (!name || name === s.name) return !!name;
+    try { await api().changeSet(s.id, { field: 'name', value: name, version: s.version }); return true; } catch (e) { note(errText(e), true); return false; }
+  });
+}
 function newSetDialog() {
   if (!ev) return;
-  const n = ev.sets.length + 1;
+  // Run 3 after Run 2; after Heats or a Final, the name is theirs to say.
+  const next = ev.sets.every((x) => /^run \d+$/i.test(x.name)) ? `Run ${ev.sets.length + 1}` : '';
   const last = ev.sets.at(-1);
-  dialog('New run', `<label class="f">Name<input name="name" required maxlength="40" value="Run ${n}"></label>
+  dialog('New run', `<label class="f">Name<input name="name" required maxlength="40" value="${next}" placeholder="e.g. Final"></label>
     <div class="flex gap-3"><label class="f">Gates<input name="gates" type="number" min="0" max="40" value="${last?.gates.length || ''}" style="width:90px"></label><label class="f grow">Sections<select name="secs">${last?.sections.length ? `<option value="same">The same as ${esc(last.name)} (${last.sections.length})</option>` : ''}${sectionOptions(MAX_GATES, last?.sections.length ? -1 : 0)}</select></label></div>
     <p class="q">Leave the gates empty if the course isn't set yet: add them later under Setup › Course.</p>
     ${ev.sets.length ? `<label class="f">Competitors<select name="from"><option value="">None yet (paste a start list)</option>${ev.sets.map((s) => `<option value="${s.id}">The same as ${esc(s.name)}</option>`).join('')}</select></label>
@@ -1816,6 +1836,7 @@ app.addEventListener('click', (e) => {
   if (btn?.id === 'undoB') { void undo(); return; }
   if (btn?.dataset.crew) { void crewAction(btn); return; }
   if (btn?.id === 'addSet') { newSetDialog(); return; }
+  if (btn?.id === 'nameSet') { renameSetDialog(); return; }
   if (btn?.id === 'delSet') { deleteSet(); return; }
   if (btn?.id === 'stopB') {
     const name = ev?.sets.find((x) => x.id === ev?.event.liveSetId)?.name ?? 'this run';
@@ -1897,6 +1918,9 @@ app.addEventListener('submit', (e) => {
   } else if (f.id === 'siteF') {
     const [siteId, configId] = ($('siteSel') as HTMLSelectElement).value.split('|');
     if (siteId && configId) void act([], (c) => c.useConfig(evId, { siteId, configId }), 'Timing points added from the site\'s setup.');
+  } else if (f.id === 'takeF' && v) {
+    const from = val(f, 'from'), order = val(f, 'order') as 'start' | 'reverse';
+    void act([], async (c) => { const r = await c.copyRuns(v.set.id, { setId: from, order }); note(`${r.length} boat${r.length === 1 ? '' : 's'} added to ${v.set.name}.`); });
   } else if (f.id === 'pasteF' && v) {
     const text = ($('pasteT') as HTMLTextAreaElement).value;
     if (!text.trim()) return;

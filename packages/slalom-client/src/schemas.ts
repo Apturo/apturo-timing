@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { EventPage } from './entries.js';
+import { RaceTypeId, EventPage } from './entries.js';
 
 // The slalom app's API. Every value people can change is a cell with a version: a change names
 // the cell, the new value and the version the person saw (docs/slalom-plan.md).
@@ -46,6 +46,8 @@ export const EventSummary = z.object({
   /** Crowd judging: a gate's penalty is the majority of everyone's marks. Off: the last entry counts. */
   crowdJudging: z.boolean().default(false),
   crowdVersion: z.int().default(1),
+  /** The kind of race: how its runs count (null: not said). */
+  raceType: RaceTypeId.nullable().default(null),
 });
 export type EventSummary = z.infer<typeof EventSummary>;
 
@@ -250,7 +252,9 @@ export const CreateEventRequest = z.object({
    * race's classes named here come across. Left out: the copied race's, or none.
    */
   classes: z.array(z.string().trim().min(1).max(24)).max(60).optional(),
-  /** How many runs to make (Run 1, Run 2…); with copyFrom, its first ones and then more like its last. */
+  /** The kind of race: makes its runs (Heats, Final…), instead of any copied. */
+  raceType: RaceTypeId.optional(),
+  /** Or how many runs to make (Run 1, Run 2…); with copyFrom, its first ones and then more like its last. */
   runs: z.int().min(0).max(10).optional(),
   /** Gates on each run's course; with copyFrom, left out keeps each run's own course. */
   gates: z.int().min(0).max(40).optional(),
@@ -259,7 +263,8 @@ export const CreateEventRequest = z.object({
   hideNames: z.boolean().optional(),
   /** The unfinished New race this came from: deleted with it, and refused if it's gone (already made). */
   draftId: z.uuid().optional(),
-}).refine((r) => !(r.copyFrom && r.fromConfig), { message: 'Copy another race or use a site\'s setup, not both', path: ['fromConfig'] });
+}).refine((r) => !(r.copyFrom && r.fromConfig), { message: 'Copy another race or use a site\'s setup, not both', path: ['fromConfig'] })
+  .refine((r) => r.raceType === undefined || r.runs === undefined, { message: 'Give the race type or a number of runs, not both', path: ['runs'] });
 export type CreateEventRequest = z.input<typeof CreateEventRequest>;
 
 /** The New race wizard's answers so far. Nothing is checked until the race is made. */
@@ -273,6 +278,8 @@ export const RaceAnswers = z.object({
     z.object({ kind: z.literal('copy'), eventId: z.uuid().nullable() }),
     z.object({ kind: z.literal('later') }),
   ]).nullable().default(null),
+  /** `copied`: the same runs as the copied race. Null: as suggested. */
+  raceType: z.union([RaceTypeId, z.literal('copied')]).nullable().default(null),
   /** Null: as suggested (the usual classes, or the copied race's). */
   classes: z.array(z.string().max(24)).max(60).nullable().default(null),
   entries: z.enum(['online', 'lead']).default('online'),
@@ -281,7 +288,7 @@ export const RaceAnswers = z.object({
   hideNames: z.boolean().default(false),
 });
 export type RaceAnswers = z.infer<typeof RaceAnswers>;
-export const RaceDraftRequest = z.object({ step: z.int().min(1).max(5), answers: RaceAnswers });
+export const RaceDraftRequest = z.object({ step: z.int().min(1).max(6), answers: RaceAnswers });
 export type RaceDraftRequest = z.input<typeof RaceDraftRequest>;
 export const RaceDraft = z.object({ id: z.string(), step: z.int(), answers: RaceAnswers, updatedAt: z.string() });
 export type RaceDraft = z.infer<typeof RaceDraft>;
@@ -326,6 +333,7 @@ export const CreateSetRequest = z.object({
   copyFrom: CopyCompetitors.optional(),
 });
 export type CreateSetRequest = z.input<typeof CreateSetRequest>;
+export type CopyCompetitors = z.input<typeof CopyCompetitors>;
 
 export const SetCourseRequest = Course.extend({ version: Version });
 export type SetCourseRequest = z.input<typeof SetCourseRequest>;
