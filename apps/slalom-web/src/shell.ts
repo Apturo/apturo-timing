@@ -13,6 +13,8 @@ export interface Shell {
   api(): SlalomClient;
   /** A page in the app's frame (the bar on top). */
   page(body: string, wide?: boolean): string;
+  /** A page on the public side: a simple bar on top, and nothing of the organisers'. */
+  publicPage(body: string): string;
   /** One of a race's pages: the app's bar, then the race's own (its name, tabs and timing status). */
   racePage(d: EventDetail, tab: RaceTab, body: string): string;
   note(text: string, bad?: boolean): void;
@@ -25,6 +27,8 @@ export interface Shell {
   menu(x: number, y: number, items: ([string, () => void] | '-')[]): void;
   mode(): 'local' | 'network';
   person(): Me['person'];
+  /** Local mode: the name typed, or ''. */
+  me(): string;
   route(): void;
   /** The ledger's sites with their saved setups (none if it can't say). */
   sites(): Promise<ReadableSite[]>;
@@ -34,6 +38,8 @@ export const shell = {} as Shell;
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 export const app = () => $('app');
+/** Someone who runs or helps with a race (a laptop: whoever has typed their name). Only they see links to the organisers' pages on the public side. */
+export const isOrganiser = (): boolean => (shell.mode() === 'local' ? !!shell.me() : !!shell.person()?.organiser);
 
 /**
  * A dialog for deleting something for good: its red button only works once "delete" is typed.

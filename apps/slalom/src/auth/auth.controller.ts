@@ -5,6 +5,7 @@ import { SLALOM_CONFIG, type SlalomConfig } from '../config.js';
 import { LedgerLink } from '../ledger-link.js';
 import { LIMITS, RateLimit } from '../common/rate-limit.js';
 import { Public } from './access.js';
+import { PeopleService } from './people.service.js';
 import { cookie, FLOW_COOKIE, SessionsService, SignInProblem } from './sessions.service.js';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -20,7 +21,7 @@ ${refresh ? `<meta http-equiv="refresh" content="5;url=${esc(refresh)}">` : ''}<
 @Controller()
 @Public()
 export class AuthController {
-  constructor(@Inject(SLALOM_CONFIG) private readonly config: SlalomConfig, private readonly sessions: SessionsService, private readonly ledger: LedgerLink) {}
+  constructor(@Inject(SLALOM_CONFIG) private readonly config: SlalomConfig, private readonly sessions: SessionsService, private readonly ledger: LedgerLink, private readonly people: PeopleService) {}
 
   private networkOnly(): void {
     if (this.config.SLALOM_MODE !== 'network') throw new NotFoundException('Signing in is only used in network mode: in local mode, type your name');
@@ -28,9 +29,10 @@ export class AuthController {
 
   /** Who this browser is: in local mode nobody (names are typed); in network mode the signed-in person, or null. */
   @Get('v1/me')
-  async me(@Req() req: Request): Promise<{ mode: 'local' | 'network'; person: Person | null }> {
+  async me(@Req() req: Request): Promise<{ mode: 'local' | 'network'; person: (Person & { organiser: boolean }) | null }> {
     if (this.config.SLALOM_MODE === 'local') return { mode: 'local', person: null };
-    return { mode: 'network', person: (await this.sessions.fromRequest(req))?.person ?? null };
+    const person = (await this.sessions.fromRequest(req))?.person;
+    return { mode: 'network', person: person ? { ...person, organiser: (await this.people.eventsOf(person))?.length !== 0 } : null };
   }
 
   /** Off to the ledger to sign in; `next` is where in this app to come back to. */
@@ -39,7 +41,7 @@ export class AuthController {
   async signIn(@Query('next') next: string | undefined, @Res() res: Response): Promise<void> {
     this.networkOnly();
     try {
-      const b = await this.sessions.begin(typeof next === 'string' ? next : '/');
+      const b = await this.sessions.begin(typeof next === 'string' ? next : undefined);
       res.setHeader('set-cookie', b.cookie).setHeader('cache-control', 'no-store').redirect(302, b.url);
     } catch (e) {
       // A hosted ledger asleep (nobody's used it for a while): wake it and try again shortly.
@@ -63,7 +65,7 @@ export class AuthController {
     } catch (e) {
       const msg = e instanceof SignInProblem ? e.message : 'Something went wrong while signing in. Try again.';
       res.setHeader('set-cookie', clearFlow);
-      page(res, 400, 'Couldn\'t sign in', `<p>${esc(msg)}</p><p><a style="color:#7aa2ff" href="/auth/sign-in">Try again</a></p>`);
+      page(res, 400, 'Couldn\'t sign in', `<p>${esc(msg)}</p><p><a style="color:#7aa2ff" href="/">Try again</a></p>`);
     }
   }
 

@@ -172,7 +172,7 @@ export async function enterRacePage(slug: string, step: number): Promise<void> {
   const at = location.hash;
   if (!st || st.e.slug !== slug) {
     if (step > 1) { location.replace(`${home(slug)}/enter/1`); return; } // Reloaded half way: the answers were only on this page.
-    app().innerHTML = shell.page('<p class="q">Loading…</p>');
+    app().innerHTML = shell.publicPage('<p class="q">Loading…</p>');
     try {
       const [e, y] = await Promise.all([shell.api().publicEvent(slug), shell.api().yourEntries(slug)]);
       if (location.hash !== at) return;

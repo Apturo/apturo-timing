@@ -22,7 +22,7 @@ import { enterRacePage } from './enterrace.js';
 import { newRacePage } from './newrace.js';
 import { racesPage } from './races.js';
 import { returnToPlace, signInHere } from './place.js';
-import { closeMenu, countHtml, navHtml } from './nav.js';
+import { closeMenu, countHtml, navHtml, publicFrame } from './nav.js';
 import { initUploaders } from './uploaders.js';
 import { askDelete, day, shell, type RaceTab } from './shell.js';
 
@@ -147,7 +147,7 @@ queueMicrotask(() => void start());
 
 async function start() {
   Object.assign(shell, {
-    api, page, racePage, note, errText, signedOut, dialog, menu: menuAt, route, mode: () => mode, person: () => person,
+    api, page, publicPage, racePage, note, errText, signedOut, dialog, menu: menuAt, route, mode: () => mode, person: () => person, me: () => me,
     sites: async () => { if (sites === null) await loadSites(false); return sites ?? []; },
   } satisfies typeof shell);
   await loadInfo();
@@ -202,9 +202,10 @@ function route() {
   }
   const pub = /^#\/e\/([A-Za-z0-9-]{1,80})$/.exec(h);
   if (pub) { void eventPage(pub[1]!.toLowerCase()); return; }
-  if (h === '#/privacy') { void privacyPage(page); return; }
+  if (h === '#/privacy') { void privacyPage(publicPage); return; }
   if (h === '#/events' || (mode === 'network' && !person && (h === '' || h === '#/'))) { void eventsList(); return; }
   if (mode === 'network' && !person) { signInPage(); return; }
+  if (h === '#/paddlers') { void paddlersPage(); return; }
   if (mode === 'local' && !me) { nameForm(); return; }
   void uploadersUi.count();
   if (uploadersUi.route(h)) return;
@@ -214,7 +215,6 @@ function route() {
   if (pv) { void previewPage(pv[1]!); return; }
   const nr = /^#\/new-race(?:\/([0-9a-f-]{36})\/([1-9]))?$/.exec(h);
   if (nr) { void newRacePage(nr[1] ?? null, Number(nr[2] ?? 1)); return; }
-  if (h === '#/paddlers') { void paddlersPage(); return; }
   const ep = /^#\/events\/([0-9a-f-]{36})\/page$/.exec(h);
   if (ep) { void eventPageSettings(ep[1]!); return; }
   const en = /^#\/events\/([0-9a-f-]{36})\/entries$/.exec(h);
@@ -258,6 +258,7 @@ const leadOf = (d: EventDetail) => mode === 'local' || !!person?.operator || d.e
 /** A race's own row: its name and date, its tabs, how its timing is, and Undo where it works. */
 function raceBar(d: EventDetail, tab: RaceTab, undo: boolean): string {
   statusFor = d;
+  if (person) person.organiser = true; // On this race, so public pages offer the way back.
   const id = d.event.id;
   const tabs: [RaceTab, string, string][] = [
     ['run', 'Run sheet', `#/events/${id}${tab === 'setup' && viewSet ? `/sets/${viewSet}` : ''}`],
@@ -380,7 +381,14 @@ setInterval(() => {
 }, 15_000);
 
 /** A page in the app's frame: everything on one left edge, at most 1280 wide. */
+const publicPage = (body: string) => {
+  queueMicrotask(() => fixPrivacyLinks());
+  return publicFrame({ mode, person }, body);
+};
+
 const page = (body: string, wide = false) => {
+  // Not signed in: none of the organisers' menu.
+  if (mode === 'network' && !person) return publicPage(body);
   queueMicrotask(() => fixPrivacyLinks());
   return frame('', `<main class="wrap py-8">${wide ? body : `<div class="max-w-3xl">${body}</div>`}</main>`);
 };
@@ -410,10 +418,10 @@ function nameForm() {
 }
 
 function signInPage() {
-  const joining = /^#\/join\//.test(location.hash);
+  const joining = /^#\/join\//.test(location.hash), paddlers = location.hash === '#/paddlers';
   app.innerHTML = page(`<div class="panel flex flex-col gap-3">
     <h1 class="font-display text-2xl font-semibold">Sign in with Apturo</h1>
-    <p class="q">${joining ? 'You\'ve been asked to help run a race. Sign in with your Apturo account to join it.' : 'Use your Apturo account: the same account and passkey as the Apturo ledger.'} There's no password: you sign in with your passkey on the next page, then come straight back.</p>
+    <p class="q">${paddlers ? 'To see and change your paddlers, use your Apturo account.' : joining ? 'You\'ve been asked to help run a race. Sign in with your Apturo account to join it.' : 'Use your Apturo account: the same account and passkey as the Apturo ledger.'} There's no password: you sign in with your passkey on the next page, then come straight back.</p>
     <div><button id="signInB" class="on">Sign in with Apturo</button></div></div>`);
 }
 
@@ -432,11 +440,16 @@ async function joinEvent(token: string) {
 
 document.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
-  if (t.closest('#signOutB')) void api().signOut().catch(() => undefined).then(() => { person = null; location.hash = '#/'; route(); });
+  if (t.closest('#signOutB')) void api().signOut().catch(() => undefined).then(() => {
+    person = null;
+    // On a public page they stay there; the organisers' pages go back to the front.
+    if (!/^#\/(e\/|events$|privacy$)/.test(location.hash)) history.replaceState(null, '', '#/');
+    route();
+  });
   if (t.closest('#chNameB')) { me = ''; nameForm(); }
-  if (t.closest('#signInB')) {
-    signInHere();
-  }
+  if (t.closest('#signInB')) signInHere();
+  // The events list is the front page for people not signed in: they come back to it, not to the organisers' pages.
+  if (t.closest('#pubSignInB')) signInHere(/^(#\/?)?$/.test(location.hash) ? '#/events' : location.hash);
 });
 
 // ---------- the event ----------
