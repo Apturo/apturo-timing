@@ -663,7 +663,7 @@ function render() {
     : frame(raceBar(ev, 'run', true), `<main class="full flex flex-col gap-4 py-5">
         ${runsRow(v)}
         ${timingWarning()}
-        ${v ? strip(v) + selBar(v) + table(v) + legend() : `<div class="panel flex flex-col gap-3"><p>${ev.sets.length ? 'Choose a run above.' : 'No runs yet.'} ${ev.points.length ? '' : 'Add the start and finish under Setup, then a run with its start list.'}</p><div><a class="btn on" href="#/events/${evId}/setup">Open Setup</a></div></div>`}
+        ${v ? strip(v) + selBar(v) + table(v) + legend(v) : `<div class="panel flex flex-col gap-3"><p>${ev.sets.length ? 'Choose a run above.' : 'No runs yet.'} ${ev.points.length ? '' : 'Add the start and finish under Setup, then a run with its start list.'}</p><div><a class="btn on" href="#/events/${evId}/setup">Open Setup</a></div></div>`}
       </main>`, true);
   putBack(typed);
   window.scrollTo(0, y);
@@ -816,7 +816,8 @@ function timeCell(v: View, r: Run, p: TimingPoint): string {
 }
 
 /** The key: the gate marks only, on one line. */
-function legend(): string {
+function legend(v: View): string {
+  if (!v.set.gates.length) return `<p class="q">No gates yet, so no penalties. <a href="#/events/${evId}/setup/course/sets/${v.set.id}">Add them</a> once the course is set.</p>`;
   return `<div class="legend"><span><span class="g z"></span>clear</span><span><span class="g t">2</span>touch</span><span><span class="g m">50</span>missed</span><span><span class="g"></span>not there yet</span><span><span class="g o"></span>needs a mark</span>${crowd() ? '<span><span class="g z q"></span>judges disagree</span>' : ''}</div>`;
 }
 
@@ -853,7 +854,7 @@ function setupNav(v: View | null): string {
   const sets = (k: SetupPart) => (k === 'course' || k === 'start-list') && viewSet ? `/sets/${viewSet}` : '';
   const items: [SetupPart, string, string, string][] = [
     ['points', 'Timing points', !ev.points.length ? 'None yet' : left ? `${left} channel${left === 1 ? '' : 's'} to check` : 'All channels checked', !ev.points.length || left ? 'attn' : 'ok'],
-    ['course', 'Course', set ? courseText(set.gates.length, set.sections.length) : 'No runs yet', ''],
+    ['course', 'Course', set ? courseText(set.gates.length, set.sections.length) : 'No runs yet', set && !set.gates.length ? 'attn' : ''],
     ['start-list', 'Start list', set ? `${v!.runs.length} boat${v!.runs.length === 1 ? '' : 's'} in ${set.name}` : 'No runs yet', ''],
     ['penalties', 'Penalties', crowd() ? 'Crowd judging' : 'The last entry counts', ''],
     ...(mode === 'network' ? [['officials', 'Officials', 'People and the officials\' link', ''] as [SetupPart, string, string, string]] : []),
@@ -883,7 +884,7 @@ function setJudging(on: boolean) {
   dialog(on ? 'Turn on crowd judging?' : 'Turn off crowd judging?', `<p>This race has penalties already. Every gate is worked out again from ${on ? 'what most people marked' : 'the last entry'}, so penalties, totals and ranks can change. No entries are lost, and you can change it back.</p>`, on ? 'Turn on' : 'Turn off', save);
 }
 
-const courseText = (gates: number, sections: number) => `${gates} gate${gates === 1 ? '' : 's'}${gates ? `, ${sections || 'no'} section${sections === 1 ? '' : 's'}` : ''}`;
+const courseText = (gates: number, sections: number) => !gates ? 'No gates yet' : `${gates} gate${gates === 1 ? '' : 's'}${gates ? `, ${sections || 'no'} section${sections === 1 ? '' : 's'}` : ''}`;
 
 /** The runs to choose between, for the parts that belong to one run, and adding one. */
 function runPicker(): string {
@@ -892,16 +893,31 @@ function runPicker(): string {
 }
 
 /** A course being changed and not saved yet (its gates, and the first gate of each section), for one run. */
-let course: { setId: string; n: number; starts: number[] } | null = null;
+let course: { setId: string; n: number; starts: number[]; before?: number[] } | null = null;
+/** Give the course to the runs with no gates yet as well. */
+let courseToo = true;
 const MAX_GATES = 40;
 
 const savedCourse = (set: RunSet) => ({ n: set.gates.length, starts: set.sections.map((x) => x.first) });
 /** The run's course as it's shown: with the changes not saved yet. */
 const courseNow = (set: RunSet) => (course?.setId === set.id ? course : { setId: set.id, ...savedCourse(set) });
-function editCourse(set: RunSet, n: number, starts: readonly number[]) {
-  course = { setId: set.id, n, starts: [...starts] };
+function editCourse(set: RunSet, n: number, starts: readonly number[], before?: number[]) {
+  course = { setId: set.id, n, starts: [...starts], ...(before ? { before } : {}) };
   render();
 }
+
+/** The number of gates, typed. The sections are fitted from what they were before typing: "21" is "2" on the way. */
+function typeGates(i: HTMLInputElement) {
+  const v = view();
+  if (!v) return;
+  i.value = i.value.replace(/\D/g, '').slice(0, 2);
+  if (Number(i.value) > MAX_GATES) i.value = String(MAX_GATES);
+  const d = courseNow(v.set), n = Number(i.value), before = course?.setId === v.set.id && course.before ? course.before : [...d.starts];
+  editCourse(v.set, n, fitSections(n, before), before);
+}
+
+/** The other runs with no gates yet. */
+const noCourse = (set: RunSet) => (ev?.sets ?? []).filter((x) => x.id !== set.id && !x.gates.length);
 
 /** The numbers of sections to choose from: none, or 1 to 10 (never more than there are gates). */
 function sectionOptions(gates: number, chosen: number): string {
@@ -923,12 +939,13 @@ function courseHtml(v: View | null): string {
     <div><h2 class="part-title">${esc(set.name)}'s course</h2><p class="text-muted">A section is the gates one judge can see.</p></div>
     <div class="panel flex flex-col gap-5">
       <div class="flex flex-wrap items-center gap-x-8 gap-y-3">
-        <div class="flex items-center gap-3"><span class="font-semibold">Gates</span><button type="button" class="sq" data-gates="-1" aria-label="One gate fewer"${d.n ? '' : ' disabled'}>−</button><span class="mono text-[22px] font-semibold" aria-live="polite" style="min-width:44px;text-align:center">${d.n}</span><button type="button" class="sq" data-gates="1" aria-label="One gate more"${d.n >= MAX_GATES ? ' disabled' : ''}>+</button></div>
+        <div class="flex items-center gap-3"><span class="font-semibold">Gates</span><button type="button" class="sq" data-gates="-1" aria-label="One gate fewer"${d.n ? '' : ' disabled'}>−</button><input id="gateN" class="mono" inputmode="numeric" autocomplete="off" maxlength="2" aria-label="Number of gates" placeholder="0" value="${d.n || ''}"><button type="button" class="sq" data-gates="1" aria-label="One gate more"${d.n >= MAX_GATES ? ' disabled' : ''}>+</button></div>
         <label class="flex items-center gap-3"><span class="font-semibold">Sections</span><select data-sections${d.n ? '' : ' disabled'}>${sectionOptions(d.n, k)}</select></label>
       </div>
       ${k > 1 ? '<p class="text-muted" id="dragHint">Drag a gate to the section it belongs in. The gates between go with it, so sections stay in course order.</p>' : ''}
-      ${!d.n ? '<p class="q">No gates: times only.</p>' : k ? `<div class="csecs">${lanes}</div>` : all}
+      ${!d.n ? '<p class="q">No gates yet. Type how many once the course is set. Until then the run sheet has times only.</p>' : k ? `<div class="csecs">${lanes}</div>` : all}
     </div>
+    ${d.n && noCourse(set).length ? `<label class="flex items-center gap-2.5"><input type="checkbox" id="courseToo"${courseToo ? ' checked' : ''}><span>Use this course for ${esc(noCourse(set).map((x) => x.name).join(', ').replace(/, ([^,]*)$/, ' and $1'))} too</span></label>` : ''}
     <div class="flex flex-wrap items-center gap-3.5"><button id="courseSave" class="on"${changed ? '' : ' disabled'}>Save course</button>${changed ? '<button id="courseUndo">Put it back</button>' : ''}<span class="q">${changed ? 'Not saved yet.' : 'The run sheet shows the gates in these sections.'}</span></div>
     ${ev!.sets.length > 1 ? '' : `<div>${runPicker()}</div>`}
   </div>`;
@@ -954,7 +971,8 @@ function courseClick(b: HTMLElement): boolean {
     course = null;
     render();
   } else if (b.id === 'courseSave') {
-    void act([], (c) => c.setCourse(v.set.id, { gates: d.n, sections: sectionRanges(d.n, d.starts) }, v.set.courseVersion), `${v.set.name}'s course saved.`)
+    const to = [v.set, ...(d.n && courseToo ? noCourse(v.set) : [])];
+    void act([], async (c) => { for (const x of to) await c.setCourse(x.id, { gates: d.n, sections: sectionRanges(d.n, d.starts) }, x.courseVersion); }, to.length > 1 ? `Course saved for ${to.map((x) => x.name).join(', ').replace(/, ([^,]*)$/, ' and $1')}.` : `${v.set.name}'s course saved.`)
       .then((ok) => { if (ok) { course = null; render(); } });
   } else return false;
   return true;
@@ -1720,8 +1738,8 @@ function newSetDialog() {
   const n = ev.sets.length + 1;
   const last = ev.sets.at(-1);
   dialog('New run', `<label class="f">Name<input name="name" required maxlength="40" value="Run ${n}"></label>
-    <div class="flex gap-3"><label class="f">Gates<input name="gates" type="number" min="0" max="40" value="${last?.gates.length ?? 18}" style="width:90px"></label><label class="f grow">Sections<select name="secs">${last?.sections.length ? `<option value="same">The same as ${esc(last.name)} (${last.sections.length})</option>` : ''}${sectionOptions(MAX_GATES, last?.sections.length ? -1 : 0)}</select></label></div>
-    <p class="q">You can drag gates between sections afterwards, under Setup › Course.</p>
+    <div class="flex gap-3"><label class="f">Gates<input name="gates" type="number" min="0" max="40" value="${last?.gates.length || ''}" style="width:90px"></label><label class="f grow">Sections<select name="secs">${last?.sections.length ? `<option value="same">The same as ${esc(last.name)} (${last.sections.length})</option>` : ''}${sectionOptions(MAX_GATES, last?.sections.length ? -1 : 0)}</select></label></div>
+    <p class="q">Leave the gates empty if the course isn't set yet: add them later under Setup › Course.</p>
     ${ev.sets.length ? `<label class="f">Competitors<select name="from"><option value="">None yet (paste a start list)</option>${ev.sets.map((s) => `<option value="${s.id}">The same as ${esc(s.name)}</option>`).join('')}</select></label>
     <div class="flex gap-3"><label class="f">Order<select name="order"><option value="start">Same start order</option><option value="reverse">Reversed</option></select></label><label class="f">Bibs<select name="bibs"><option value="keep">Keep their bibs</option><option value="fresh">Number afresh</option></select></label><label class="f">First bib<input name="firstBib" inputmode="numeric" value="1" style="width:80px"></label></div>` : ''}`,
   'Create', async (f) => {
@@ -1771,10 +1789,11 @@ const runOf = (el: HTMLElement) => {
 
 app.addEventListener('change', (e) => {
   const el = e.target as HTMLInputElement | HTMLSelectElement;
-  if (el.name === 'judging') setJudging(el.value === 'crowd');
+  if (el.id === 'courseToo') courseToo = (el as HTMLInputElement).checked;
+  else if (el.name === 'judging') setJudging(el.value === 'crowd');
   else if (el.dataset.sections !== undefined) { chooseSections(Number(el.value)); app.querySelector<HTMLElement>('[data-sections]')?.focus(); }
 });
-app.addEventListener('input', (e) => { timingInput(e.target as HTMLInputElement); });
+app.addEventListener('input', (e) => { const i = e.target as HTMLInputElement; if (i.id === 'gateN') typeGates(i); else timingInput(i); });
 
 app.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;

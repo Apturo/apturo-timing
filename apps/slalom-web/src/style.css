@@ -152,6 +152,7 @@ button.iconb:hover { background: var(--ap-bg-200); color: var(--ap-ink); }
 .spart { flex: 999 1 640px; min-width: 0; }
 .part-title { margin: 0; font: 700 28px/1.15 var(--font-display); }
 .lab { font-size: 13px; font-weight: 600; color: var(--ap-ink-muted); }
+#gateN { width: 64px; text-align: center; font-size: 22px; font-weight: 600; }
 button.sq { width: 44px; padding: 0; font-size: 18px; }
 .csec { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: var(--ap-bg-000); border: 1px solid var(--ap-line-100); }
 .csec > span { font-size: 13px; font-weight: 600; color: var(--ap-ink-muted); }
@@ -251,7 +252,7 @@ button.big { min-height: 52px; font-size: 16px; }
 dialog { margin: auto; background: var(--ap-bg-100); color: var(--ap-ink); border: 1px solid var(--ap-line-200); border-radius: 14px; padding: 20px; width: min(560px, calc(100vw - 32px)); box-shadow: var(--ap-shadow-pop); }
 dialog::backdrop { background: rgba(0,0,0,.5); }
 dialog h2 { margin: 0 0 10px; font: 600 20px var(--font-display); }
-.note { position: fixed; z-index: 30; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: min(720px, calc(100vw - 32px)); padding: 12px 16px; border-radius: 12px; background: var(--ap-bg-200); border: 1px solid var(--ap-line-200); box-shadow: var(--ap-shadow-pop); font-size: 14px; line-height: 1.45; }
+.note { pointer-events: none; position: fixed; z-index: 30; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: min(720px, calc(100vw - 32px)); padding: 12px 16px; border-radius: 12px; background: var(--ap-bg-200); border: 1px solid var(--ap-line-200); box-shadow: var(--ap-shadow-pop); font-size: 14px; line-height: 1.45; }
 .note .dot { background: var(--ap-blue); }
 .note.bad .dot { background: var(--ap-danger); }
 .rec { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--ap-line-100); margin-top: 6px; }

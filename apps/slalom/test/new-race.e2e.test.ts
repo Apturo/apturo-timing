@@ -16,15 +16,15 @@ beforeAll(async () => {
 afterAll(async () => { await s?.close(); await ledger?.close(); });
 
 const answers = (over: Partial<RaceAnswers> = {}): RaceAnswers => ({
-  name: 'Autumn Slalom', date: '2027-04-11', venue: 'Mangahao', timing: { kind: 'later' }, classes: null, runs: null, gates: null, entries: 'online', closeDay: null, hideNames: false, ...over,
+  name: 'Autumn Slalom', date: '2027-04-11', venue: 'Mangahao', timing: { kind: 'later' }, classes: null, entries: 'online', closeDay: null, hideNames: false, ...over,
 });
 const status = async (p: Promise<unknown>) => { const e = await p.then(() => null, (x: unknown) => x); expect(e).toBeInstanceOf(SlalomError); return (e as SlalomError).status; };
 
 describe('an unfinished New race', () => {
   it('is kept for whoever is making it, and nobody else', async () => {
     const d = await ann.addRaceDraft({ step: 2, answers: answers({ name: '' }) });
-    await ann.saveRaceDraft(d.id, { step: 3, answers: answers({ runs: 3 }) });
-    expect(await ann.raceDrafts()).toMatchObject([{ id: d.id, step: 3, answers: { name: 'Autumn Slalom', runs: 3, classes: null } }]);
+    await ann.saveRaceDraft(d.id, { step: 3, answers: answers({ classes: ['K1M'] }) });
+    expect(await ann.raceDrafts()).toMatchObject([{ id: d.id, step: 3, answers: { name: 'Autumn Slalom', classes: ['K1M'] } }]);
     expect(await bob.raceDrafts()).toEqual([]);
     expect(await status(bob.saveRaceDraft(d.id, { step: 1, answers: answers() }))).toBe(404);
     await bob.removeRaceDraft(d.id);
@@ -81,6 +81,8 @@ describe('making a race in one go', () => {
     // More runs follow the last one's course; another number of gates keeps the sections that fit.
     expect(shape(await copy({ runs: 4 }))).toEqual([['Heats', 6, '1-3,4-6'], ['Final', 4, ''], ['Run 3', 4, ''], ['Run 4', 4, '']]);
     expect(shape(await copy({ gates: 5 }))).toEqual([['Heats', 5, '1-3,4-5'], ['Final', 5, '']]);
+    // As New race makes it: the same runs, with the gates to come once the course is set.
+    expect(shape(await copy({ runs: 2, gates: 0 }))).toEqual([['Heats', 0, ''], ['Final', 0, '']]);
     expect(shape(await ann.event(from.event.id))).toEqual([['Heats', 6, '1-3,4-6'], ['Final', 4, '']]);
   });
 });
