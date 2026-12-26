@@ -31,6 +31,7 @@ import { initUploaders } from './uploaders.js';
 import { judgePage, leaveJudge } from './judge.js';
 import { judgingPanel } from './judging.js';
 import { judgingTab, leaveJudgingTab } from './judgingtab.js';
+import { allLocked, begun, LOCK, lockDialog, lockedBy, unlock } from './locks.js';
 import { askDelete, day, shell, type RaceTab } from './shell.js';
 
 // ---------- small helpers ----------
@@ -340,6 +341,7 @@ function racing(d: EventDetail): boolean {
 
 /** What's wrong with the race's timing, worst first: not set up, the ledger out of reach, uploaders it uses offline or without their device, clocks that disagree. */
 function timingProblems(d: EventDetail): TimingProblem[] {
+  if (d.event.lockedAt) return []; // It's over.
   const led = info?.ledger, gaps = setupGaps(d);
   if (!led) return gaps;
   if (!led.canRead) return [...gaps, { key: 'ledger', bad: true, short: 'Ledger not connected', html: '<b>The ledger isn\'t connected.</b> New times won\'t show here until it is.' }];
@@ -411,6 +413,7 @@ function followLost() {
 
 /** The race bar's timing status: what's wrong, or that it's all working. */
 function timingState(d: EventDetail): { tone: 'ok' | 'idle' | 'warn' | 'bad'; text: string; title: string } | null {
+  if (d.event.lockedAt) return { tone: 'idle', text: 'Race locked', title: `Locked ${lockedBy(d.event.lockedAt, d.event.lockedBy, d.event.timeZone)}` };
   const led = info?.ledger;
   if (!led) return null;
   const p = timingProblems(d);
@@ -780,8 +783,9 @@ function render() {
     ? frame(raceBar(ev, 'setup', true), `<main class="wrap py-6">${setup(v)}</main>`)
     : frame(raceBar(ev, 'run', true), `<main class="full flex flex-col gap-4 py-5">
         ${runsRow(v)}
+        ${lockBar(v)}
         ${timingWarning()}
-        ${v ? strip(v) + selBar(v) + table(v) + legend(v) : `<div class="panel flex flex-col gap-3"><p>${ev.sets.length ? 'Choose a run above.' : 'No runs yet.'} ${ev.points.length ? '' : 'Add the start and finish under Setup, then a run with its start list.'}</p><div><a class="btn on" href="#/events/${evId}/setup">Open Setup</a></div></div>`}
+        ${v ? (isLocked(v) ? '' : strip(v) + selBar(v)) + table(v) + legend(v) : `<div class="panel flex flex-col gap-3"><p>${ev.sets.length ? 'Choose a run above.' : 'No runs yet.'} ${ev.points.length ? '' : 'Add the start and finish under Setup, then a run with its start list.'}</p><div><a class="btn on" href="#/events/${evId}/setup">Open Setup</a></div></div>`}
       </main>`, true);
   putBack(typed);
   window.scrollTo(0, y);
@@ -795,17 +799,31 @@ function render() {
   tick();
 }
 
+const isLocked = (v: View | null) => !!v?.set.lockedAt;
+const lockedNote = (v: View) => note(`${v.set.name} is locked.${ev && leadOf(ev) ? ev.event.lockedAt ? ' Unlock the race first, then the run.' : ' Unlock it to change it.' : ' One of the race\'s leads can unlock it.'}`, true);
+
+/** Under the runs: this run (or the race) is locked, or every run is and the race could be. */
+function lockBar(v: View | null): string {
+  if (!ev || !v) return '';
+  const lead = leadOf(ev), e = ev.event, s = v.set;
+  const bar = (text: string, button: string) => `<div class="lockbar">${LOCK}<span class="flex-[1_1_320px]">${text}</span>${button}</div>`;
+  if (e.lockedAt) return bar(`<b>This race is locked.</b> Its results are final. Locked ${esc(lockedBy(e.lockedAt, e.lockedBy, e.timeZone))}.`, lead ? '<button id="unlockRace">Unlock the race</button>' : '');
+  if (!s.lockedAt) return '';
+  return bar(`<b>${esc(s.name)} is locked.</b> Its penalties, times and start list can't be changed. Locked ${esc(lockedBy(s.lockedAt, s.lockedBy, e.timeZone))}.`,
+    lead ? `<button id="unlockSet">Unlock ${esc(s.name)}</button>${allLocked(ev) ? '<button id="lockRace" class="on">Lock the race…</button>' : ''}` : '');
+}
+
 /** One row for the runs (the one shown, which is live) and Add a run, with Stop or Make live on the right. */
 function runsRow(v: View | null): string {
   if (!ev) return '';
   const live = ev.event.liveSetId;
   const liveName = ev.sets.find((x) => x.id === live)?.name;
-  const runs = ev.sets.map((x) => `<a href="#/events/${evId}/sets/${x.id}" class="tab no-underline${x.id === viewSet ? ' cur' : ''}"${x.id === viewSet ? ' aria-current="true"' : ''}>${x.id === live ? '<span class="dot" style="background:var(--ap-success)"></span>' : ''}${esc(x.name)}${x.id === live ? ' · live' : ''}</a>`).join('');
-  const right = !v ? ''
+  const runs = ev.sets.map((x) => `<a href="#/events/${evId}/sets/${x.id}" class="tab no-underline${x.id === viewSet ? ' cur' : ''}"${x.id === viewSet ? ' aria-current="true"' : ''}>${x.id === live ? '<span class="dot" style="background:var(--ap-success)"></span>' : x.lockedAt ? LOCK : ''}${esc(x.name)}${x.id === live ? ' · live' : ''}${x.lockedAt ? '<span class="sr-only"> (locked)</span>' : ''}</a>`).join('');
+  const right = !v || isLocked(v) ? (live && !ev.event.lockedAt ? `<span class="text-sm text-muted">${esc(liveName)} is live.</span>` : '')
     : live === v.set.id
       ? `<button id="stopB" class="stop" title="Times are still kept, but go on no boat">Stop ${esc(v.set.name)}…</button>`
       : `<span class="text-sm text-muted">${live ? `${esc(liveName)} is live.` : 'Nothing is live: new times are kept but go on no boat.'}</span><button id="liveB"${live || noPoint(ev).length ? '' : ' class="on"'}>Make ${esc(v.set.name)} live</button>`;
-  return `<div class="flex flex-wrap items-center gap-2"><nav class="flex flex-wrap items-center gap-2" aria-label="Runs">${runs}<button id="addSet" class="tab add">Add a run</button></nav><span class="flex-1"></span>${v && leadOf(ev) && live !== v.set.id ? `<button id="delSet" class="danger">Delete ${esc(v.set.name)}…</button>` : ''}${right}</div>`;
+  return `<div class="flex flex-wrap items-center gap-2"><nav class="flex flex-wrap items-center gap-2" aria-label="Runs">${runs}${ev.event.lockedAt ? '' : '<button id="addSet" class="tab add">Add a run</button>'}</nav><span class="flex-1"></span>${v && leadOf(ev) && live !== v.set.id && !isLocked(v) ? `<button id="delSet" class="danger">Delete ${esc(v.set.name)}…</button>${begun(ev, v.set) ? `<button id="lockSet">Lock ${esc(v.set.name)}…</button>` : ''}` : ''}${right}</div>`;
 }
 
 /** Over the sheet while the race's timing is in trouble (timingProblems). */
@@ -902,14 +920,14 @@ function table(v: View): string {
     const marked = ev!.gates.some((g) => g.runId === r.id);
     // Penalties read out from a judge's paper: enter the touches, then the rest in one go.
     const left = set.gates.filter((g) => (v.gate(r.id, g.number)?.value ?? null) === null).length;
-    const rest = !n ? '' : `<td class="rest">${left && !r.status && (started || finished || marked) ? `<button type="button" data-rest="${r.id}" title="Mark the ${left === 1 ? 'gate' : `${left} gates`} with nothing entered as clear (0)" aria-label="Bib ${esc(r.bib)}: ${marked ? 'the rest of the gates' : 'all gates'} clear">${marked ? 'Rest clear' : 'All clear'}</button>` : ''}</td>`;
+    const rest = !n ? '' : `<td class="rest">${left && !set.lockedAt && !r.status && (started || finished || marked) ? `<button type="button" data-rest="${r.id}" title="Mark the ${left === 1 ? 'gate' : `${left} gates`} with nothing entered as clear (0)" aria-label="Bib ${esc(r.bib)}: ${marked ? 'the rest of the gates' : 'all gates'} clear">${marked ? 'Rest clear' : 'All clear'}</button>` : ''}</td>`;
     const waiting = res?.waitingOn.length ? `Waiting on ${res.waitingOn.map((s) => (lanes ? `section ${s}` : 'gates')).join(', ')}` : 'Some gates aren\'t marked yet';
     const total = res?.total ? (res.provisional ? `<span class="prov" title="${esc(waiting)}">${esc(res.total)}…</span>` : esc(res.total)) : '';
     const rank = res?.rank ? (res.rank === 1 ? '<span class="rank1">1</span>' : String(res.rank)) : '';
-    return `<tr data-run="${r.id}" class="${cls}"><th class="bib" draggable="true" title="Drag to move this boat in the start order. Right-click for more.">${esc(r.bib)}</th><td${isJust(`r:${r.id}:name`) ? ' class="just"' : ''}>${esc(r.name)}${r.label ? ` <span class="q">${esc(r.label)}</span>` : ''}</td>${showClass ? `<td><span class="cl">${esc(v.cls(r.classId))}</span></td>` : ''}${cells}<td class="r">${elapsed}</td>${gates}${rest}<td class="r num">${marked || el ? res?.pen ?? '' : ''}</td><td class="r num">${total}</td><td class="r">${rank}</td></tr>`;
+    return `<tr data-run="${r.id}" class="${cls}"><th class="bib"${set.lockedAt ? '' : ' draggable="true" title="Drag to move this boat in the start order. Right-click for more."'}>${esc(r.bib)}</th><td${isJust(`r:${r.id}:name`) ? ' class="just"' : ''}>${esc(r.name)}${r.label ? ` <span class="q">${esc(r.label)}</span>` : ''}</td>${showClass ? `<td><span class="cl">${esc(v.cls(r.classId))}</span></td>` : ''}${cells}<td class="r">${elapsed}</td>${gates}${rest}<td class="r num">${marked || el ? res?.pen ?? '' : ''}</td><td class="r num">${total}</td><td class="r">${rank}</td></tr>`;
   }).join('');
   const empty = v.runs.length ? '' : `<p class="q mt-3">${comesLater(ev?.event.raceType, set.name) ? `Who's in ${esc(set.name)} depends on the results before it.` : `No boats in ${esc(set.name)} yet.`} ${comesLater(ev?.event.raceType, set.name) ? `<a href="#/events/${evId}/results/through/${set.id}">Choose who goes through</a>, or <a href="#/events/${evId}/setup/start-list/sets/${set.id}">add them yourself</a>` : `<a href="#/events/${evId}/setup/start-list/sets/${set.id}">Add them</a> under Setup`}.</p>`;
-  return `<div class="sheet overflow-x-auto rounded-xl border border-line"><table class="rs"><thead>${head1}${head2}</thead><tbody>${rows}</tbody></table></div>${empty}`;
+  return `<div class="sheet overflow-x-auto rounded-xl border border-line"><table class="rs${set.lockedAt ? ' locked' : ''}"><thead>${head1}${head2}</thead><tbody>${rows}</tbody></table></div>${empty}`;
 }
 
 /** Where a time came from, in words beside it (a main channel's time has none). */
@@ -920,7 +938,7 @@ function timeCell(v: View, r: Run, p: TimingPoint): string {
   const mk = v.marker(p.id);
   const k = `t:${r.id}:${p.id}`;
   const cls = ['t'];
-  const marked = mk?.runId === r.id;
+  const shut = !!v.set.lockedAt, marked = mk?.runId === r.id && !shut;
   if (marked) cls.push(mk.paused ? 'paused' : 'next');
   if (t?.cleared) cls.push('cleared');
   if (sel?.runId === r.id && sel.pointId === p.id) cls.push('sel');
@@ -935,7 +953,7 @@ function timeCell(v: View, r: Run, p: TimingPoint): string {
   } else if (t?.cleared) text = '×';
   else if (p.role === 'start' && r.sched) { cls.push('sched'); text = esc(r.sched); }
   const title = t?.time ? `${t.kind === 'hand' ? 'Keyed in' : t.kind === 'primary' ? 'Main' : t.kind === 'backup' ? 'Backup' : 'Manual'}${t.how && t.how !== 'auto' ? `, ${t.how}` : ''}${t.estimated ? ', estimated: the camera lost sight of the boat at the line and worked the time out from how it was moving' : ''}. Drag to another boat to move it; right-click for more.` : marked ? (mk.paused ? 'Paused: new times are kept but land on no boat. Click to resume.' : 'The next time lands here. Click to pause.') : 'Click to make the next time land here. Right-click for more.';
-  return `<td class="${cls.join(' ')}" data-pt="${p.id}"${t?.time ? ' draggable="true"' : ''} title="${esc(title)}">${text}</td>`;
+  return `<td class="${cls.join(' ')}" data-pt="${p.id}"${t?.time && !shut ? ' draggable="true"' : ''} title="${esc(shut ? `${v.set.name} is locked` : title)}">${text}</td>`;
 }
 
 /** The key: the gate marks only, on one line. */
@@ -961,7 +979,9 @@ function setup(v: View | null): string {
   if (sites === null) void loadSites();
   followFired();
   if (setupPart === 'officials' && mode !== 'network') setupPart = 'points';
-  const body = setupPart === 'course' ? courseHtml(v)
+  const shut = isLocked(v) && (setupPart === 'course' || setupPart === 'start-list');
+  const body = shut ? `<div class="flex flex-col gap-4">${runPicker()}<div class="lockbar">${LOCK}<span class="flex-[1_1_320px]"><b>${esc(v!.set.name)} is locked</b>, so its ${setupPart === 'course' ? `course${v!.set.gates.length ? ` of ${v!.set.gates.length} gates` : ''}` : `start list of ${v!.runs.length} boat${v!.runs.length === 1 ? '' : 's'}`} can't be changed.</span><a class="btn no-underline" href="#/events/${evId}/sets/${v!.set.id}">Open the run sheet</a></div></div>`
+    : setupPart === 'course' ? courseHtml(v)
     : setupPart === 'start-list' ? startListHtml(v)
       : setupPart === 'officials' ? `<div class="flex max-w-3xl flex-col gap-4"><h2 class="part-title">Officials</h2>${peopleHtml()}</div>`
         : setupPart === 'penalties' ? penaltiesHtml()
@@ -1013,7 +1033,7 @@ const courseText = (gates: number, sections: number) => !gates ? 'No gates yet' 
 /** The runs to choose between, for the parts that belong to one run, and adding one. */
 function runPicker(): string {
   if (!ev) return '';
-  return `<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Which run">${ev.sets.map((x) => `<a href="#/events/${evId}/setup/${setupPart}/sets/${x.id}" class="tab no-underline${x.id === viewSet ? ' cur' : ''}"${x.id === viewSet ? ' aria-current="true"' : ''}>${x.id === ev!.event.liveSetId ? '<span class="dot" style="background:var(--ap-success)"></span>' : ''}${esc(x.name)}${x.id === ev!.event.liveSetId ? ' · live' : ''}</a>`).join('')}<button id="addSet" class="tab add">Add a run</button>${ev.sets.some((x) => x.id === viewSet) ? '<button id="nameSet">Rename…</button>' : ''}</div>`;
+  return `<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Which run">${ev.sets.map((x) => `<a href="#/events/${evId}/setup/${setupPart}/sets/${x.id}" class="tab no-underline${x.id === viewSet ? ' cur' : ''}"${x.id === viewSet ? ' aria-current="true"' : ''}>${x.id === ev!.event.liveSetId ? '<span class="dot" style="background:var(--ap-success)"></span>' : ''}${esc(x.name)}${x.id === ev!.event.liveSetId ? ' · live' : ''}</a>`).join('')}<button id="addSet" class="tab add">Add a run</button>${ev.sets.some((x) => x.id === viewSet && !x.lockedAt) ? '<button id="nameSet">Rename…</button>' : ''}</div>`;
 }
 
 /** A course being changed and not saved yet (its gates, and the first gate of each section), for one run. */
@@ -1041,7 +1061,7 @@ function typeGates(i: HTMLInputElement) {
 }
 
 /** The other runs with no gates yet. */
-const noCourse = (set: RunSet) => (ev?.sets ?? []).filter((x) => x.id !== set.id && !x.gates.length);
+const noCourse = (set: RunSet) => (ev?.sets ?? []).filter((x) => x.id !== set.id && !x.gates.length && !x.lockedAt);
 
 /** The numbers of sections to choose from: none, or 1 to 10 (never more than there are gates). */
 function sectionOptions(gates: number, chosen: number): string {
@@ -1971,6 +1991,15 @@ app.addEventListener('click', (e) => {
   if (btn?.id === 'addSet') { newSetDialog(); return; }
   if (btn?.id === 'nameSet') { renameSetDialog(); return; }
   if (btn?.id === 'delSet') { deleteSet(); return; }
+  if (btn?.id && ev && ['lockSet', 'lockRace', 'unlockSet', 'unlockRace'].includes(btn.id)) {
+    closeAll();
+    sel = null;
+    const set = btn.id.endsWith('Set') ? view()?.set ?? null : null, again = () => load();
+    if (btn.id.startsWith('unlock')) void unlock(ev, set, again); else lockDialog(ev, set, again);
+    return;
+  }
+  const at = !showSetup && t.closest('td.t, td.gc, th.bib') ? view() : null;
+  if (at && isLocked(at)) { lockedNote(at); return; }
   if (btn?.id === 'stopB') {
     const name = ev?.sets.find((x) => x.id === ev?.event.liveSetId)?.name ?? 'this run';
     dialog(`Stop ${name}?`, `<p>New times are still kept in the ledger, but go on no boat until you make a run live again.</p>`, `Stop ${name}`, () => act([], (c) => c.setLive(evId, null, ev!.event.liveVersion), `${name} stopped.`));
@@ -2045,6 +2074,7 @@ app.addEventListener('contextmenu', (e) => {
   const x = (td ?? bib) && runOf((td ?? bib)!);
   if (!x) return;
   e.preventDefault();
+  if (isLocked(x.v)) { lockedNote(x.v); return; }
   if (td) timeMenu(e.clientX, e.clientY, x.v, x.r, x.v.points.find((q) => q.id === td.dataset.pt)!);
   else bibMenu(e.clientX, e.clientY, x.v, x.r);
 });

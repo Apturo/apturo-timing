@@ -7,6 +7,7 @@
  */
 import { type JudgeBoat, type JudgeRace, SlalomClient, SlalomError } from '@apturo-timing/slalom-client';
 import { signInHere } from './place.js';
+import { LOCK } from './locks.js';
 import { $, app, esc, shell } from './shell.js';
 
 type Value = 0 | 2 | 50;
@@ -102,6 +103,9 @@ function judging(id: string): void {
   const queue = new Map((read<Tap[]>(key(id, 'queue')) ?? []).map((t) => [cell(t.runId, t.gate), t]));
   const sent = new Map<string, Tap & { ack: number }>();
   const keep = () => write(key(id, 'queue'), [...queue.values()]);
+  /** Penalties that reached the app after the run was locked: the judge has to tell someone. */
+  let late = read<string[]>(key(id, 'late')) ?? [];
+  const setLate = (l: string[]) => { late = l; write(key(id, 'late'), l); };
 
   const valueAt = (r: string, g: number): Value | undefined => {
     const t = queue.get(cell(r, g)) ?? sent.get(cell(r, g));
@@ -142,7 +146,11 @@ function judging(id: string): void {
         if (queue.get(k) === x) queue.delete(k);
       }
       keep();
-      if (r.refused.length && !gone) shell.note(`${r.refused[0]!.message}.`, true);
+      const shut = r.refused.filter((x) => x.locked);
+      const missed = shut.flatMap((x) => { const t = batch.find((y) => y.runId === x.runId && y.gate === x.gate); return t && t.value !== null ? [`${t.value} for bib ${boats().find((b) => b.runId === x.runId)?.bib ?? '?'} at gate ${x.gate}`] : []; });
+      if (missed.length) setLate([...late, ...missed]);
+      const other = r.refused.find((x) => !x.locked);
+      if (other && !gone) shell.note(`${other.message}.`, true);
     } catch (e) { failedWith(e); }
     sending = false;
     if (gone) return;
@@ -178,6 +186,7 @@ function judging(id: string): void {
   const top = (title: string, right = '') => `<header class="jdtop"><div class="min-w-0"><p class="text-muted truncate text-sm">${esc(race?.eventName ?? pass.eventName)}${race?.run ? `, ${esc(race.run.name)}` : ''}</p><h1 class="jdh">${esc(title)}</h1></div><div class="flex shrink-0 flex-col items-end gap-1">${status()}${right}</div></header>`;
   const endedHtml = () => (ended ? `<p class="jdmsg" role="alert">${esc(ended)}${queue.size ? ` ${queue.size} ${queue.size === 1 ? 'penalty is' : 'penalties are'} waiting on this phone and will be sent once you're back in.` : ''}</p>` : '');
 
+  const lateHtml = () => (late.length ? `<div class="jdmsg" role="alert"><p><b>Not counted, because the run was locked:</b> ${late.map(esc).join(', ')}. Tell the race's officials.</p><button type="button" class="mt-2" data-jd="told">I've told them</button></div>` : '');
   const chooseHtml = (r: JudgeRace) => {
     if (!r.gates) return `${top('Judge the gates')}<p>The course isn't set yet. Your gates show here as soon as the organiser has said how many there are.</p>`;
     if (r.sections.length) {
@@ -199,14 +208,15 @@ function judging(id: string): void {
     const near = (d: 1 | -1) => { for (let k = i + d; all[k]; k += d) if (all[k]!.state !== 'out') return all[k]; return undefined; };
     const next = near(1), before = near(-1), left = gates.filter((g) => valueAt(b.runId, g) === undefined).length;
     const onCourse = all.filter((x) => x.state === 'course' && x.runId !== b.runId);
-    return `${head}${endedHtml()}
+    const shut = !!r.run?.locked;
+    return `${head}${endedHtml()}${lateHtml()}${shut ? `<p class="jdshut" role="status">${LOCK}<span><b>${esc(r.run!.name)} is locked.</b> Penalties are closed.</span></p>` : ''}
       <section class="jdboat ${b.state}" aria-label="Boat"><b class="jdbig-bib">${esc(b.bib)}</b><div class="min-w-0"><p class="truncate text-lg font-semibold">${esc(b.name ?? '')}</p><p class="text-muted">${b.cls ? `${esc(b.cls)}, ${stateText(b).toLowerCase()}` : stateText(b)}</p></div></section>
       ${onCourse.length ? `<div class="jdalso"><span class="text-muted">Also on the course</span>${onCourse.map((x) => `<button type="button" data-jd-boat="${x.runId}">${esc(x.bib)}</button>`).join('')}</div>` : ''}
       <div class="jdgates">${gates.map((g) => {
         const v = valueAt(b.runId, g), other = v !== undefined && !mineAt(b.runId, g);
-        return `<div class="jdgate" role="group" aria-label="Gate ${g}"><b>${g}</b>${([0, 2, 50] as const).map((x) => `<button type="button" class="p${x}" data-jd-mark="${g}" data-v="${x}" aria-pressed="${v === x}">${x}</button>`).join('')}${other ? '<small>Entered by someone else</small>' : ''}</div>`;
+        return `<div class="jdgate" role="group" aria-label="Gate ${g}"><b>${g}</b>${([0, 2, 50] as const).map((x) => `<button type="button" class="p${x}" data-jd-mark="${g}" data-v="${x}" aria-pressed="${v === x}"${shut ? ' disabled' : ''}>${x}</button>`).join('')}${other ? '<small>Entered by someone else</small>' : ''}</div>`;
       }).join('')}</div>
-      <div class="flex min-h-6 items-center justify-between gap-3 text-sm"><span class="text-muted" role="status">${left ? `${left} ${left === 1 ? 'gate' : 'gates'} to go for ${esc(b.bib)}` : `All done for ${esc(b.bib)}`}</span>${gates.some((g) => mineAt(b.runId, g)) ? '<button type="button" class="jdlink" data-jd="clear">Wrong boat? Clear these</button>' : ''}</div>
+      <div class="flex min-h-6 items-center justify-between gap-3 text-sm"><span class="text-muted" role="status">${shut ? '' : left ? `${left} ${left === 1 ? 'gate' : 'gates'} to go for ${esc(b.bib)}` : `All done for ${esc(b.bib)}`}</span>${!shut && gates.some((g) => mineAt(b.runId, g)) ? '<button type="button" class="jdlink" data-jd="clear">Wrong boat? Clear these</button>' : ''}</div>
       <div class="jdfoot"><div class="jdnav"><button type="button" class="jdbig" data-jd-boat="${before?.runId ?? ''}"${before ? '' : ' disabled'} aria-label="${before ? `Back to ${esc(before.bib)}` : 'No boat before'}">‹ ${esc(before?.bib ?? '')}</button><button type="button" class="jdbig${left ? '' : ' on'}" data-jd-boat="${next?.runId ?? ''}"${next ? '' : ' disabled'}>${next ? `Next boat, ${esc(next.bib)}` : 'Last boat'}</button><button type="button" class="jdbig" data-jd="list">All</button></div></div>`;
   };
 
@@ -243,6 +253,7 @@ function judging(id: string): void {
     const b = (e.target as HTMLElement).closest<HTMLElement>('button');
     if (!b || !race) return;
     const d = b.dataset;
+    if (d.jd === 'told') { setLate([]); draw(); return; }
     if (d.jdMark) {
       const g = Number(d.jdMark), v = Number(d.v) as Value;
       // The one that's on already: nothing to change, so a double tap does no harm.

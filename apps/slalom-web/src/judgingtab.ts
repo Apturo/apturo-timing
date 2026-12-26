@@ -5,6 +5,7 @@
 import type { EventDetail, GateResult, PenaltyMark, PenaltyValue, SlalomClient } from '@apturo-timing/slalom-client';
 import { boardRun, type Cover, coverage, gateList, type JudgeAt, RULING } from '@apturo-timing/slalom-rules';
 import { judgingNow, lookAgain } from './judging.js';
+import { LOCK } from './locks.js';
 import { app, esc, shell } from './shell.js';
 
 const EVERY = 5_000;
@@ -59,7 +60,8 @@ export async function judgingTab(eventId: string, background: () => SlalomClient
     const focus = document.activeElement as HTMLElement | null, was = ['data-jt-rule', 'data-jt-miss', 'data-jt-run'].find((a) => focus?.hasAttribute(a)), again = was ? `[${was}="${focus!.getAttribute(was)}"]` : '';
     const scroll = window.scrollY;
     app().innerHTML = shell.racePage(d, 'judging', `<div class="jt"><div class="flex min-w-0 flex-col gap-6">
-      ${withBoats.length > 1 ? `<div class="flex flex-wrap gap-2" role="group" aria-label="Run">${withBoats.map((s) => `<button type="button" class="tab${s === set ? ' cur' : ''}" data-jt-run="${s.id}" aria-pressed="${s === set}">${esc(s.name)}</button>`).join('')}</div>` : ''}
+      ${withBoats.length > 1 ? `<div class="flex flex-wrap gap-2" role="group" aria-label="Run">${withBoats.map((s) => `<button type="button" class="tab${s === set ? ' cur' : ''}" data-jt-run="${s.id}" aria-pressed="${s === set}">${s.lockedAt ? LOCK : ''}${esc(s.name)}</button>`).join('')}</div>` : ''}
+      ${set?.lockedAt ? `<div class="lockbar">${LOCK}<span class="flex-[1_1_320px]"><b>${esc(set.name)} is locked</b>, so its penalties can't be changed. ${d.event.lockedAt ? 'So is the race.' : 'A lead can unlock it on the run sheet.'}</span></div>` : ''}
       ${crowd ? `<section class="flex flex-col gap-3"><div><h2 class="part-title">Judges disagree${open ? ` <span class="jtn">${open}</span>` : ''}</h2><p class="text-muted">The majority counts until you rule. Press your ruling again to hand the gate back to the vote.</p></div>
         ${split.length ? `<ul class="flex flex-col gap-2">${split.map(disputeHtml).join('')}</ul>` : '<p class="q">Nothing to settle: everyone agrees so far.</p>'}</section>` : ''}
       <section class="flex flex-col gap-3"><div><h2 class="part-title">Not marked${missing.length ? ` <span class="jtn">${missing.length}</span>` : ''}</h2><p class="text-muted">Boats that have gone past a gate nobody has marked. Radio the judge, or press the gate to enter it.</p></div>
@@ -70,6 +72,7 @@ export async function judgingTab(eventId: string, background: () => SlalomClient
         ${idle.length ? `<p class="q">Joined, choosing gates: ${idle.map((j) => esc(j.name)).join(', ')}.</p>` : ''}
         ${who.link ? '<div><button type="button" data-judging="show">Show the judging code</button></div>' : `<p class="q">There's no judging code yet. <a href="#/events/${eventId}/setup/penalties">Make one in Setup</a>.</p>`}`}
       </aside></div>`);
+    if (set?.lockedAt) for (const b of app().querySelectorAll<HTMLButtonElement>('[data-jt-rule], [data-jt-miss]')) b.disabled = true;
     if (again) document.querySelector<HTMLElement>(again)?.focus({ preventScroll: true });
     window.scrollTo(0, scroll);
   };

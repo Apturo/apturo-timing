@@ -26,9 +26,9 @@ const partner = alias(paddlers, 'partner');
 const unique = (e: unknown) => (e as { cause?: { code?: string } }).cause?.code === '23505';
 
 /** Whether people can enter online now: from publishing until the closing time. */
-export function entriesState(e: Pick<EventRow, 'entriesCloseAt' | 'publishedAt'>, now = new Date()): EntriesState {
+export function entriesState(e: Pick<EventRow, 'entriesCloseAt' | 'publishedAt' | 'lockedAt'>, now = new Date()): EntriesState {
   if (!e.entriesCloseAt) return 'none';
-  return now < e.entriesCloseAt ? 'open' : 'closed';
+  return now < e.entriesCloseAt && !e.lockedAt ? 'open' : 'closed';
 }
 
 /**

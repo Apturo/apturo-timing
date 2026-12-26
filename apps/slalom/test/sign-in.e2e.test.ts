@@ -158,6 +158,8 @@ describe('Sign in with Apturo (network mode)', () => {
     const token = link.json.url.split('/').pop();
     expect((await bea.api('POST', '/v1/join', { token: 'sj_' + 'x'.repeat(24) })).status).toBe(404);
     expect((await bea.api('POST', '/v1/join', { token })).json).toEqual({ eventId: id, eventName: 'Club race' });
+    // An official helps run it, but locking it is for its leads.
+    for (const what of ['lock', 'unlock']) expect((await bea.api('POST', `/v1/events/${id}/${what}`, { markMissing: false })).status).toBe(403);
     expect((await bea.api('GET', '/v1/events')).json).toEqual([expect.objectContaining({ id, myRole: 'official' })]);
     expect((await bea.api('GET', `/v1/events/${id}`)).json).toMatchObject({ event: { myRole: 'official' } });
     // Officials run the race, but the event's people and details are the leads'.

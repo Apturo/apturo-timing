@@ -148,6 +148,13 @@
       "when": 1798273727755,
       "tag": "0020_rulings",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798276947346,
+      "tag": "0021_locks",
+      "breakpoints": true
     }
   ]
 }

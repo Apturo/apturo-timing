@@ -6,6 +6,7 @@
  */
 import { type ClassRule, type EventDetail, type EventPage, SlalomError, type SlalomClass } from '@apturo-timing/slalom-client';
 import { CLASS_LIST, describeRule, templateFor, RACE_TYPES } from '@apturo-timing/slalom-rules';
+import { begun, lockDialog, lockedBy, unlock } from './locks.js';
 import { $, app, askDelete, dateIn, endOfDayIn, esc, pageUrl, shell, when } from './shell.js';
 
 let d: EventDetail | null = null;
@@ -65,10 +66,16 @@ function render(): void {
       <div class="flex items-center gap-3"><button class="on">Save</button><span class="q">Saved together. If someone else saved since you opened this, theirs is shown instead.</span></div>
     </form>
     ${classesHtml(d)}
+    <section class="panel flex flex-col gap-3"><h2 class="font-display text-xl font-semibold">Lock this race</h2>
+      <p class="q">${e.lockedAt ? `Locked ${esc(lockedBy(e.lockedAt, e.lockedBy, e.timeZone))}. Its results are final. This page can still be edited.` : 'When the results are settled. Every run is locked, so no penalty or time can change, and this page shows the results as final. You can unlock it.'}</p>
+      <div>${e.lockedAt ? '<button id="unlockRace">Unlock the race</button>' : e.liveSetId ? '<p class="q">A run is live. Stop it on the run sheet first.</p>' : d.sets.some((s) => begun(d!, s)) ? '<button id="lockRace">Lock the race…</button>' : '<p class="q">Nobody has raced yet.</p>'}</div></section>
     <section class="panel flex flex-col gap-3"><h2 class="font-display text-xl font-semibold">Delete this race</h2>
       <p class="q">For a practice, or a race made by mistake. Everything in it goes, for everyone, and it can't be undone.</p>
-      <div>${e.liveSetId ? '<p class="q">A run is live. Stop it on the run sheet first.</p>' : `<button id="delRace" class="danger">Delete ${esc(e.name)}…</button>`}</div></section>
+      <div>${e.liveSetId ? '<p class="q">A run is live. Stop it on the run sheet first.</p>' : e.lockedAt ? '<p class="q">The race is locked. Unlock it first.</p>' : `<button id="delRace" class="danger">Delete ${esc(e.name)}…</button>`}</div></section>
   </div>`);
+  const again = async () => { const next = await shell.api().event(id); if (document.getElementById('pageF')) { d = next; render(); } };
+  document.getElementById('lockRace')?.addEventListener('click', () => lockDialog(d!, null, again));
+  document.getElementById('unlockRace')?.addEventListener('click', () => void unlock(d!, null, again));
   document.getElementById('delRace')?.addEventListener('click', () => void deleteRace());
   $('pageF').onsubmit = (ev) => { ev.preventDefault(); void save($<HTMLFormElement>('pageF'), p); };
   document.getElementById('pubB')?.addEventListener('click', () => void publish(true));

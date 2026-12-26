@@ -48,6 +48,9 @@ export const EventSummary = z.object({
   crowdVersion: z.int().default(1),
   /** The kind of race: how its runs count (null: not said). */
   raceType: RaceTypeId.nullable().default(null),
+  /** Locked: the race's results are final, and nothing in it changes until a lead unlocks it. */
+  lockedAt: z.string().nullable().default(null),
+  lockedBy: z.string().nullable().default(null),
 });
 export type EventSummary = z.infer<typeof EventSummary>;
 
@@ -100,6 +103,8 @@ export type Section = z.infer<typeof Section>;
 export const RunSet = z.object({
   id: z.string(), name: z.string(), position: z.number(), version: z.int(), courseVersion: z.int(),
   gates: z.array(Gate), sections: z.array(Section),
+  /** Locked: no penalty, time, status or start list change until a lead unlocks it. */
+  lockedAt: z.string().nullable().default(null), lockedBy: z.string().nullable().default(null),
 });
 export type RunSet = z.infer<typeof RunSet>;
 
@@ -569,7 +574,7 @@ export const JudgeRace = z.object({
   rev: z.string(),
   eventName: z.string(),
   crowd: z.boolean(),
-  run: z.object({ id: z.string(), name: z.string(), live: z.boolean() }).nullable(),
+  run: z.object({ id: z.string(), name: z.string(), live: z.boolean(), locked: z.boolean().default(false) }).nullable(),
   gates: z.int(),
   sections: z.array(z.object({ number: z.int(), first: z.int(), last: z.int() })),
   boats: z.array(JudgeBoat),
@@ -585,5 +590,11 @@ export const JudgeMarksRequest = z.object({
   marks: z.array(z.object({ runId: z.uuid(), gate: z.int().min(1).max(99), value: PenaltyValue.nullable(), agoMs: z.int().min(0).max(7 * 86_400_000) })).min(1).max(100),
 });
 export type JudgeMarksRequest = z.infer<typeof JudgeMarksRequest>;
-/** Marks that can't be kept (the boat or gate is gone), with why. The rest are saved. */
-export const JudgeMarksResponse = z.object({ refused: z.array(z.object({ runId: z.string(), gate: z.int(), message: z.string() })) });
+/** Marks that can't be kept (the boat or gate is gone, or the run is locked), with why. The rest are saved. */
+export const JudgeMarksResponse = z.object({ refused: z.array(z.object({ runId: z.string(), gate: z.int(), message: z.string(), locked: z.boolean().default(false) })) });
+
+/** Lock a run, or the whole race. `markMissing`: boats with no finish become DNF, and boats with no times DNS, in runs that were raced. */
+export const LockRequest = z.object({ markMissing: z.boolean().default(false) });
+export type LockRequest = z.infer<typeof LockRequest>;
+export const LockResponse = z.object({ dnf: z.int(), dns: z.int() });
+export type LockResponse = z.infer<typeof LockResponse>;

@@ -1,7 +1,7 @@
 import {
   AssistantKey, NewAssistantKey, JoinedJudging, JudgeMarksResponse, type JudgeMarksRequest, type JudgeRace, JudgeRaceResponse, Judging, JudgingLink,
   type AddRunsRequest, AddRunsResponse, type CellChange, ChangesResponse, type ConfigRef, type Course, type CreateClassRequest, type CreateEventRequest,
-  type CreatePointRequest, type CopyCompetitors, type CreateSetRequest, type PromoteRequest, EventDetail, EventPeople, type EventRole, EventSummary, JoinResponse, Me, NewOfficialsLink, type Gate, type KeyInRequest, Marker, type MarkRequest, type RulingRequest, PenaltyMark, type MarkerRequest, RaceDraft, type RaceDraftRequest, RaceListItem, RecoverList,
+  type CreatePointRequest, type CopyCompetitors, type CreateSetRequest, type PromoteRequest, EventDetail, EventPeople, type EventRole, EventSummary, JoinResponse, LockResponse, Me, NewOfficialsLink, type Gate, type KeyInRequest, Marker, type MarkRequest, type RulingRequest, PenaltyMark, type MarkerRequest, RaceDraft, type RaceDraftRequest, RaceListItem, RecoverList,
   Run, RunSet, SlalomClass, type TimeCell, TimesResponse, TimingPoint, UndoResponse,
 } from './schemas.js';
 import type { z } from 'zod';
@@ -84,6 +84,12 @@ export class SlalomClient {
   async setCourse(id: string, course: Course & { gates: number | Gate[] }, version: number): Promise<RunSet> {
     return RunSet.parse(await this.request('PUT', `/v1/sets/${id}/course`, { ...course, version }));
   }
+  /** Lock a run: nothing in it can change until a lead unlocks it. Not while it's live. */
+  async lockSet(id: string, req: { markMissing: boolean }): Promise<LockResponse> { return LockResponse.parse(await this.request('POST', `/v1/sets/${id}/lock`, req)); }
+  async unlockSet(id: string): Promise<void> { await this.request('POST', `/v1/sets/${id}/unlock`, {}); }
+  /** Lock the race, and every run in it. Unlocking it leaves its runs locked, to unlock one at a time. */
+  async lockEvent(id: string, req: { markMissing: boolean }): Promise<LockResponse> { return LockResponse.parse(await this.request('POST', `/v1/events/${id}/lock`, req)); }
+  async unlockEvent(id: string): Promise<void> { await this.request('POST', `/v1/events/${id}/unlock`, {}); }
   async removeSet(id: string, version: number): Promise<void> { await this.request('DELETE', `/v1/sets/${id}?version=${version}`); }
 
   /** Fill an empty set with another's competitors. */
@@ -224,7 +230,7 @@ export class SlalomClient {
     const q = new URLSearchParams({ ...(rev ? { rev } : {}), gates: gates.join(',') });
     return JudgeRaceResponse.parse(await this.request('GET', `/v1/judging/race?${q}`)).race;
   }
-  async judgeMarks(req: JudgeMarksRequest): Promise<{ refused: { runId: string; gate: number; message: string }[] }> { return JudgeMarksResponse.parse(await this.request('POST', '/v1/judging/marks', req)); }
+  async judgeMarks(req: JudgeMarksRequest): Promise<{ refused: { runId: string; gate: number; message: string; locked: boolean }[] }> { return JudgeMarksResponse.parse(await this.request('POST', '/v1/judging/marks', req)); }
 
   /** Open an officials' link: join its event as an official. */
   async join(token: string): Promise<JoinResponse> { return JoinResponse.parse(await this.request('POST', '/v1/join', { token })); }

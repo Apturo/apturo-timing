@@ -31,6 +31,9 @@ export const events = slalom.table('events', {
   createdAt: ts('created_at').notNull().defaultNow(),
   version: v('version'),
   liveVersion: v('live_version'),
+  /** The whole race is locked: its results are final. Kept by triggers (0021_locks.sql), as for a run. */
+  lockedAt: ts('locked_at'),
+  lockedBy: text('locked_by'),
   /**
    * How a gate's penalty is decided. Off (the usual way): the last entry counts, whoever made it.
    * On: crowd judging, the majority of everyone's marks. Everyone's entries are kept either way,
@@ -172,6 +175,9 @@ export const sets = slalom.table('sets', {
   version: v('version'),
   /** The gates and sections, changed together. */
   courseVersion: v('course_version'),
+  /** Locked: nothing in this run can change, whoever or whatever asks. Kept by triggers (0021_locks.sql). */
+  lockedAt: ts('locked_at'),
+  lockedBy: text('locked_by'),
 }, (t) => [index('sets_event_idx').on(t.eventId)]);
 
 /** A gate on a set's course. */
