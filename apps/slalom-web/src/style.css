@@ -282,6 +282,75 @@ input.find { width: 280px; max-width: 100%; min-height: 44px; }
 .pickone button:hover { color: var(--ap-ink); }
 .pickone button[aria-pressed="true"] { background: var(--ap-action); color: var(--ap-action-ink); font-weight: 600; }
 
+/* A choice as a card, with its radio button or tick box */
+.opt { display: flex; align-items: center; gap: 14px; min-height: 56px; box-sizing: border-box; padding: 12px 16px; border: 1px solid var(--ap-line-200); border-radius: 12px; background: var(--ap-bg-100); cursor: pointer; }
+.opt[hidden] { display: none; }
+.opt:hover { border-color: var(--ap-ink-muted); }
+.opt:has(input:checked) { border-color: var(--ap-ink); box-shadow: inset 0 0 0 1px var(--ap-ink); background: var(--ap-bg-200); }
+.opt:has(input:disabled) { cursor: default; border-color: var(--ap-line-100); box-shadow: none; }
+.opt:has(input:focus-visible) { outline: 2px solid var(--ap-focus); outline-offset: 2px; }
+.opt input { flex: none; width: 20px; height: 20px; margin: 0; padding: 0; outline: 0; accent-color: var(--ap-action); }
+.opt b { font-weight: 600; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+.opts { display: flex; flex-direction: column; gap: 10px; }
+.optgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); gap: 8px; }
+@media (max-width: 640px) { .optgrid { grid-template-columns: 1fr 1fr; } .optgrid .opt { padding: 10px 12px; gap: 10px; } }
+
+/* Step by step (src/wizard.ts): the whole window, with only the middle scrolling */
+.wiz { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+.wizhead { flex: none; display: flex; align-items: center; gap: 16px; min-height: 64px; box-sizing: border-box; padding: 8px 24px; border-bottom: 1px solid var(--ap-line-100); }
+.wizname { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wizname > .q { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wizname > span > .q { margin-left: 8px; }
+button.quiet, .btn.quiet { background: transparent; }
+.wizbar { display: none; flex: none; height: 4px; background: var(--ap-bg-200); }
+.wizbar div { height: 4px; background: var(--ap-ink); }
+.wizmid { flex: 1; min-height: 0; display: flex; }
+.wizsteps { flex: 0 0 280px; box-sizing: border-box; padding: 28px 16px; border-right: 1px solid var(--ap-line-100); overflow-y: auto; }
+.wizstep { display: flex; align-items: flex-start; gap: 12px; width: 100%; height: auto; padding: 10px 12px; border: 0; background: transparent; text-align: left; }
+.wizstep b { display: block; padding-top: 3px; font-weight: 600; font-size: 15px; }
+.wizstep:disabled { opacity: 1; color: var(--ap-ink-muted); }
+.wizstep:hover:not(:disabled), .wizstep[aria-current] { background: var(--ap-bg-200); }
+.wiznum { flex: none; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; box-sizing: border-box; border: 1px solid var(--ap-line-200); border-radius: 13px; font: 600 13px/1 var(--font-mono); }
+.wizstep[aria-current] .wiznum { background: var(--ap-action); border-color: var(--ap-action); color: var(--ap-action-ink); }
+.wiznum.ok { border-color: var(--ap-success); color: var(--ap-success); }
+.wizmain { flex: 1; min-width: 0; overflow-y: auto; box-sizing: border-box; padding: 36px clamp(16px, 5%, 64px); }
+.wizbody { max-width: 640px; display: flex; flex-direction: column; gap: 28px; }
+.wizbody [hidden] { display: none; }
+.wizbody h1 { margin: 0 0 8px; font: 700 30px/1.15 var(--font-display); overflow-wrap: anywhere; }
+.wizbody h1:focus { outline: 0; }
+.wizbody .q { font-size: 14px; }
+.wizbody summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 10px 0; }
+.lab2, .wizf > span:first-child { font-weight: 600; font-size: 15px; line-height: 1.3; }
+.wizf { display: flex; flex-direction: column; gap: 8px; }
+.wizf input, .wizf select { min-height: 48px; width: 100%; box-sizing: border-box; padding: 0 14px; font-size: 16px; }
+.wizbody [aria-invalid] { border-color: var(--ap-danger); }
+.wizerr { margin: 0; font-size: 14px; color: var(--ap-danger); }
+button.step48 { width: 48px; height: 48px; padding: 0; font-size: 18px; }
+.wizfoot { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; min-height: 80px; box-sizing: border-box; padding: 14px 24px; padding-bottom: max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--ap-line-100); background: var(--ap-bg-100); }
+.wizfoot .wizerr { flex: 1 0 100%; }
+.wizfoot .wizerr:empty { display: none; }
+.wizfoot .wiznext { flex: 1; }
+.wizfoot button { min-height: 48px; padding: 0 24px; }
+.wizfoot button[aria-busy] { opacity: .6; }
+/* Notes sit above the wizard's buttons. */
+body:has(.wizfoot) .note { bottom: 96px; }
+.wizsum { padding: 0; }
+.wizsum > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 14px 16px; border-top: 1px solid var(--ap-line-100); }
+.wizsum > div:first-child { border-top: 0; }
+.wizsum .k { flex: 0 0 130px; }
+.wizsum .v { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.wizsum .v b { font-weight: 600; font-size: 16px; }
+@media (max-width: 760px) {
+  .wizsteps, .wizbrand, .wizfoot .wiznext { display: none; }
+  .wizbar { display: block; }
+  .wizhead { padding: 8px 8px 8px 16px; border-bottom: 0; }
+  .wizmain { padding: 24px 16px 28px; }
+  .wizbody { gap: 24px; } .wizbody h1 { font-size: 28px; }
+  .wizfoot { padding-left: 16px; padding-right: 16px; }
+  .wizfoot #wizGo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .wizsum .k { flex: 1 0 100%; }
+}
+
 /* Lists in the run sheet's table style */
 .tb { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--ap-line-100); border-radius: 12px; overflow: clip; background: var(--ap-bg-100); }
 .tb th, .tb td { border-bottom: 1px solid var(--ap-line-100); padding: 0 12px; height: 44px; text-align: left; font-size: 14px; font-weight: 400; line-height: 1.3; white-space: nowrap; vertical-align: middle; }

@@ -18,6 +18,7 @@ import { paddlersPage } from './paddlers.js';
 import { startListPage } from './startlist.js';
 import { fixPrivacyLinks, privacyPage } from './privacy.js';
 import { eventPage, eventsList, previewPage } from './public.js';
+import { newRacePage } from './newrace.js';
 import { racesPage } from './races.js';
 import { returnToPlace, signInHere } from './place.js';
 import { closeMenu, countHtml, navHtml } from './nav.js';
@@ -204,6 +205,8 @@ function route() {
   if (j && mode === 'network') { void joinEvent(j[1]!); return; }
   const pv = /^#\/preview\/([0-9a-f-]{36})$/.exec(h);
   if (pv) { void previewPage(pv[1]!); return; }
+  const nr = /^#\/new-race(?:\/([0-9a-f-]{36})\/([1-9]))?$/.exec(h);
+  if (nr) { void newRacePage(nr[1] ?? null, Number(nr[2] ?? 1)); return; }
   if (h === '#/paddlers') { void paddlersPage(); return; }
   const ep = /^#\/events\/([0-9a-f-]{36})\/page$/.exec(h);
   if (ep) { void eventPageSettings(ep[1]!); return; }

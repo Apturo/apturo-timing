@@ -1,6 +1,6 @@
 import {
   type AddRunsRequest, AddRunsResponse, type CellChange, ChangesResponse, type ConfigRef, type Course, type CreateClassRequest, type CreateEventRequest,
-  type CreatePointRequest, type CreateSetRequest, EventDetail, EventPeople, type EventRole, EventSummary, JoinResponse, Me, NewOfficialsLink, type Gate, type KeyInRequest, Marker, type MarkRequest, PenaltyMark, type MarkerRequest, RaceListItem, RecoverList,
+  type CreatePointRequest, type CreateSetRequest, EventDetail, EventPeople, type EventRole, EventSummary, JoinResponse, Me, NewOfficialsLink, type Gate, type KeyInRequest, Marker, type MarkRequest, PenaltyMark, type MarkerRequest, RaceDraft, type RaceDraftRequest, RaceListItem, RecoverList,
   Run, RunSet, SlalomClass, type TimeCell, TimesResponse, TimingPoint, UndoResponse,
 } from './schemas.js';
 import type { z } from 'zod';
@@ -45,6 +45,11 @@ export class SlalomClient {
 
   async events(): Promise<RaceListItem[]> { return RaceListItem.array().parse(await this.request('GET', '/v1/events')); }
   async createEvent(req: CreateEventRequest): Promise<EventDetail> { return EventDetail.parse(await this.request('POST', '/v1/events', req)); }
+  /** Your unfinished New races (nobody else sees them), newest first. */
+  async raceDrafts(): Promise<RaceDraft[]> { return RaceDraft.array().parse(await this.request('GET', '/v1/race-drafts')); }
+  async addRaceDraft(req: RaceDraftRequest): Promise<RaceDraft> { return RaceDraft.parse(await this.request('POST', '/v1/race-drafts', req)); }
+  async saveRaceDraft(id: string, req: RaceDraftRequest): Promise<RaceDraft> { return RaceDraft.parse(await this.request('PUT', `/v1/race-drafts/${id}`, req)); }
+  async removeRaceDraft(id: string): Promise<void> { await this.request('DELETE', `/v1/race-drafts/${id}`); }
   async event(id: string): Promise<EventDetail> { return EventDetail.parse(await this.request('GET', `/v1/events/${id}`)); }
   /** Delete a race and everything in it, for good (leads; not while a run is live). */
   async removeEvent(id: string): Promise<void> { await this.request('DELETE', `/v1/events/${id}`); }

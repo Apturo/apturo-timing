@@ -81,6 +81,21 @@ export const events = slalom.table('events', {
 }, (t) => [uniqueIndex('events_slug_idx').on(t.slug), uniqueIndex('events_download_idx').on(t.downloadHash)]);
 
 /**
+ * A New race left half way (Save and close): the answers so far, for the person making it and
+ * nobody else. The race is made from them in one go, which deletes this.
+ */
+export const raceDrafts = slalom.table('race_drafts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** Whose it is: a person's id (network mode) or the name typed (local mode). */
+  ownerId: text('owner_id').notNull(),
+  /** The step they'd reached, from 1. */
+  step: integer('step').notNull(),
+  answers: jsonb('answers').$type<Record<string, unknown>>().notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, (t) => [index('race_drafts_owner_idx').on(t.ownerId)]);
+
+/**
  * A timing point (a column on the run sheet): start, a split or finish, fed by ledger channels
  * in priority order (primary, backup, button), as on the ledger console's race sheet.
  */

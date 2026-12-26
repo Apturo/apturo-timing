@@ -6,7 +6,7 @@ import { and, asc, eq, gt, isNull } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Person } from '../common/actor.js';
 import { DB, type Db } from '../db/db.module.js';
-import { paddlers, people } from '../db/schema.js';
+import { paddlers, people, raceDrafts } from '../db/schema.js';
 
 type Row = typeof paddlers.$inferSelect;
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -119,6 +119,7 @@ export class PaddlersService {
     const [who] = await this.db.select({ id: people.id }).from(people).where(eq(people.ledgerSub, ledgerSub));
     if (!who) return false;
     await this.forget(eq(paddlers.personId, who.id));
+    await this.db.delete(raceDrafts).where(eq(raceDrafts.ownerId, who.id));
     await this.db.delete(people).where(eq(people.id, who.id));
     return true;
   }

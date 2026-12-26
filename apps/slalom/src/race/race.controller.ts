@@ -5,7 +5,7 @@ import {
 } from '@apturo-timing/slalom-client';
 import type { Request } from 'express';
 import type { z } from 'zod';
-import { actorOf, type SlalomRequest } from '../common/actor.js';
+import { actorOf, type SlalomRequest, whoOf } from '../common/actor.js';
 import { EventOf, LeadOnly } from '../auth/access.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { SLALOM_CONFIG, type SlalomConfig } from '../config.js';
@@ -40,7 +40,7 @@ export class RaceController {
   @Post('events')
   @EventOf('event', 'body.copyFrom', true)
   async create(@Req() req: SlalomRequest, @Body(new ZodPipe(CreateEventRequest)) body: z.output<typeof CreateEventRequest>) {
-    const d = await this.race.createEvent(this.who(req), body);
+    const d = await this.race.createEvent(this.who(req), body, whoOf(this.config, req).id);
     // Whoever makes an event is its lead.
     if (req.person) await this.people.addLead(d.event.id, req.person);
     return d;

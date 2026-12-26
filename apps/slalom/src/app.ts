@@ -38,6 +38,7 @@ import { LedgerLink } from './ledger-link.js';
 import { PenaltiesController } from './penalties/penalties.controller.js';
 import { PenaltiesService } from './penalties/penalties.service.js';
 import { RaceController } from './race/race.controller.js';
+import { RaceDrafts, RaceDraftsController } from './race/drafts.js';
 import { RaceService } from './race/race.service.js';
 import { ChangeBus } from './times/bus.js';
 import { Placer } from './times/placer.js';
@@ -51,9 +52,9 @@ export class SlalomModule {
       module: SlalomModule,
       global: true,
       imports: [DbModule],
-      controllers: [HealthController, InfoController, WakeController, AuthController, PeopleController, RaceController, TimesController, PenaltiesController, EventPagesController, PublicController, PaddlersController, EnterController, EntriesController, StartListController, DownloadController, UploadersController, SitesController],
+      controllers: [HealthController, InfoController, WakeController, AuthController, PeopleController, RaceController, RaceDraftsController, TimesController, PenaltiesController, EventPagesController, PublicController, PaddlersController, EnterController, EntriesController, StartListController, DownloadController, UploadersController, SitesController],
       providers: [
-        { provide: SLALOM_CONFIG, useValue: config }, { provide: MAILER, useValue: mailer }, Notices, LedgerLink, ChangeBus, TimesService, PenaltiesService, RaceService, Placer,
+        { provide: SLALOM_CONFIG, useValue: config }, { provide: MAILER, useValue: mailer }, Notices, LedgerLink, ChangeBus, TimesService, PenaltiesService, RaceService, RaceDrafts, Placer,
         SessionsService, PersonLedger, PeopleService, EventPages, EntriesService, StartLists, Downloads, PaddlersService, Housekeeping, Activity, RateLimiter, { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_INTERCEPTOR, useClass: AnnounceChanges },
       ],
       exports: [SLALOM_CONFIG],
