@@ -139,6 +139,14 @@ function sum(runId: string, cells: ResultCell[]): Draft {
   return { runId, cells, result: null, state: without(cells), then: [] };
 }
 
+/** The semi-final and final: by name, or by place in the race if they've been renamed. */
+export function laterRounds<S extends { name: string }>(type: string | null, all: readonly S[]): S[] {
+  const t = raceType(type);
+  if (t?.group !== 'Heats and finals') return [];
+  const heats = t.runs.filter((r) => !r.later).length;
+  return all.filter((s, i) => comesLater(t.id, s.name) || (i >= heats && !/^heat/i.test(s.name)));
+}
+
 export function raceResults(d: { raceType: string | null; sets: readonly { id: string; name: string }[]; classes: readonly { id: string }[]; runs: readonly ResultRun[] }): ResultView[] {
   const type = raceType(d.raceType);
   // One competitor: a paddler in a class (someone racing K1 and C1 has two results).
@@ -181,9 +189,8 @@ export function raceResults(d: { raceType: string | null; sets: readonly { id: s
     return views;
   }
 
-  // Heats first, then each round after them. By name, or by place in the race if they've been renamed.
-  const heats = type.runs.filter((r) => !r.later).length;
-  const later = d.sets.filter((s, i) => comesLater(type.id, s.name) || (i >= heats && !/^heat/i.test(s.name)));
+  // Heats first, then each round after them.
+  const later = laterRounds(type.id, d.sets);
   const rounds = [d.sets.filter((s) => !later.includes(s)), ...later.map((s) => [s])].filter((r) => r.length);
   views.unshift({
     id: 'overall', name: 'Overall', how: 'staged', runs,

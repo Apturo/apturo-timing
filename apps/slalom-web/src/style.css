@@ -594,3 +594,18 @@ ol.entered li { break-inside: avoid; }
   .rcard { break-inside: auto; border: 0; padding: 0; } .rcard tr { break-inside: avoid; }
   .rcard-table { display: table; } .rcard-list { display: none; }
 }
+
+/* Choose who goes through: each class with its cut, and the start list it makes beside them */
+.thru { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; align-items: start; }
+.thru small { display: block; font-size: 12px; color: var(--ap-ink-muted); } .thru small.text-violet { color: var(--ap-violet); }
+.thcard { padding: 12px 0 0; overflow: hidden; } .thcard > div:first-child { padding: 0 14px 12px; }
+.thcard .step { width: 44px; min-height: 44px; padding: 0; justify-content: center; } .thcard input { width: 60px; min-height: 44px; text-align: center; font-size: 16px; font-weight: 700; }
+.thru aside input, .thru aside select { height: 44px; min-width: 0; width: 100%; }
+.thnote { margin: 0; padding: 10px 14px; background: var(--ap-violet-soft); }
+.thcard ol, .thlist { list-style: none; margin: 0; padding: 0; }
+.thcard li { display: grid; grid-template-columns: 28px 40px minmax(0, 1fr) auto 92px; gap: 10px; align-items: center; min-height: 58px; box-sizing: border-box; padding: 6px 6px 6px 14px; border-top: 1px solid var(--ap-line-100); }
+.thcard li.no { color: var(--ap-ink-muted); } .thcard li.cut { border-top: 2px solid var(--ap-ink); } .thcard li.none { display: block; padding: 18px 14px; color: var(--ap-ink-muted); }
+.thcard li button { border-color: transparent; color: var(--ap-ink-muted); padding: 0 8px; }
+.thlist li { display: grid; grid-template-columns: 68px 36px minmax(0, 1fr) auto; gap: 8px; padding: 8px 0; border-top: 1px solid var(--ap-line-100); font-size: 14px; }
+@media (max-width: 960px) { .thru { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .thcard li { grid-template-columns: 24px minmax(0, 1fr) auto 84px; } .thcard li .bib { display: none; } }

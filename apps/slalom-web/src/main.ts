@@ -23,6 +23,7 @@ import { newRacePage } from './newrace.js';
 import { racesPage } from './races.js';
 import { leavePublicResults, leaveResults, resultsPage } from './results.js';
 import { returnToPlace, signInHere } from './place.js';
+import { leavePromote, promotePage } from './promote.js';
 import { closeMenu, countHtml, navHtml, publicFrame } from './nav.js';
 import { initUploaders } from './uploaders.js';
 import { askDelete, day, shell, type RaceTab } from './shell.js';
@@ -191,6 +192,7 @@ function route() {
   }
   es?.close(); es = null;
   leaveResults();
+  leavePromote();
   leavePublicResults();
   // Nothing of a race is open unless the page below opens it (Undo and its keys follow ev).
   ev = null; evId = '';
@@ -224,6 +226,8 @@ function route() {
   if (en) { void entriesPage(en[1]!); return; }
   const rs = /^#\/events\/([0-9a-f-]{36})\/results$/.exec(h);
   if (rs) { void resultsPage(rs[1]!, bgApi, leadOf); return; }
+  const th = /^#\/events\/([0-9a-f-]{36})\/results\/through\/([0-9a-f-]{36})$/.exec(h);
+  if (th) { void promotePage(th[1]!, th[2]!, bgApi); return; }
   const sl = /^#\/events\/([0-9a-f-]{36})\/start-list$/.exec(h);
   if (sl) { void startListPage(sl[1]!); return; }
   if (race) { setupPart = part; void openEvent(race[1]!, race[4] ?? null, race[2] === 'setup'); }
@@ -804,7 +808,7 @@ function table(v: View): string {
     const rank = res?.rank ? (res.rank === 1 ? '<span class="rank1">1</span>' : String(res.rank)) : '';
     return `<tr data-run="${r.id}" class="${cls}"><th class="bib" draggable="true" title="Drag to move this boat in the start order. Right-click for more.">${esc(r.bib)}</th><td${isJust(`r:${r.id}:name`) ? ' class="just"' : ''}>${esc(r.name)}${r.label ? ` <span class="q">${esc(r.label)}</span>` : ''}</td>${showClass ? `<td><span class="cl">${esc(v.cls(r.classId))}</span></td>` : ''}${cells}<td class="r">${elapsed}</td>${gates}<td class="r num">${marked || el ? res?.pen ?? '' : ''}</td><td class="r num">${total}</td><td class="r">${rank}</td></tr>`;
   }).join('');
-  const empty = v.runs.length ? '' : `<p class="q mt-3">${comesLater(ev?.event.raceType, set.name) ? `Who's in ${esc(set.name)} depends on the results before it.` : `No boats in ${esc(set.name)} yet.`} <a href="#/events/${evId}/setup/start-list/sets/${set.id}">Add them</a> under Setup.</p>`;
+  const empty = v.runs.length ? '' : `<p class="q mt-3">${comesLater(ev?.event.raceType, set.name) ? `Who's in ${esc(set.name)} depends on the results before it.` : `No boats in ${esc(set.name)} yet.`} ${comesLater(ev?.event.raceType, set.name) ? `<a href="#/events/${evId}/results/through/${set.id}">Choose who goes through</a>, or <a href="#/events/${evId}/setup/start-list/sets/${set.id}">add them yourself</a>` : `<a href="#/events/${evId}/setup/start-list/sets/${set.id}">Add them</a> under Setup`}.</p>`;
   return `<div class="sheet overflow-x-auto rounded-xl border border-line"><table class="rs"><thead>${head1}${head2}</thead><tbody>${rows}</tbody></table></div>${empty}`;
 }
 
@@ -1086,7 +1090,7 @@ function startListHtml(v: View | null): string {
   const from = v.runs.length ? [] : ev!.sets.filter((x) => ev!.runs.some((r) => r.setId === x.id));
   const waits = comesLater(ev!.event.raceType, v.set.name);
   const take = `<form id="takeF" class="flex flex-col gap-3"><h2 class="part-title">${waits ? `Who's in ${esc(v.set.name)}?` : `Same paddlers as another run`}</h2>
-      ${waits ? `<p class="text-muted">It depends on the results before it. Once you know who's through, paste them below in start order. Or, if everyone goes through, take them all from another run.</p>` : ''}
+      ${waits ? `<p class="text-muted">It depends on the results before it. <a href="#/events/${evId}/results/through/${v.set.id}">Choose who goes through</a>, or paste them below in start order. Or, if everyone goes through, take them all from another run.</p>` : ''}
       <div class="flex flex-wrap items-end gap-3"><label class="f">Take them from<select name="from">${from.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>
         <label class="f">Order<select name="order"><option value="start">Same start order</option><option value="reverse">Reversed</option></select></label>
         <button${waits ? '' : ' class="on"'}>Add them to ${esc(v.set.name)}</button></div>

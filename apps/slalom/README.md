@@ -164,6 +164,7 @@ The image has the run sheet page in it (`SLALOM_WEB_DIR=/app/web`). Apturo's hos
 | `GET`, `POST /v1/race-drafts`, `PUT`, `DELETE /v1/race-drafts/:id` | Your unfinished New races: the answers so far, for you only. Creating the race with its `draftId` deletes it, so pressing Create twice makes one race |
 | `POST /v1/events/:id/points/from-config` | `{ siteId, configId }`: the same, for a race that has no timing points yet (409 otherwise) |
 | `POST /v1/sets/:id/copy` | Fill an empty set with another's competitors: `{ setId, order?: 'start' \| 'reverse', bibs?, firstBib? }`; 409 if it has boats |
+| `POST /v1/sets/:id/promote`, `POST /v1/sets/:id/promote/undo` | Fill an empty semi-final or final with who goes through (`promotionList` in `packages/slalom-rules`): how many from each class, who's taken out, start times and order. `expect` refuses it if the results have changed since. Undo takes them out again until the round has a time, penalty or status |
 | `GET /v1/public/events/:slug/results` | A published event's results as they happen, for anyone (`raceResults` in `packages/slalom-rules`): the overall result by race type and each run; names left out if the event hides them, empty for a race timed on a laptop |
 | `GET /v1/events/:id` | Everything for the run sheet: `{ event, points, classes, sets (with gates and sections), runs (each set in start order), historySeq }` |
 | `PATCH /v1/events/:id` | `{ field: name \| date \| timeZone \| crowdJudging, value, version }`. `crowdJudging` (true or false) has its own version, `crowdVersion` |

@@ -5,15 +5,15 @@ import {
   delayFrom, fillBibs, nextBib, parseBibList, parseClock, parseEntryList, parseMinutes, renumber, type Row, scheduleFrom,
 } from '@apturo-timing/race-sheet';
 import {
-  type AddRunsRequest, type AddRunsResponse, Bib, type CellChange, ClassRule, ChannelRef, type ChangesResponse, type CopyCompetitors, type Course,
+  type AddRunsRequest, type AddRunsResponse, Bib, type CellChange, ClassRule, ChannelRef, type ChangesResponse, type CopyCompetitors, type Course, type PromoteRequest,
   type CreateEventRequest, type CreatePointRequest, type CreateSetRequest, type EntryRow, type EventDetail, type EventSummary, type Gate,
   type RaceListItem, Role, type Run, RunStatus, type RunSet, Sched, type Section, type SlalomClass, type TimingPoint,
 } from '@apturo-timing/slalom-client';
-import { fitSections, sectionRanges, templateFor, raceType } from '@apturo-timing/slalom-rules';
+import { fitSections, promotionFrom, promotionList, sectionRanges, templateFor, raceType } from '@apturo-timing/slalom-rules';
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { DB, type Db } from '../db/db.module.js';
-import { classes, entries, events, gates, impulses, paddlers, raceDrafts, runs, runTimes, sections, sets, timingPoints } from '../db/schema.js';
+import { classes, entries, events, gates, impulses, paddlers, raceDrafts, penaltyMarks, runs, runTimes, sections, sets, timingPoints } from '../db/schema.js';
 import { LedgerLink } from '../ledger-link.js';
 import { PenaltiesService } from '../penalties/penalties.service.js';
 import { ChangeBus } from '../times/bus.js';
@@ -530,6 +530,54 @@ export class RaceService {
       const [x] = await tx.insert(runs).values({ eventId, setId, position: i + 1, bib, paddlerId: r.paddlerId, classId: r.classId }).returning();
       await record(tx, who, cellKey('run', x!.id), null, { bib, paddlerId: r.paddlerId, classId: r.classId, copiedFrom: r.id }, 1);
     }
+  }
+
+  /**
+   * Fill an empty semi-final or final with who goes through, worked out here from the results as
+   * they are now. Each keeps their bib and class. What was decided is kept in the history.
+   */
+  async promote(setId: string, actor: string, req: z.output<typeof PromoteRequest>): Promise<Run[]> {
+    const s = await this.setRow(this.db, setId);
+    const d = await this.detail(s.eventId);
+    const p = promotionFrom(d, setId);
+    if (!p) throw new BadRequestException(`Who's in ${s.name} doesn't depend on another run's results.`);
+    const list = promotionList(p.classes, req);
+    if (req.expect && JSON.stringify(req.expect) !== JSON.stringify(list.map((x) => x.runId))) {
+      throw new ConflictException({ message: 'The results have changed since you looked. Check who goes through and try again.' });
+    }
+    if (!list.length) throw new BadRequestException('Nobody goes through yet: say how many in at least one class.');
+    const from = new Map(d.runs.map((r) => [r.id, r]));
+    await this.db.transaction(async (tx) => {
+      const [row] = await tx.select().from(sets).where(eq(sets.id, setId)).for('update');
+      if (!row) throw new NotFoundException('No such set');
+      const [n] = await tx.select({ n: count() }).from(runs).where(eq(runs.setId, setId));
+      if (n!.n) throw new ConflictException({ message: `${row.name} has boats in it already.` });
+      const who: Who = { eventId: s.eventId, actor, reason: 'promoted' };
+      for (const [i, x] of list.entries()) {
+        const r = from.get(x.runId)!;
+        const [made] = await tx.insert(runs).values({ eventId: s.eventId, setId, position: i + 1, bib: r.bib, paddlerId: r.paddlerId, classId: r.classId, sched: x.sched }).returning();
+        await record(tx, who, cellKey('run', made!.id), null, { bib: r.bib, paddlerId: r.paddlerId, classId: r.classId, sched: x.sched, promotedFrom: r.id }, 1);
+      }
+      await record(tx, who, cellKey('set', setId, 'promotion'), null, { from: p.from, classes: req.classes, order: req.order, boats: list.length }, null);
+    });
+    return this.runsOf(this.db, { setId });
+  }
+
+  /** Take them out again, all or none: only while none has a time, a penalty or a status in this run. */
+  async undoPromotion(setId: string, actor: string, runIds: string[]): Promise<void> {
+    const s = await this.setRow(this.db, setId);
+    await this.db.transaction(async (tx) => {
+      await tx.select({ id: sets.id }).from(sets).where(eq(sets.id, setId)).for('update');
+      const rows = await tx.select().from(runs).where(and(eq(runs.setId, setId), inArray(runs.id, runIds))).for('update');
+      const [m] = rows.length ? await tx.select({ n: count() }).from(penaltyMarks).where(inArray(penaltyMarks.runId, rows.map((r) => r.id))) : [{ n: 0 }];
+      let begun = !!m!.n || rows.some((r) => r.status);
+      for (const r of rows) begun ||= await this.times.hasTimes(tx, r.id);
+      if (begun) throw new ConflictException({ message: `${s.name} has started, so nobody was taken out.` });
+      const who: Who = { eventId: s.eventId, actor, reason: 'removed' };
+      if (rows.length) await tx.delete(runs).where(inArray(runs.id, rows.map((r) => r.id)));
+      for (const r of rows) await record(tx, who, cellKey('run', r.id), { bib: r.bib, paddlerId: r.paddlerId }, null, null);
+      await record(tx, who, cellKey('set', setId, 'promotion'), { boats: rows.length }, null, null);
+    });
   }
 
   private async setRow(db: Db | Tx, id: string) {
