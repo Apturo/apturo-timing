@@ -128,6 +128,8 @@ export class SlalomClient {
 
   /** Mark a gate for a run as yourself. */
   async mark(req: MarkRequest): Promise<PenaltyMark> { return PenaltyMark.parse(await this.request('POST', '/v1/marks', req)); }
+  /** The rest of a run was clear: 0 on every gate with nothing entered. Which gates that was. */
+  async restClear(runId: string): Promise<number[]> { return (await this.request('POST', `/v1/runs/${runId}/rest-clear`) as { gates: number[] }).gates; }
   /** Rule on a gate judges disagree about, or hand it back to the vote (null). */
   async rule(req: RulingRequest): Promise<PenaltyMark> { return PenaltyMark.parse(await this.request('POST', '/v1/rulings', req)); }
 

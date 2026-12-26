@@ -178,6 +178,7 @@ The most common call from the timing shed is "Section 2, we don't have your mark
 - **Gates are grouped into their sections** (swimlanes), when the set has sections, with each gate's number above its column.
 - A gate is **outstanding** for a boat once the boat has gone past its section (it has finished, or a later section has marked it) and nobody has marked that gate. Outstanding gate cells are coloured on the row, and the boat's total and rank are shown as provisional ("waiting on S2"). No judges' names and no extra buttons: the colour is enough, and the shed radios the section.
 - Outstanding is worked out from the marks, never stored, so it clears itself the moment a mark arrives.
+- **The rest clear:** when penalties come in on paper, the shed enters the touches, then presses **Rest clear** at the end of the boat's gates: every gate with nothing entered becomes 0, as one change (one Undo). Gates with an entry are left alone. There's no confirmation.
 - **The shed can enter a penalty itself:** clicking a gate cell offers 0, 2 or 50 (for a judge who radios it in). It's saved as that person's entry, labelled as entered in the timing shed, and counts like any other: the last one, or with crowd judging one mark among the rest.
 
 ## Formats and promotion: reports, and Claude for the rules
