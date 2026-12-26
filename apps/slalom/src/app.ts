@@ -31,6 +31,7 @@ import { RateLimiter } from './common/rate-limit.js';
 import { DownloadController } from './download/download.controller.js';
 import { Downloads } from './download/download.service.js';
 import { EventPages } from './events/pages.js';
+import { LiveResults } from './events/results.js';
 import { Housekeeping } from './paddlers/housekeeping.js';
 import { PaddlersController } from './paddlers/paddlers.controller.js';
 import { PaddlersService } from './paddlers/paddlers.service.js';
@@ -55,7 +56,7 @@ export class SlalomModule {
       controllers: [HealthController, InfoController, WakeController, AuthController, PeopleController, RaceController, RaceDraftsController, TimesController, PenaltiesController, EventPagesController, PublicController, PaddlersController, EnterController, EntriesController, StartListController, DownloadController, UploadersController, SitesController],
       providers: [
         { provide: SLALOM_CONFIG, useValue: config }, { provide: MAILER, useValue: mailer }, Notices, LedgerLink, ChangeBus, TimesService, PenaltiesService, RaceService, RaceDrafts, Placer,
-        SessionsService, PersonLedger, PeopleService, EventPages, EntriesService, StartLists, Downloads, PaddlersService, Housekeeping, Activity, RateLimiter, { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_INTERCEPTOR, useClass: AnnounceChanges },
+        SessionsService, PersonLedger, PeopleService, EventPages, LiveResults, EntriesService, StartLists, Downloads, PaddlersService, Housekeeping, Activity, RateLimiter, { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_INTERCEPTOR, useClass: AnnounceChanges },
       ],
       exports: [SLALOM_CONFIG],
     };

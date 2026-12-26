@@ -74,6 +74,8 @@ const MIN = 60_000;
 export const LIMITS = {
   /** Public event pages and lists: a whole club may share one address at the course. */
   publicPages: { name: 'public', limit: 600, windowMs: 5 * MIN, per: 'ip' },
+  /** Live results: hundreds of phones at the course on one address, each asking every few seconds. */
+  publicResults: { name: 'results', limit: 15_000, windowMs: 5 * MIN, per: 'ip' },
   /** Entering and withdrawing. */
   entering: { name: 'enter', limit: 60, windowMs: 15 * MIN, per: 'ip' },
   /** Adding and changing your paddlers. */

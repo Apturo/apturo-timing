@@ -50,7 +50,7 @@ export async function privacyPage(page: (body: string) => string): Promise<void>
 
     <h2 class="font-display text-xl font-semibold">Who can see it</h2>
     <ul class="list-disc pl-6">
-      <li><b>Anyone</b>, without signing in, sees a published event's page: its details and classes, the entered list (name, club and class) and, once the organisers put it up, the start list (bib, start time, class, name and club). Search engines are asked not to index them.</li>
+      <li><b>Anyone</b>, without signing in, sees a published event's page: its details and classes, the entered list (name, club and class) and, once the organisers put it up, the start list (bib, start time, class, name and club). As the race happens it shows the results: bib, name, club and class with each run's time, penalties and place. Search engines are asked not to index them.</li>
       <li><b>When an event hides names</b> (a junior race, say), its page shows only how many have entered each class, and its start list and results show bib, club and class.</li>
       <li><b>Names can be shortened everywhere:</b> choose "first name and initial" for a paddler, and every event shows them that way.</li>
       <li><b>The event's organisers</b> see its entries (name, club, class and who entered them). <b>They never see dates of birth or email addresses.</b></li>

@@ -8,6 +8,7 @@ import { actorOf, type SlalomRequest } from '../common/actor.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { SLALOM_CONFIG, type SlalomConfig } from '../config.js';
 import { EventPages } from './pages.js';
+import { LiveResults } from './results.js';
 
 /** The event page's details and publishing them (the event's leads). */
 @Controller('v1/events/:id')
@@ -39,11 +40,16 @@ export class EventPagesController {
 @Controller('v1/public')
 @Public()
 export class PublicController {
-  constructor(private readonly pages: EventPages, private readonly sessions: SessionsService, @Inject(SLALOM_CONFIG) private readonly config: SlalomConfig) {}
+  constructor(private readonly pages: EventPages, private readonly results: LiveResults, private readonly sessions: SessionsService, @Inject(SLALOM_CONFIG) private readonly config: SlalomConfig) {}
 
   @Get('events')
   @RateLimit(LIMITS.publicPages)
   list() { return this.pages.publicList(); }
+
+  /** Results as they happen; a page left open asks every few seconds. */
+  @Get('events/:slug/results')
+  @RateLimit(LIMITS.publicResults)
+  live(@Param('slug') slug: string) { return this.results.bySlug(String(slug).slice(0, 80)); }
 
   @Get('events/:slug')
   @RateLimit(LIMITS.publicPages)
