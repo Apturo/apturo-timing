@@ -62,7 +62,7 @@ Underneath, every value anyone can change is a **cell** with its own version, st
 | `runs` | competitor run | set, class, competitor, bib, start order, scheduled start | each editable field: bib, status (DNS/DNF/DSQ), order, note |
 | `run_times` | run × timing point (start, split 1, split 2, finish) | the time (exact, as the Timy gave it), the ledger impulse it came from (seq), how it got there (auto, moved, keyed in), which channel (primary, backup, button) | the cell |
 | `penalty_marks` | run × gate × judge | that judge's mark: 0, 2 or 50; which device | the cell |
-| `penalty_rulings` | run × gate | the penalty controller's value, when they've set one | the cell |
+| a ruling (in `penalty_marks`, as an entry of its own) | run × gate | an official's value, when they've set one | the cell |
 | `cell_history` | change | every cell change: which cell, old value, new value, new version, who, which device, when, why (e.g. "undo") | (append-only) |
 
 **Gates and sections belong to a set**, because the course can change between sets: the number of gates, and so the sections. A section is a run of gates one judge can see from where they stand (for example gates 1 to 4). A set has between one section and one per gate, though one per gate would be unusual. Changing a set's gates or sections is only allowed before any marks are entered for that set, or for gates that have none.
@@ -85,13 +85,15 @@ With crowd judging on, any number of judges, invited or from the crowd, can mark
 
 - **Each judge's mark is their own cell** (`penalty_marks`, run × gate × judge). Only that judge writes it, so judges can never conflict with each other, however many there are. A judge can change their own mark; the lock only matters if they do it from two devices at once.
 - **A gate's penalty is worked out on read:**
-  1. If the penalty controller has ruled on it (`penalty_rulings`), that's the penalty.
+  1. If the penalty controller has ruled on it (crowd judging), that's the penalty.
   2. Otherwise, the last entry; with crowd judging, the value most judges gave.
   3. If there are no marks yet, the gate is blank and counts as 0 in Pen until marked, shown as not yet judged.
   4. On a tie, **the lower value counts** (the benefit of the doubt goes to the athlete), and the gate is flagged for the controller.
 - **The controller sees the vote**, for example "50: 3, 2: 1", with gates that split or tie highlighted, and can rule with one tap. A ruling is a cell with its own version, so two controllers can't overwrite each other without being told.
 - **Judges don't see each other's marks** on their tablets, so each call is independent.
 - The majority and tie rules live in `packages/slalom-rules` with tests, like every other rule.
+
+**Built 26 December 2026:** the race's **Judging** tab, for its officials. It lists the gates where crowd judges disagree (ties first) with who marked what, and a one-tap ruling; the boats that have gone past a gate nobody has marked, to radio or enter there; and who is judging each section now, with the gates nobody is on. A judge's phone says which gates it's on as it asks for the race, and counts as away once it hasn't for 45 seconds. A ruling isn't a vote, and more marks don't change it. If crowd judging is turned off later, it stands as an entry made at that time, like any other.
 
 ## Changing a cell: the optimistic lock
 

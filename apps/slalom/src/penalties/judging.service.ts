@@ -16,8 +16,13 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 /** A race nobody's phone has asked about for this long is forgotten. */
 const IDLE_MS = 5 * 60_000;
 
+/** A phone that has asked this recently is there (one in a pocket asks every 15 seconds, if at all). */
+const HERE_MS = 45_000;
+/** How often being there is written down, while the gates stay the same. */
+const SEEN_MS = 15_000;
+
 /** The judge a request is from. */
-export interface Judge { judge: string; name: string; eventId: string }
+export interface Judge { passId: string; judge: string; name: string; eventId: string; gates: number[]; seenAt: Date }
 
 /** What every judge of a race sees, worked out once per change however many phones ask. */
 interface Shared { race: Omit<JudgeRace, 'rev' | 'marks'>; marks: Map<string, MarkRow[]> }
@@ -42,8 +47,8 @@ export class JudgingService {
 
   async view(eventId: string): Promise<Judging> {
     const [l] = await this.db.select().from(judgeLinks).where(eq(judgeLinks.eventId, eventId));
-    const rows = l ? await this.db.select({ judge: judgePasses.judge, name: judgePasses.name }).from(judgePasses).where(eq(judgePasses.linkId, l.id)).orderBy(asc(judgePasses.createdAt)) : [];
-    return { link: l ? { token: l.token, madeBy: l.madeBy, madeAt: l.madeAt.toISOString() } : null, judges: [...new Map(rows.map((r) => [r.judge, r.name])).values()] };
+    const rows = l ? await this.db.select().from(judgePasses).where(eq(judgePasses.linkId, l.id)).orderBy(asc(judgePasses.createdAt)) : [];
+    return { link: l ? { token: l.token, madeBy: l.madeBy, madeAt: l.madeAt.toISOString() } : null, judges: judgesOf(rows) };
   }
 
   async newLink(eventId: string, by: string): Promise<Judging> {
@@ -89,12 +94,18 @@ export class JudgingService {
   /** Whose pass this is. Refused once the link is stopped, or if the race has come to ask its judges to sign in. */
   async judge(pass: unknown): Promise<Judge> {
     const [p] = typeof pass === 'string' && pass.startsWith('jp_')
-      ? await this.db.select({ judge: judgePasses.judge, name: judgePasses.name, personId: judgePasses.personId, eventId: judgeLinks.eventId, crowd: events.crowdJudging }).from(judgePasses)
+      ? await this.db.select({ passId: judgePasses.id, gates: judgePasses.gates, seenAt: judgePasses.seenAt, judge: judgePasses.judge, name: judgePasses.name, personId: judgePasses.personId, eventId: judgeLinks.eventId, crowd: events.crowdJudging }).from(judgePasses)
         .innerJoin(judgeLinks, eq(judgeLinks.id, judgePasses.linkId)).innerJoin(events, eq(events.id, judgeLinks.eventId)).where(eq(judgePasses.passHash, sha256(pass)))
       : [];
     if (!p) throw new UnauthorizedException('Judging has stopped, or there\'s a new code. Scan the race\'s judging code again.');
     if (!p.personId && this.needsSignIn(p.crowd)) throw new UnauthorizedException('This race now asks its judges to sign in. Scan the race\'s judging code again.');
     return p;
+  }
+
+  /** The phone is there, judging these gates. */
+  async seen(j: Judge, gates: number[], now = Date.now()): Promise<void> {
+    if (now - j.seenAt.getTime() < SEEN_MS && String(gates) === String(j.gates)) return;
+    await this.db.update(judgePasses).set({ gates, seenAt: new Date(now) }).where(eq(judgePasses.id, j.passId));
   }
 
   async raceFor(j: Judge, rev: string | undefined): Promise<JudgeRace | null> {
@@ -115,7 +126,7 @@ export class JudgingService {
     for (const m of marks) {
       if (!ours.has(m.runId)) { refused.push({ runId: m.runId, gate: m.gate, message: 'That boat isn\'t in this race any more' }); continue; }
       try {
-        await this.penalties.mark({ id: j.judge, name: j.name }, { runId: m.runId, gate: m.gate, value: m.value, version: 0, device: 'phone' }, new Date(now - m.agoMs));
+        await this.penalties.mark({ id: j.judge, name: j.name }, { runId: m.runId, gate: m.gate, value: m.value, version: 0, device: 'phone' }, { tapped: new Date(now - m.agoMs) });
       } catch (e) {
         // The course changed or the boat was removed. Anything else: the phone keeps it and tries again.
         if (!(e instanceof HttpException) || e.getStatus() >= 500) throw e;
@@ -171,4 +182,15 @@ export class JudgingService {
       },
     };
   }
+}
+
+/** One line a judge, however many phones they've joined with: the gates of those there now, or of the last one seen. */
+function judgesOf(rows: (typeof judgePasses.$inferSelect)[], now = Date.now()): Judging['judges'] {
+  const by = new Map<string, typeof rows>();
+  for (const r of rows) (by.get(r.judge) ?? by.set(r.judge, []).get(r.judge)!).push(r);
+  return [...by.values()].map((l) => {
+    const here = l.filter((r) => now - r.seenAt.getTime() < HERE_MS);
+    const from = here.length ? here : [l.reduce((a, b) => (b.seenAt > a.seenAt ? b : a))];
+    return { name: l.at(-1)!.name, gates: [...new Set(from.flatMap((r) => r.gates))].sort((a, b) => a - b), here: here.length > 0 };
+  });
 }

@@ -23,6 +23,14 @@ async function load(id: string, f: () => Promise<Judging> = () => shell.bgApi().
   return true;
 }
 
+/** Who is judging, asked again now (the Judging tab does, while it's open); null until it's known. */
+export async function lookAgain(id: string, render: () => void): Promise<void> {
+  redraw = render;
+  if (at !== id) { at = id; data = null; failed = ''; }
+  await load(id);
+}
+export const judgingNow = (id: string): Judging | null => (at === id ? data : null);
+
 const linkUrl = (token: string) => `${location.origin}/#/judge/${token}`;
 /** Phones can't open "localhost": it means the phone itself. */
 const onlyHere = () => /^(localhost|127\.|\[::1\])/.test(location.hostname);
@@ -34,7 +42,7 @@ export function judgingPanel(id: string, lead: boolean, crowd: boolean, render: 
   const names = data?.judges ?? [];
   const body = !data ? `<p class="q">${failed ? esc(failed) : 'Loading…'}</p>`
     : data.link ? `<div class="flex flex-wrap items-center gap-2"><button type="button" class="on" data-judging="show">Show the judging code</button><button type="button" data-judging="copy">Copy link</button>${lead ? '<button type="button" data-judging="new">New code</button><button type="button" data-judging="stop">Stop judging</button>' : ''}</div>
-      <p class="q">${names.length ? `${names.length} ${names.length === 1 ? 'judge has' : 'judges have'} joined: ${names.slice(0, 20).map(esc).join(', ')}${names.length > 20 ? ` and ${names.length - 20} more` : ''}.` : 'Nobody has joined yet.'}</p>`
+      <p class="q">${names.length ? `${names.length} ${names.length === 1 ? 'judge has' : 'judges have'} joined: ${names.slice(0, 20).map((j) => esc(j.name)).join(', ')}${names.length > 20 ? ` and ${names.length - 20} more` : ''}.` : 'Nobody has joined yet.'}</p>`
       : lead ? '<div><button type="button" class="on" data-judging="make">Make a judging code</button></div>' : '<p class="q">There\'s no judging code yet. Only the race\'s leads can make one.</p>';
   return `<section class="panel flex flex-col gap-3"><div><h3 class="font-semibold">Judges' phones</h3>
     <p class="text-muted">Judges scan a code, choose their section or gates, and enter penalties from the bank. ${who} ${shell.mode() === 'network' ? 'They can\'t open the run sheet or change anything else.' : 'Their page has only the penalties.'}</p></div>${body}</section>`;
