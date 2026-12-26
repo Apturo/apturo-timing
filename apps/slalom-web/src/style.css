@@ -225,6 +225,9 @@ button.big { min-height: 52px; font-size: 16px; }
 .rs td.t.cleared { color: var(--ap-ink-subtle); }
 .rs td.t.sel { outline: 2px solid var(--ap-focus); outline-offset: -2px; }
 .rs td.just, .rs td.just.t { box-shadow: inset 0 0 0 1px var(--ap-blue); background-color: var(--ap-blue-soft); }
+/* A gate: the ring sits right around its box, not the cell. */
+.rs td.gc.just { box-shadow: none; background-color: transparent; }
+.rs td.gc.just .g { box-shadow: 0 0 0 2px var(--ap-blue); }
 .rs td.dragover { outline: 2px dashed var(--ap-ink); outline-offset: -3px; }
 .rs td.gc { padding: 0 1px; text-align: center; cursor: pointer; line-height: 0; }
 .rs td.gc.first, .rs th.first { padding-left: 9px; border-left: 1px solid var(--ap-line-200); }
