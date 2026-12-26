@@ -108,7 +108,7 @@ export async function resultsPage(eventId: string, background: () => SlalomClien
       : resultsHtml({
         views, chosen, runNames: new Map(d.sets.map((s) => [s.id, s.name])), cls: (id) => ({ name: (id && cls.get(id)) || 'No class', title: '' }),
         who: (r) => { const x = runs.get(r.runId)!; return { ...r, bib: x.bib, name: x.name, club: x.club }; },
-        tools: '<button type="button" id="rsPrint">Print</button>', under,
+        tools: `<div class="flex flex-wrap gap-2">${d.event.published && d.event.slug ? `<a class="btn" href="#/e/${esc(d.event.slug)}/live" target="_blank" rel="noopener">Live board</a>` : ''}<button type="button" id="rsPrint">Print</button></div>`, under,
       }));
     window.scrollTo(0, scroll);
     if (!any) return;
@@ -171,9 +171,10 @@ export function publicResults(slot: HTMLElement, slug: string, background: () =>
           document.getElementById('raceKind')?.toggleAttribute('hidden', r.views.length > 0);
           const draw = () => {
             const at = (document.activeElement as HTMLElement | null)?.dataset;
-            slot.innerHTML = r.views.length ? `<section class="flex flex-col gap-3"><div class="flex flex-wrap items-baseline gap-x-3"><h2 class="font-display text-xl font-semibold">Results</h2>${r.live ? `<span class="rstat"><span class="dot"></span>Live: ${esc(r.live)}</span>` : ''}</div>${resultsHtml({
+            const watchLive = r.live || (watch && r.views.length) ? `<a class="btn on self-start" href="#/e/${esc(slug)}/live">Watch live</a>` : '';
+            slot.innerHTML = r.views.length ? `<section class="flex flex-col gap-3"><div class="flex flex-wrap items-baseline gap-x-3"><h2 class="font-display text-xl font-semibold">Results</h2>${r.live ? `<span class="rstat"><span class="dot"></span>Live: ${esc(r.live)}</span>` : ''}</div>${watchLive}${resultsHtml({
               views: r.views, chosen, runNames: new Map(r.views.filter((v) => v.how === 'run').map((v) => [v.id, v.name])), cls, who: (x) => x as Row,
-            })}</section>` : r.live ? `<p class="rstat"><span class="dot"></span>Live: ${esc(r.live)}. Results show here as boats finish.</p>` : '';
+            })}</section>` : r.live ? `<section class="flex flex-col gap-3"><p class="rstat"><span class="dot"></span>Live: ${esc(r.live)}. Results show here as boats finish.</p>${watchLive}</section>` : '';
             wireResults(slot, chosen, draw);
             const again = at?.rview !== undefined ? `[data-rview="${at.rview}"]` : at?.rcls !== undefined ? `[data-rcls="${at.rcls}"]` : '';
             if (again) slot.querySelector<HTMLElement>(again)?.focus({ preventScroll: true });

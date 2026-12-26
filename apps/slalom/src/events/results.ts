@@ -39,7 +39,7 @@ export class LiveResults {
     const d = await this.race.detail(e.id);
     const live = d.sets.find((s) => s.id === d.event.liveSetId)?.name ?? null;
     if (!d.runs.some((r) => r.status) && !d.results.some((r) => r.total !== null)) return { live, views: [] };
-    const names = e.hideNames ? null : await this.names(e.id);
+    const names = e.hideNames ? null : await publicNames(this.db, e.id);
     const run = new Map(d.runs.map((r) => [r.id, r]));
     return {
       live,
@@ -58,17 +58,17 @@ export class LiveResults {
       })),
     };
   }
+}
 
-  /** Names as each paddler chose to show them: from their entry if they have one (both names, for a crew). */
-  private async names(eventId: string): Promise<Map<string, string>> {
-    const [own, entered] = await Promise.all([
-      this.db.select({ id: paddlers.id, name: paddlers.name, showAs: paddlers.showAs }).from(paddlers).where(eq(paddlers.eventId, eventId)),
-      this.db.select({ id: runs.paddlerId, p: paddlers, partner }).from(entries).innerJoin(runs, eq(runs.id, entries.runId))
-        .innerJoin(paddlers, eq(paddlers.id, entries.paddlerId)).leftJoin(partner, eq(partner.id, entries.partnerId)).where(eq(entries.eventId, eventId)),
-    ]);
-    return new Map([
-      ...own.map((p): [string, string] => [p.id, shownName(p.name, p.showAs)]),
-      ...entered.map((x): [string, string] => [x.id, crewName(shownName(x.p.name, x.p.showAs), x.partner ? shownName(x.partner.name, x.partner.showAs) : null)]),
-    ]);
-  }
+/** Names as each paddler chose to show them: from their entry if they have one (both names, for a crew). */
+export async function publicNames(db: Db, eventId: string): Promise<Map<string, string>> {
+  const [own, entered] = await Promise.all([
+    db.select({ id: paddlers.id, name: paddlers.name, showAs: paddlers.showAs }).from(paddlers).where(eq(paddlers.eventId, eventId)),
+    db.select({ id: runs.paddlerId, p: paddlers, partner }).from(entries).innerJoin(runs, eq(runs.id, entries.runId))
+      .innerJoin(paddlers, eq(paddlers.id, entries.paddlerId)).leftJoin(partner, eq(partner.id, entries.partnerId)).where(eq(entries.eventId, eventId)),
+  ]);
+  return new Map([
+    ...own.map((p): [string, string] => [p.id, shownName(p.name, p.showAs)]),
+    ...entered.map((x): [string, string] => [x.id, crewName(shownName(x.p.name, x.p.showAs), x.partner ? shownName(x.partner.name, x.partner.showAs) : null)]),
+  ]);
 }
