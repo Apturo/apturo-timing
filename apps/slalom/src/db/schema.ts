@@ -365,6 +365,19 @@ export const sessions = slalom.table('sessions', {
   ledgerToken: text('ledger_token'),
 }, (t) => [index('sessions_person_idx').on(t.personId)]);
 
+/** People's keys for AI assistants (`aps_<prefix>_<secret>`), used at /mcp only. Only a hash is kept. */
+export const assistantKeys = slalom.table('assistant_keys', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  personId: uuid('person_id').notNull().references(() => people.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  prefix: text('prefix').notNull().unique(),
+  hash: text('hash').notNull(),
+  readOnly: boolean('read_only').notNull().default(false),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  lastUsedAt: ts('last_used_at'),
+  revokedAt: ts('revoked_at'),
+}, (t) => [index('assistant_keys_person_idx').on(t.personId)]);
+
 /** Someone on their way to the ledger to sign in: what to check when they come back (10 minutes). */
 export const signInFlows = slalom.table('sign_in_flows', {
   stateHash: text('state_hash').primaryKey(),

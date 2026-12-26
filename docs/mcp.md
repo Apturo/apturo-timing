@@ -1,5 +1,7 @@
 # AI assistants (MCP)
 
+This page is about the **ledger's** race sheets. For canoe slalom races, with penalties and finals, connect your assistant to the slalom app instead: see [slalom-assistants.md](slalom-assistants.md).
+
 The ledger has an MCP server at `/mcp`. It lets Claude or another AI assistant set up races from the spreadsheets you already keep. Typical requests:
 
 - "Make a Heats set for Saturday's club race with these competitors, a minute apart from 10:00", with your competitor list attached.

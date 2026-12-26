@@ -303,6 +303,9 @@ importers:
       '@apturo-timing/slalom-rules':
         specifier: workspace:*
         version: link:../../packages/slalom-rules
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.3
+        version: 1.32.3(supports-color@7.2.0)(zod@4.6.7)
       '@nestjs/common':
         specifier: ^12.6.3
         version: 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@7.2.0)

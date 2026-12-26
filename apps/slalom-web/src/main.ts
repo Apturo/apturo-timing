@@ -5,6 +5,7 @@
  * Pen, Total and rank in class. The page keeps no state of its own: it fetches the event and
  * fetches it again whenever the app says something changed.
  */
+import { assistantsPage } from './assistants.js';
 import './style.css';
 import { checkClocks, clockSecs, clockWords, type FiredResponse, type ReadableSite, type ReadableUploader, type UploaderChannels } from '@apturo-timing/ledger-client';
 import { comesLater, fitSections, MAX_SECTIONS, moveGate, sectionOf, sectionRanges, splitCourse } from '@apturo-timing/slalom-rules';
@@ -218,6 +219,7 @@ function route() {
   if (mode === 'local' && !me) { nameForm(); return; }
   void uploadersUi.count();
   if (uploadersUi.route(h)) return;
+  if (h === '#/assistants') { void assistantsPage(); return; }
   const j = /^#\/join\/(sj_[A-Za-z0-9_-]+)$/.exec(location.hash);
   if (j && mode === 'network') { void joinEvent(j[1]!); return; }
   const pv = /^#\/preview\/([0-9a-f-]{36})$/.exec(h);

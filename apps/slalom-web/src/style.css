@@ -650,3 +650,10 @@ ol.entered li { break-inside: avoid; }
   .lbbody { grid-template-columns: minmax(0, 1fr); gap: 22px; } .lbhero { padding: 18px; } .lb .lbclock { font-size: 112px; } .lbname { font-size: 36px; }
   .lbrows li { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; padding: 6px 14px; } .lbrows .pn, .lbrows .gp { display: none; } .lbrows .sm { display: inline; } .lbrows .rk { font-size: 44px; } .lbrows .tt { font-size: 34px; }
 }
+
+/* AI assistants: a key or command to copy, and the list of keys. */
+.keyline { display: flex; align-items: flex-start; gap: 8px; }
+.keyline code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 8px 10px; border: 1px solid var(--color-line); border-radius: 6px; font-size: 13px; }
+.keylist { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.keylist li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--color-line); }
+.keylist b, .keylist small { display: block; overflow-wrap: anywhere; }

@@ -236,6 +236,14 @@ export const EventDetail = z.object({
 });
 export type EventDetail = z.infer<typeof EventDetail>;
 
+/** Keys for AI assistants: yours, to use at /mcp. The whole key is shown once, when it's made. */
+export const MAX_ASSISTANT_KEYS = 10;
+export const AssistantKey = z.object({ id: z.string(), name: z.string(), prefix: z.string(), readOnly: z.boolean(), createdAt: z.string(), lastUsedAt: z.string().nullable() });
+export type AssistantKey = z.infer<typeof AssistantKey>;
+export const NewAssistantKey = z.object({ key: AssistantKey, secret: z.string() });
+export type NewAssistantKey = z.infer<typeof NewAssistantKey>;
+export const AssistantKeyRequest = z.object({ name: z.string().trim().min(1).max(40), readOnly: z.boolean().default(false) });
+
 // ---------- requests ----------
 
 export const CreateEventRequest = z.object({
@@ -344,6 +352,8 @@ export const PromoteRequest = z.object({
   order: z.enum(['slowest', 'fastest']).default('slowest'),
   /** The runs you saw going through, in start order: refused if the results have changed since. */
   expect: z.array(z.uuid()).max(1000).optional(),
+  /** The rule followed, in words, for the race's history. */
+  rule: z.string().trim().max(500).optional(),
 });
 export type PromoteRequest = z.input<typeof PromoteRequest>;
 export const UndoPromotion = z.object({ runIds: z.array(z.uuid()).min(1).max(1000) });

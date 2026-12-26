@@ -127,6 +127,13 @@
       "when": 1798262616425,
       "tag": "0017_race_type",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798265930327,
+      "tag": "0018_assistant_keys",
+      "breakpoints": true
     }
   ]
 }

@@ -558,7 +558,7 @@ export class RaceService {
         const [made] = await tx.insert(runs).values({ eventId: s.eventId, setId, position: i + 1, bib: r.bib, paddlerId: r.paddlerId, classId: r.classId, sched: x.sched }).returning();
         await record(tx, who, cellKey('run', made!.id), null, { bib: r.bib, paddlerId: r.paddlerId, classId: r.classId, sched: x.sched, promotedFrom: r.id }, 1);
       }
-      await record(tx, who, cellKey('set', setId, 'promotion'), null, { from: p.from, classes: req.classes, order: req.order, boats: list.length }, null);
+      await record(tx, who, cellKey('set', setId, 'promotion'), null, { from: p.from, classes: req.classes, order: req.order, boats: list.length, ...(req.rule ? { rule: req.rule } : {}) }, null);
     });
     return this.runsOf(this.db, { setId });
   }

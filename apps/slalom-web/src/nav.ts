@@ -21,6 +21,7 @@ const ICON = {
   events: svg('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
   uploaders: svg('<circle cx="12" cy="14" r="8"/><path d="M12 14v-4M10 2h4"/>'),
   sites: svg('<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>'),
+  assistants: svg('<path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5Z"/><path d="M9 12h.01M13 12h.01M17 12h.01"/>'),
   signout: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'),
   menu: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
 };
@@ -32,6 +33,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
 function section(hash: string): string {
   const h = hash || '#/';
   if (h.startsWith('#/sites')) return 'sites';
+  if (h === '#/assistants') return 'assistants';
   if (h.startsWith('#/uploaders')) return 'uploaders';
   if (h === '#/' || h === '#' || h.startsWith('#/events/') || h.startsWith('#/preview/')) return 'races';
   return '';
@@ -51,6 +53,7 @@ export function navHtml(s: NavState, compact: boolean, hash = location.hash): st
   const racing = (s.mode === 'local' || s.person ? link('races', '#/', 'Your races', ICON.races) : '')
     + link('events', '#/events', 'Public events', ICON.events);
   const timing = s.mode === 'local' || s.person ? group('Timing', link('sites', '#/sites', 'Sites', ICON.sites) + link('uploaders', '#/uploaders', 'Uploaders', ICON.uploaders, `<span id="upCount">${countHtml(s.problems)}</span>`)) : '';
+  const help = s.mode === 'local' || s.person ? group('Help', link('assistants', '#/assistants', 'AI assistants', ICON.assistants)) : '';
   const avatar = (name: string) => `<span class="avatar" aria-hidden="true">${esc(initials(name))}</span>`;
   const who = s.mode === 'network'
     ? s.person
@@ -74,7 +77,7 @@ export function navHtml(s: NavState, compact: boolean, hash = location.hash): st
   </header>
   <aside id="sidebar" class="sidebar${open ? ' open' : ''}">
     ${compact ? '' : `<a href="#/" class="sidebrand">${mark('text-xl')}</a>`}
-    <nav aria-label="Apturo Slalom" class="flex flex-col gap-6 px-3 py-4">${group('Racing', racing)}${timing}</nav>
+    <nav aria-label="Apturo Slalom" class="flex flex-col gap-6 px-3 py-4">${group('Racing', racing)}${timing}${help}</nav>
     ${foot}
   </aside>
 </div>`;

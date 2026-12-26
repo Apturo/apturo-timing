@@ -218,7 +218,7 @@ describe('the hosted slalom app', () => {
     const dist = Object.values(t.slalomStaging.findResources('AWS::CloudFront::Distribution'))[0] as { Properties: { DistributionConfig: { Aliases: string[]; CacheBehaviors: { PathPattern: string }[] } } };
     const paths = dist.Properties.DistributionConfig.CacheBehaviors.map((b) => b.PathPattern);
     expect(paths.indexOf('/v1/wake')).toBeLessThan(paths.indexOf('/v1/*'));
-    expect(paths.sort()).toEqual(['/auth/*', '/health', '/v1/*', '/v1/wake']);
+    expect(paths.sort()).toEqual(['/auth/*', '/health', '/mcp', '/v1/*', '/v1/wake']);
     expect(dist.Properties.DistributionConfig.Aliases).toEqual(['slalom-staging.example.org']);
   });
 
