@@ -6,7 +6,7 @@ import {
 } from '@apturo-timing/race-sheet';
 import {
   type AddRunsRequest, type AddRunsResponse, Bib, type CellChange, ClassRule, ChannelRef, type ChangesResponse, type CopyCompetitors, type Course, type PromoteRequest,
-  type CreateEventRequest, type CreatePointRequest, type CreateSetRequest, type EntryRow, type EventDetail, type EventSummary, type Gate,
+  type CreateEventRequest, type CreatePointRequest, type CreateSetRequest, type EntryRow, type EventDetail, type EventSummary, type Gate, type LockResponse,
   type RaceListItem, Role, type Run, RunStatus, type RunSet, Sched, type Section, type SlalomClass, type TimingPoint,
 } from '@apturo-timing/slalom-client';
 import { fitSections, promotionFrom, promotionList, sectionRanges, templateFor, raceType } from '@apturo-timing/slalom-rules';
@@ -31,6 +31,7 @@ const toEvent = (e: EventRow): EventSummary => ({
   createdAt: e.createdAt.toISOString(), version: e.version, liveVersion: e.liveVersion,
   siteId: e.siteId, siteName: e.siteName, configId: e.configId, configName: e.configName, configVersion: e.configVersion,
   slug: e.slug, published: !!e.publishedAt, crowdJudging: e.crowdJudging, crowdVersion: e.crowdVersion, raceType: e.raceType,
+  lockedAt: e.lockedAt?.toISOString() ?? null, lockedBy: e.lockedBy,
 });
 const toPoint = (p: typeof timingPoints.$inferSelect): TimingPoint => ({
   id: p.id, name: p.name, role: p.role, channels: p.channels, position: p.position, version: p.version,
@@ -127,6 +128,7 @@ export class RaceService {
     ]);
     return ss.map((s) => ({
       id: s.id, name: s.name, position: s.position, version: s.version, courseVersion: s.courseVersion,
+      lockedAt: s.lockedAt?.toISOString() ?? null, lockedBy: s.lockedBy,
       gates: gs.filter((g) => g.setId === s.id).map((g) => ({ number: g.number, kind: g.kind })),
       sections: secs.filter((x) => x.setId === s.id).map((x) => ({ number: x.number, first: x.firstGate, last: x.lastGate })),
     }));
@@ -310,6 +312,9 @@ export class RaceService {
       const [e] = await tx.select().from(events).where(eq(events.id, id)).for('update');
       if (!e) throw new NotFoundException('No such event');
       if (e.liveSetId) throw new ConflictException({ message: `${e.name} has a live run. Stop it first.` });
+      if (e.lockedAt) throw new ConflictException({ message: `${e.name} is locked. Unlock it first.` });
+      // Its locked runs go with it: a lead has typed "delete" for the whole race.
+      await tx.execute(sql`SELECT set_config('slalom.deleting', 'on', true)`);
       // Taken before the race goes: its paddlers would only lose their race, not go with it.
       const theirs = await tx.select({ id: paddlers.id }).from(paddlers).where(eq(paddlers.eventId, id));
       await tx.delete(events).where(eq(events.id, id));
@@ -326,6 +331,70 @@ export class RaceService {
     await this.db.transaction((tx) => writeCell(tx, { eventId: id, actor }, 'event', id, 'live', setId, version, 'which set is live'));
     this.bus.changed(id);
     return toEvent(await this.eventRow(this.db, id));
+  }
+
+  // ---------- locking ----------
+
+  /**
+   * Lock a run, or the whole race with every run in it. From then on the database refuses any
+   * change to it (0021_locks.sql). The advisory locks wait for changes already on their way, so
+   * each is either in before the lock or refused after it.
+   */
+  async lock(eventId: string, actor: string, req: { setId?: string; markMissing: boolean }): Promise<LockResponse> {
+    const out = { dnf: 0, dns: 0 };
+    await this.db.transaction(async (tx) => {
+      const [e] = await tx.select().from(events).where(eq(events.id, eventId)).for('no key update');
+      if (!e) throw new NotFoundException('No such event');
+      if (!req.setId) await tx.execute(sql`SELECT pg_advisory_xact_lock(slalom.lock_key(${eventId}::uuid))`);
+      const list = await tx.select().from(sets).where(req.setId ? eq(sets.id, req.setId) : eq(sets.eventId, eventId)).orderBy(asc(sets.id)).for('no key update');
+      if (req.setId && !list.length) throw new NotFoundException('No such run');
+      const live = list.find((s) => s.id === e.liveSetId);
+      if (live) throw new ConflictException({ message: `${live.name} is live. Stop it before you lock ${req.setId ? 'it' : 'the race'}.` });
+      const who: Who = { eventId, actor, reason: 'locked' }, at = new Date();
+      for (const s of list) {
+        if (s.lockedAt) continue;
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(slalom.lock_key(${s.id}::uuid))`);
+        if (req.markMissing) {
+          const rows = await tx.execute<{ id: string; status: string; timed: boolean; finished: boolean }>(sql`
+            SELECT r.id, r.status, count(t.time) > 0 AS timed, count(t.time) FILTER (WHERE p.role = 'finish') > 0 AS finished
+            FROM slalom.runs r LEFT JOIN slalom.run_times t ON t.run_id = r.id LEFT JOIN slalom.timing_points p ON p.id = t.point_id
+            WHERE r.set_id = ${s.id} GROUP BY r.id`);
+          // A run nobody raced says nothing about its boats.
+          if (rows.rows.some((r) => r.timed)) {
+            for (const r of rows.rows) {
+              if (r.status || r.finished) continue;
+              await forceCell(tx, who, 'run', r.id, 'status', r.timed ? 'DNF' : 'DNS');
+              out[r.timed ? 'dnf' : 'dns']++;
+            }
+          }
+        }
+        await tx.update(sets).set({ lockedAt: at, lockedBy: actor }).where(eq(sets.id, s.id));
+        await record(tx, who, cellKey('set', s.id, 'locked'), false, true, null);
+      }
+      if (!req.setId && !e.lockedAt) {
+        await tx.update(events).set({ lockedAt: at, lockedBy: actor }).where(eq(events.id, eventId));
+        await record(tx, who, cellKey('event', eventId, 'locked'), false, true, null);
+      }
+    });
+    return out;
+  }
+
+  /** Unlock a run, or the race. Its runs stay locked, so only the one being corrected is opened. */
+  async unlock(eventId: string, actor: string, setId?: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const [e] = await tx.select().from(events).where(eq(events.id, eventId)).for('no key update');
+      if (!e) throw new NotFoundException('No such event');
+      const who: Who = { eventId, actor, reason: 'unlocked' };
+      if (!setId) {
+        if (!e.lockedAt) return;
+        await tx.update(events).set({ lockedAt: null, lockedBy: null }).where(eq(events.id, eventId));
+        await record(tx, who, cellKey('event', eventId, 'locked'), true, false, null);
+        return;
+      }
+      if (e.lockedAt) throw new ConflictException({ message: 'The race is locked. Unlock the race first, then this run.' });
+      const [s] = await tx.update(sets).set({ lockedAt: null, lockedBy: null }).where(and(eq(sets.id, setId), isNotNull(sets.lockedAt))).returning({ id: sets.id });
+      if (s) await record(tx, who, cellKey('set', setId, 'locked'), true, false, null);
+    });
   }
 
   // ---------- timing points ----------
@@ -704,6 +773,8 @@ export class RaceService {
   async changeRun(id: string, actor: string, c: CellChange): Promise<Run> {
     const r = await this.runRow(this.db, id);
     const who: Who = { eventId: r.eventId, actor, action: randomUUID() };
+    // Names and clubs are the paddler's, in every run they're in: right to correct until the whole race is locked.
+    if ((c.field === 'name' || c.field === 'club') && (await this.eventRow(this.db, r.eventId)).lockedAt) throw new ConflictException({ message: 'This race is locked, so it can\'t be changed. One of its leads can unlock it.', locked: true });
     const [p] = await this.db.select({ name: paddlers.name }).from(paddlers).where(eq(paddlers.id, r.paddlerId));
     // Named by bib, except the bib itself (and the name), which are named by the person.
     const label = (f: string) => (f === 'bib' || f === 'name' ? `${p?.name ?? `bib ${r.bib}`}'s ${f}` : `bib ${r.bib}'s ${f}`);

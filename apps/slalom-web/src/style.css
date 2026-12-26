@@ -398,6 +398,9 @@ button.link-btn { min-height: 24px; padding: 0; background: none; border: 0; col
 
 /* A warning over the run sheet (an uploader offline) */
 .warnbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 12px; border: 1px solid var(--ap-amber); background: var(--ap-amber-soft); font-size: 14px; line-height: 1.45; }
+.lockbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 12px; border: 1px solid var(--ap-line-200); background: var(--ap-bg-100); font-size: 14px; line-height: 1.45; }
+.lk { flex: none; } .rs.locked td.t, .rs.locked td.gc, .rs.locked th.bib { cursor: default; }
+.lkloose { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--ap-amber); background: var(--ap-amber-soft); } .lkloose ul { margin: 4px 0 0; padding-left: 18px; list-style: disc; }
 .warnbar.bad { border-color: var(--ap-danger); background: var(--ap-danger-soft); }
 .warnbar .btn:not(.on) { color: var(--ap-ink); }
 /* A start or finish column the race doesn't have yet. */
@@ -681,6 +684,7 @@ ol.entered li { break-inside: avoid; }
 .jdst.bad { color: var(--ap-danger); }
 .jd button.jdlink { min-height: 44px; padding: 0; background: none; border: 0; color: var(--ap-blue); font-size: 14px; font-weight: 400; text-decoration: underline; }
 .jd button.jdbig { min-height: 56px; font-size: 17px; }
+.jdshut { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--ap-line-200); background: var(--ap-bg-100); }
 .jdmsg { padding: 12px 14px; border-radius: 10px; background: var(--ap-danger-soft); color: var(--ap-danger); }
 .jd button.jdsec { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 72px; padding: 0 20px; font-size: 18px; text-align: left; background: var(--ap-bg-100); }
 .jdsec b { font: 700 22px/1 var(--font-display); }

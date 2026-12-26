@@ -35,14 +35,15 @@ export class LiveResults {
 
   private async workOut(e: EventRow): Promise<PublicResults> {
     // Timed on a laptop: the runs here aren't the race.
-    if (e.downloadedAt) return { live: null, views: [] };
+    if (e.downloadedAt) return { live: null, locked: false, views: [] };
     const d = await this.race.detail(e.id);
     const live = d.sets.find((s) => s.id === d.event.liveSetId)?.name ?? null;
-    if (!d.runs.some((r) => r.status) && !d.results.some((r) => r.total !== null)) return { live, views: [] };
+    const locked = !!d.event.lockedAt;
+    if (!d.runs.some((r) => r.status) && !d.results.some((r) => r.total !== null)) return { live, locked, views: [] };
     const names = e.hideNames ? null : await publicNames(this.db, e.id);
     const run = new Map(d.runs.map((r) => [r.id, r]));
     return {
-      live,
+      live, locked,
       views: eventResults(d).map((v) => ({
         ...v,
         classes: v.classes.map((c) => ({

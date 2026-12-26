@@ -365,6 +365,26 @@ An event has a **level**: **Club** (the default), **Regional** or **ICF**, which
 
 How this fits the storage design: a run's status is **worked out** from its data and timestamps (complete, when its checklist was posted, any open enquiry, when the window ends), not a value people edit. An enquiry or a chief judge's decision is a record of its own. When official results are on, writes to an official run check the person's role as well as the cell's version.
 
+### Locking (built 26 December 2026)
+
+A race's leads **lock a run** once its results are settled, and **lock the race** when they all are.
+
+- **A locked run can't change**: penalties, times, DNF and other statuses, bibs, start list and course. Judges' phones say penalties are closed. It can't be made live, and Undo can't reach into it. Only a paddler's name or club can still be corrected, until the race is locked.
+- **A live run can't be locked**: stop it first.
+- **Locking says what isn't finished** (boats with no finish, gates with no penalty, judges who disagree) and offers to mark boats DNF and DNS. It warns and never blocks.
+- **Penalties that reach the app after the lock aren't counted.** The judge's phone lists them and asks the judge to tell the officials.
+- **Locking the race** locks every run, its timing points and its classes, closes entries, and shows the results as final. Its event page can still be edited. Unlocking the race leaves its runs locked, so only the one being corrected is opened.
+- **The database enforces it** (triggers, `0021_locks.sql`), so officials, phones, undo, arriving times and assistants are all covered, and a change is either in before the lock or refused after it.
+
+**What the rules say.** Nothing in them locks a run a set time after it's raced. What they set is how long people have to object, counted from when results are posted:
+
+| | Enquiry | Protest |
+|---|---|---|
+| ICF 2025 (11.1.7, 11.2.3, 11.2.5) | 5 minutes from the athlete's checklist being posted | Say so within 5 minutes of the unofficial results; in writing within 20 |
+| Paddle UK 2027 (11.2.3) | None | 15 minutes from the last athlete's result being shown |
+
+So a person locks, and the app doesn't do it on a timer. **Checklists come later, off unless the event turns them on.** With them, posting a boat's checklist starts its enquiry window, and when the window ends with no enquiry that **boat** locks (the same database check, for one boat as well as a whole run). Posting a run's unofficial results starts the protest window; when it ends the app says the run is ready to lock, and the chief judge locks it. The minutes are settings, because the rules differ and change. A club race never sees any of this: just Lock.
+
 ### Towards AI running the race
 
 The long-term goal is for **AI to run the whole race**: setting up the event and its level, promoting competitors, watching for problems (a beam firing twice, a split vote at a gate, a boat with no finish) and keeping officials informed. Until then the software has to be simple enough to run by hand with the defaults. Each step is built so that a person or Claude can do it through the same tools, and Claude's part can grow without changing how a club race looks.

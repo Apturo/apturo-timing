@@ -17,7 +17,7 @@ describe('live results on the public page', () => {
     const get = async (slug = 'live-race-2027') => { const r = await fetch(`${net.slalom.url}/v1/public/events/${slug}/results`); return { status: r.status, json: await r.json() as PublicResults }; };
     expect((await get()).status).toBe(404);
     const slug = ok(await lead.api('POST', `/v1/events/${id}/publish`, { published: true, version: ok(await lead.api('GET', `/v1/events/${id}`)).page.version })).slug;
-    expect((await get(slug)).json).toEqual({ live: null, views: [] });
+    expect((await get(slug)).json).toEqual({ live: null, locked: false, views: [] });
 
     ok(await lead.api('POST', `/v1/sets/${one.id}/runs`, { text: 'Bib\tName\tClub\tClass\n1\tAnn Lee\tHutt\tK1W\n2\tBea Ray\tWairoa\tK1W' }), 201);
     ok(await lead.api('POST', `/v1/sets/${two.id}/copy`, { setId: one.id }), 201);
@@ -37,10 +37,18 @@ describe('live results on the public page', () => {
     expect(hidden.json.views[0]!.classes[0]!.groups[0]!.rows.map((x) => x.name)).toEqual([null, null]);
     expect(JSON.stringify(hidden.json)).not.toMatch(/Ann|Bea/);
 
+    // Locked: these are the final results, and the page itself can still be edited.
+    expect(hidden.json).toMatchObject({ locked: false });
+    ok(await lead.api('POST', `/v1/events/${id}/lock`, { markMissing: false }));
+    await wait();
+    expect((await get(slug)).json).toMatchObject({ locked: true });
+    const p2 = ok(await lead.api('GET', `/v1/events/${id}`)).page;
+    ok(await lead.api('PUT', `/v1/events/${id}/page`, { name: p2.name, date: p2.date, timeZone: p2.timeZone, venue: 'Mangahao', version: p2.version }));
+
     // Timed on a laptop: the runs here aren't the race.
     ok(await lead.api('POST', `/v1/events/${id}/download-link`, {}), 201);
     await net.slalom.sql('update slalom.events set downloaded_at = now() where id = $1', [id]);
     await wait();
-    expect((await get(slug)).json).toEqual({ live: null, views: [] });
+    expect((await get(slug)).json).toEqual({ live: null, locked: false, views: [] });
   });
 });

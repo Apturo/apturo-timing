@@ -24,6 +24,8 @@ const SEEN_MS = 15_000;
 /** The judge a request is from. */
 export interface Judge { passId: string; judge: string; name: string; eventId: string; gates: number[]; seenAt: Date }
 
+export interface Refused { runId: string; gate: number; message: string; locked?: boolean }
+
 /** What every judge of a race sees, worked out once per change however many phones ask. */
 interface Shared { race: Omit<JudgeRace, 'rev' | 'marks'>; marks: Map<string, MarkRow[]> }
 interface Kept { rev: string; data: Shared | null; stale: boolean; busy: Promise<void> | null; usedAt: number; off: () => void }
@@ -120,9 +122,9 @@ export class JudgingService {
     return { rev: k.rev, ...race, marks: out };
   }
 
-  async mark(j: Judge, marks: JudgeMarksRequest['marks'], now = Date.now()): Promise<{ refused: { runId: string; gate: number; message: string }[] }> {
+  async mark(j: Judge, marks: JudgeMarksRequest['marks'], now = Date.now()): Promise<{ refused: Refused[] }> {
     const ours = new Set((await this.db.select({ id: runs.id }).from(runs).where(and(eq(runs.eventId, j.eventId), inArray(runs.id, marks.map((m) => m.runId))))).map((r) => r.id));
-    const refused: { runId: string; gate: number; message: string }[] = [];
+    const refused: Refused[] = [];
     for (const m of marks) {
       if (!ours.has(m.runId)) { refused.push({ runId: m.runId, gate: m.gate, message: 'That boat isn\'t in this race any more' }); continue; }
       try {
@@ -130,7 +132,8 @@ export class JudgingService {
       } catch (e) {
         // The course changed or the boat was removed. Anything else: the phone keeps it and tries again.
         if (!(e instanceof HttpException) || e.getStatus() >= 500) throw e;
-        refused.push({ runId: m.runId, gate: m.gate, message: e.message });
+        const r = e.getResponse();
+        refused.push({ runId: m.runId, gate: m.gate, message: e.message, locked: typeof r === 'object' && (r as { locked?: boolean }).locked === true });
       }
     }
     return { refused };
@@ -171,7 +174,7 @@ export class JudgingService {
       marks,
       race: {
         eventName: d.event.name, crowd,
-        run: set ? { id: set.id, name: set.name, live: d.event.liveSetId === set.id } : null,
+        run: set ? { id: set.id, name: set.name, live: d.event.liveSetId === set.id, locked: !!set.lockedAt } : null,
         gates: set?.gates.length ?? 0,
         sections: (set?.sections ?? []).map((s) => ({ number: s.number, first: s.first, last: s.last })),
         boats: boats.map((r) => ({

@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import {
   AddRunsRequest, CellChange, ConfigRef, CreateClassRequest, CreateEventRequest, CreatePointRequest, CopyCompetitors, CreateSetRequest, PromoteRequest, UndoPromotion, DelayRequest, HistorySeq,
-  MoveRunRequest, RenumberRequest, SetCourseRequest, SetLiveRequest, StartTimesRequest,
+  MoveRunRequest, LockRequest, RenumberRequest, SetCourseRequest, SetLiveRequest, StartTimesRequest,
 } from '@apturo-timing/slalom-client';
 import type { Request } from 'express';
 import type { z } from 'zod';
@@ -128,6 +128,30 @@ export class RaceController {
   async removeClass(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Query('version') v?: string) {
     await this.race.removeClass(id, this.who(req), version(v));
   }
+
+  @Post('events/:id/lock')
+  @LeadOnly('event', 'params.id')
+  @HttpCode(200)
+  lockEvent(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(LockRequest)) b: z.output<typeof LockRequest>) {
+    return this.race.lock(id, this.who(req), b);
+  }
+
+  @Post('events/:id/unlock')
+  @LeadOnly('event', 'params.id')
+  @HttpCode(204)
+  async unlockEvent(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string) { await this.race.unlock(id, this.who(req)); }
+
+  @Post('sets/:id/lock')
+  @LeadOnly('set', 'params.id')
+  @HttpCode(200)
+  lockSet(@Req() req: SlalomRequest, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(LockRequest)) b: z.output<typeof LockRequest>) {
+    return this.race.lock(req.eventId!, this.who(req), { ...b, setId: id });
+  }
+
+  @Post('sets/:id/unlock')
+  @LeadOnly('set', 'params.id')
+  @HttpCode(204)
+  async unlockSet(@Req() req: SlalomRequest, @Param('id', ParseUUIDPipe) id: string) { await this.race.unlock(req.eventId!, this.who(req), id); }
 
   @Post('events/:id/sets')
   @EventOf('event', 'params.id')

@@ -367,6 +367,8 @@ export const PublicResults = z.object({
   /** The run being timed now, by name. */
   live: z.string().nullable(),
   /** Empty until a boat has a result. */
+  /** The race is locked: these are its final results. */
+  locked: z.boolean().default(false),
   views: z.array(z.object({
     id: z.string(), name: z.string(), how: z.enum(['run', 'best', 'sum', 'staged']), runs: z.array(z.string()),
     classes: z.array(z.object({
