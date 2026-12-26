@@ -45,6 +45,7 @@ export async function privacyPage(page: (body: string) => string): Promise<void>
       <li><b>Races:</b> start lists (bib, name, club, class, start time), times, penalties (each judge's marks with their name), results, and the history of every change with who made it.</li>
       <li><b>Emails:</b> the email address on your Apturo account is used only to tell you about your own entries: when you enter, when the organisers change or withdraw an entry, and when the start list is out. No newsletters, nothing else.</li>
       <li><b>Signed-in browsers:</b> a scrambled copy of each sign-in, which lasts ${p.sessionDays} days.</li>
+      ${local ? '' : '<li><b>Keys for AI assistants:</b> each key\'s name, when it was made and last used, and a scrambled copy that can\'t be turned back into the key.</li>'}
       <li><b>Rate limits:</b> counts of attempts from each internet address or account, to slow down abuse, kept only until the limit resets (minutes).</li>
     </ul>
 
@@ -55,6 +56,7 @@ export async function privacyPage(page: (body: string) => string): Promise<void>
       <li><b>Names can be shortened everywhere:</b> choose "first name and initial" for a paddler, and every event shows them that way.</li>
       <li><b>The event's organisers</b> see its entries (name, club, class and who entered them). <b>They never see dates of birth or email addresses.</b></li>
       <li><b>A laptop at the course:</b> organisers can download a race to time it on a laptop. That brings its details, classes, entries and start list, never dates of birth, email addresses or accounts. That copy is on the organisers' laptop and is their responsibility.</li>
+      <li><b>AI assistants:</b> an organiser can connect one, such as Claude, to their races. What it reads there (start lists and results, with names and clubs) goes to that assistant's company, under its own terms. It never gets dates of birth or email addresses.</li>
       <li><b>Only you</b> see your paddlers' dates of birth.</li>
       ${local ? '' : '<li><b>The people who run this app</b> can see everything, to keep it running and to help when something goes wrong.</li>'}
     </ul>

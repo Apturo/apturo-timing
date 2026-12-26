@@ -14,7 +14,7 @@ export const BACKGROUND_HEADER = 'x-apturo-background';
  */
 export function countsAsPerson(method: string, path: string, background = false): boolean {
   if (background) return false;
-  if (path.startsWith('/auth/')) return true;
+  if (path.startsWith('/auth/') || path === '/mcp') return true;
   if (!path.startsWith('/v1/')) return false;
   if (path === '/v1/info' || path === '/v1/wake') return false;
   return !path.endsWith('/changes');

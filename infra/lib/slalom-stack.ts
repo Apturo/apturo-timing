@@ -88,7 +88,7 @@ export class SlalomStack extends Stack {
       shared, settings: s, host, comment: `Apturo slalom (${e.name})`, pagesDir: WEB_DIR, csp: SLALOM_CSP,
       headersComment: 'The same security headers the slalom app sends with its own pages',
       wakerUrl,
-      appPaths: ['/v1/*', '/auth/*', '/health'],
+      appPaths: ['/v1/*', '/auth/*', '/mcp', '/health'],
     });
 
     new CfnOutput(this, 'Url', { value: `https://${host}` });
