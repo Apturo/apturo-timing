@@ -75,7 +75,7 @@ export async function racesPage(): Promise<void> {
       <button id="dlB" class="flex-auto sm:flex-none">Download a race…</button><button id="newB" class="on flex-auto sm:flex-none">New race</button></div>
     ${next ? nextCard(next) : ''}
     ${list.length ? `<section aria-label="All your races" class="flex flex-col gap-3">
-      <div class="flex flex-wrap items-center justify-between gap-3"><div class="segs" role="group" aria-label="Show"><button data-tab="up"></button><button data-tab="past"></button></div>
+      <div class="flex flex-wrap items-center justify-between gap-3"><div class="pickone" role="group" aria-label="Show"><button data-tab="up"></button><button data-tab="past"></button></div>
         <input id="findI" type="search" class="find" aria-label="Find a race" placeholder="Find a race" value="${esc(find)}" autocomplete="off"></div>
       <div id="raceRows" aria-live="polite"></div></section>`
     : `<p class="q">${shell.mode() === 'network' ? 'You\'re not on any races yet. Make one with New race, or open the officials\' link a race\'s lead sends you.' : 'No races yet. Make your first with New race.'}</p>`}

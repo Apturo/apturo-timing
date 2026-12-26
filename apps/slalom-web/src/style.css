@@ -277,10 +277,10 @@ input.find { width: 280px; max-width: 100%; min-height: 44px; }
 .race .btn { flex: 0 0 120px; justify-content: center; }
 @media (max-width: 640px) { input.find { width: 100%; } .grow1 { flex-basis: 180px; } .race .st { flex: 1 1 100%; } .race .btn { flex: 1 1 120px; } .race .role:empty, .race .st:empty { display: none; } }
 /* A few choices side by side, one pressed */
-.segs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--ap-bg-200); }
-.segs button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: var(--ap-ink-muted); }
-.segs button:hover { color: var(--ap-ink); }
-.segs button[aria-pressed="true"] { background: var(--ap-action); color: var(--ap-action-ink); font-weight: 600; }
+.pickone { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--ap-bg-200); }
+.pickone button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: var(--ap-ink-muted); }
+.pickone button:hover { color: var(--ap-ink); }
+.pickone button[aria-pressed="true"] { background: var(--ap-action); color: var(--ap-action-ink); font-weight: 600; }
 
 /* Lists in the run sheet's table style */
 .tb { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--ap-line-100); border-radius: 12px; overflow: clip; background: var(--ap-bg-100); }
