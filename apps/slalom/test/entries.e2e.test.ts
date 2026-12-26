@@ -87,7 +87,7 @@ describe('entering', () => {
     const someone = ok(await stranger.api('POST', '/v1/me/paddlers', { name: 'Sam Stranger', birthDate: '1980-01-01', races: ['K1M'], self: true }), 201).id;
     const full = await stranger.api('POST', `/v1/public/events/${slug}/entries`, { paddlerId: someone, classIds: [cls.K1M] });
     expect(full.status).toBe(409);
-    expect(full.json.message).toMatch(/K1M is full \(1 entries\)/);
+    expect(full.json.message).toMatch(/K1M is full \(1 entry\)/);
   });
 
   it('withdraws your own entries only', async () => {

@@ -10,7 +10,8 @@ import { $, app, esc, shell } from './shell.js';
 
 const raceLabel = (code: string) => RACES.find((r) => r.code === code)?.label ?? code;
 
-function form(p: Partial<MyPaddler>, first: boolean): string {
+/** Everything kept about a paddler. `first`: nobody on the account is them yet, so this is probably them. */
+export function paddlerForm(p: Partial<MyPaddler>, first: boolean): string {
   const v = (x: unknown) => esc(x ?? '');
   return `<label class="f">Name<input name="name" required maxlength="60" autocomplete="${first ? 'name' : 'off'}" value="${v(p.name)}"></label>
     <label class="f">Date of birth<input name="birthDate" type="date" required value="${v(p.birthDate)}"></label>
@@ -26,7 +27,7 @@ function form(p: Partial<MyPaddler>, first: boolean): string {
     <p class="q">Each event suggests the class that fits their age in these boats (K1M U16, K1M Junior…); they can still enter others. The date of birth is only for that (age groups go by the year you were born). Organisers never see it. ${privacyLink('Privacy')}</p>`;
 }
 
-function read(f: HTMLFormElement) {
+export function readPaddler(f: HTMLFormElement) {
   const el = (n: string) => f.elements.namedItem(n) as HTMLInputElement;
   return {
     name: el('name').value.trim(), birthDate: el('birthDate').value,
@@ -37,8 +38,7 @@ function read(f: HTMLFormElement) {
 }
 
 /** Ticking a women's class unticks the men's ones and the other way round: never both. */
-function oneSex(): void {
-  const f = $<HTMLFormElement>('dlgF');
+function oneSex(f: HTMLFormElement): void {
   f.addEventListener('change', (ev) => {
     const t = ev.target as HTMLInputElement;
     if (t.name !== 'races' || !t.checked || !t.dataset.sex) return;
@@ -47,16 +47,16 @@ function oneSex(): void {
 }
 
 /** Nothing ticked: say so and keep the dialog open. */
-function noRaces(f: HTMLFormElement): boolean {
+export function noRaces(f: HTMLFormElement): boolean {
   if (f.querySelector('input[name=races]:checked')) return false;
   shell.note('Tick what they usually race: K1 men, C1 women…', true);
   return true;
 }
 
-/** The example beside "First name and initial", from what's typed. */
-function liveExample(): void {
-  oneSex();
-  const f = $<HTMLFormElement>('dlgF'), eg = f.querySelector<HTMLElement>('[data-eg]'), name = f.elements.namedItem('name') as HTMLInputElement | null;
+/** Keep the form right as it's filled in: women's or men's, and the example beside "First name and initial". */
+export function livePaddlerForm(f: HTMLFormElement): void {
+  oneSex(f);
+  const eg = f.querySelector<HTMLElement>('[data-eg]'), name = f.elements.namedItem('name') as HTMLInputElement | null;
   if (!eg || !name) return;
   const show = () => { eg.textContent = name.value.trim().includes(' ') ? `(${shownName(name.value, 'initial')})` : ''; };
   name.addEventListener('input', show);
@@ -78,10 +78,7 @@ export async function paddlersPage(): Promise<void> {
   let list: MyPaddler[];
   try { list = await shell.api().myPaddlers(); } catch (e) { if (!shell.signedOut(e)) shell.note(shell.errText(e), true); return; }
   const hasSelf = list.some((p) => p.self);
-  let back: { hash: string; name: string } | null = null;
-  try { back = JSON.parse(sessionStorage.getItem('backTo') ?? 'null'); } catch { /* ignore */ }
   app().innerHTML = shell.page(`<div class="flex flex-col gap-4">
-    ${back && list.length ? `<div class="panel flex flex-wrap items-center gap-3" style="border-color:var(--ap-success)"><span>Ready to enter?</span><a class="btn on" href="${esc(back.hash)}" id="backTo">Back to ${esc(back.name)}</a></div>` : ''}
     <div><h1 class="font-display text-2xl font-semibold">Your paddlers</h1>
       <p class="q">You, and any children you enter. Their details are kept for every event, so entering takes a tap or two.</p></div>
     <div class="panel flex flex-col gap-2">
@@ -95,15 +92,14 @@ export async function paddlersPage(): Promise<void> {
       <div class="flex flex-wrap gap-2 pt-2"><button id="addP" class="on">${hasSelf || list.length ? 'Add a paddler' : 'Add yourself'}</button><button id="claimP">I have a code…</button></div>
     </div></div>`);
 
-  document.getElementById('backTo')?.addEventListener('click', () => sessionStorage.removeItem('backTo'));
   const add = () => {
-    shell.dialog(list.length ? 'Add a paddler' : 'Add yourself', form({}, !hasSelf), 'Add', async (f) => {
+    shell.dialog(list.length ? 'Add a paddler' : 'Add yourself', paddlerForm({}, !hasSelf), 'Add', async (f) => {
       if (noRaces(f)) return false;
-      try { await shell.api().addPaddler(read(f)); shell.note('Added.'); void paddlersPage(); }
+      try { await shell.api().addPaddler(readPaddler(f)); shell.note('Added.'); void paddlersPage(); }
       catch (e) { if (!shell.signedOut(e)) shell.note(shell.errText(e), true); return false; }
     });
     if (hasSelf) ($<HTMLFormElement>('dlgF').elements.namedItem('self') as HTMLInputElement).checked = false;
-    liveExample();
+    livePaddlerForm($<HTMLFormElement>('dlgF'));
   };
   $('addP').onclick = add;
   $('claimP').onclick = () => shell.dialog('Use a code', `<p>A parent who entered you can give you a code to move you to your own account, with your details.</p>
@@ -115,12 +111,12 @@ export async function paddlersPage(): Promise<void> {
   });
   for (const b of app().querySelectorAll<HTMLButtonElement>('[data-edit]')) b.onclick = () => {
     const p = list.find((x) => x.id === b.dataset.edit)!;
-    shell.dialog(`Change ${p.name}`, form(p, false), 'Save', async (f) => {
+    shell.dialog(`Change ${p.name}`, paddlerForm(p, false), 'Save', async (f) => {
       if (noRaces(f)) return false;
-      try { await shell.api().updatePaddler(p.id, { ...read(f), version: p.version }); shell.note('Saved.'); void paddlersPage(); }
+      try { await shell.api().updatePaddler(p.id, { ...readPaddler(f), version: p.version }); shell.note('Saved.'); void paddlersPage(); }
       catch (e) { if (!shell.signedOut(e)) { shell.note(shell.errText(e), true); void paddlersPage(); } }
     });
-    liveExample();
+    livePaddlerForm($<HTMLFormElement>('dlgF'));
   };
   for (const b of app().querySelectorAll<HTMLButtonElement>('[data-give]')) b.onclick = async () => {
     const p = list.find((x) => x.id === b.dataset.give)!;

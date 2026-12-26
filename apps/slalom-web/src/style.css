@@ -351,6 +351,10 @@ body:has(.wizfoot) .note { bottom: 96px; }
   .wizsum .k { flex: 1 0 100%; }
 }
 
+button.step { min-height: 48px; }
+.wizfacts { display: flex; flex-direction: column; gap: 14px; font-size: 15px; line-height: 1.5; color: var(--ap-ink-muted); }
+.wizfacts b { color: var(--ap-ink); } .wizfacts p { margin: 0; }
+
 /* Lists in the run sheet's table style */
 .tb { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--ap-line-100); border-radius: 12px; overflow: clip; background: var(--ap-bg-100); }
 .tb th, .tb td { border-bottom: 1px solid var(--ap-line-100); padding: 0 12px; height: 44px; text-align: left; font-size: 14px; font-weight: 400; line-height: 1.3; white-space: nowrap; vertical-align: middle; }

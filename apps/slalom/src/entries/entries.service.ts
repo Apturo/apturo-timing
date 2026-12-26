@@ -159,7 +159,7 @@ export class EntriesService {
         if (await inClass(m.id)) continue;
         if (crewBoat && partnerId && (await inClass(partnerId))) throw new ConflictException({ message: `${m.name}'s partner is already in a crew in ${c.name}.` });
         if (c.entryLimit !== null && (await this.activeCount(tx, c.id)) >= c.entryLimit) {
-          throw new ConflictException({ message: `${c.name} is full (${c.entryLimit} entries). Ask the organisers if there's room for one more.` });
+          throw new ConflictException({ message: `${c.name} is full (${c.entryLimit} ${c.entryLimit === 1 ? 'entry' : 'entries'}). Ask the organisers if there's room for one more.` });
         }
         await tx.insert(entries).values({
           eventId: e.id, classId: c.id, paddlerId: m.id, partnerId: crewBoat ? partnerId : null,

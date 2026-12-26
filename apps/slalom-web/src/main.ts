@@ -18,6 +18,7 @@ import { paddlersPage } from './paddlers.js';
 import { startListPage } from './startlist.js';
 import { fixPrivacyLinks, privacyPage } from './privacy.js';
 import { eventPage, eventsList, previewPage } from './public.js';
+import { enterRacePage } from './enterrace.js';
 import { newRacePage } from './newrace.js';
 import { racesPage } from './races.js';
 import { returnToPlace, signInHere } from './place.js';
@@ -193,6 +194,12 @@ function route() {
   statusFor = null;
   document.title = 'Apturo Slalom';
   // The public side needs no sign-in (and no name typed): the events list and event pages.
+  const enter = /^#\/e\/([A-Za-z0-9-]{1,80})\/enter(?:\/([1-3]))?$/.exec(h);
+  if (enter) {
+    if (mode === 'network' && person) void enterRacePage(enter[1]!.toLowerCase(), Number(enter[2] ?? 1));
+    else location.replace(`#/e/${enter[1]}`);
+    return;
+  }
   const pub = /^#\/e\/([A-Za-z0-9-]{1,80})$/.exec(h);
   if (pub) { void eventPage(pub[1]!.toLowerCase()); return; }
   if (h === '#/privacy') { void privacyPage(page); return; }
