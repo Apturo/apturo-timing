@@ -4,7 +4,7 @@ import {
   Run, RunSet, SlalomClass, type TimeCell, TimesResponse, TimingPoint, UndoResponse,
 } from './schemas.js';
 import type { z } from 'zod';
-import { DownloadLink, DownloadResult, LatePlace, MadeStartList, StartListPreview, type StartListRequest, type AddEntryRequest, type ChangeEntryRequest, type EnterRequest, EventPage, type EventPageRequest, MyPaddler, OrganiserEntries, OrganiserEntry, YourEntries, type PaddlerRequest, PublicEvent, PublicEvents, TransferCode, type UpdatePaddlerRequest } from './entries.js';
+import { DownloadLink, DownloadResult, LatePlace, MadeStartList, StartListPreview, type StartListRequest, type AddEntryRequest, type ChangeEntryRequest, type EnterRequest, EventPage, type EventPageRequest, MyPaddler, OrganiserEntries, OrganiserEntry, YourEntries, type PaddlerRequest, PublicEvent, PublicEvents, PublicResults, TransferCode, type UpdatePaddlerRequest } from './entries.js';
 
 export class SlalomError extends Error {
   constructor(readonly status: number, readonly body: unknown) {
@@ -130,6 +130,8 @@ export class SlalomClient {
   /** Published events: upcoming soonest first, then past ones. Anyone. */
   async publicEvents(): Promise<PublicEvents> { return PublicEvents.parse(await this.request('GET', '/v1/public/events')); }
   async publicEvent(slug: string): Promise<PublicEvent> { return PublicEvent.parse(await this.request('GET', `/v1/public/events/${encodeURIComponent(slug)}`)); }
+
+  async publicResults(slug: string): Promise<PublicResults> { return PublicResults.parse(await this.request('GET', `/v1/public/events/${encodeURIComponent(slug)}/results`)); }
 
   // ---------- entering ----------
 

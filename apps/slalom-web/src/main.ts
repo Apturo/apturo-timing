@@ -21,6 +21,7 @@ import { eventPage, eventsList, previewPage } from './public.js';
 import { enterRacePage } from './enterrace.js';
 import { newRacePage } from './newrace.js';
 import { racesPage } from './races.js';
+import { leavePublicResults, leaveResults, resultsPage } from './results.js';
 import { returnToPlace, signInHere } from './place.js';
 import { closeMenu, countHtml, navHtml, publicFrame } from './nav.js';
 import { initUploaders } from './uploaders.js';
@@ -147,7 +148,7 @@ queueMicrotask(() => void start());
 
 async function start() {
   Object.assign(shell, {
-    api, page, publicPage, racePage, note, errText, signedOut, dialog, menu: menuAt, route, mode: () => mode, person: () => person, me: () => me,
+    api, bgApi, page, publicPage, racePage, note, errText, signedOut, dialog, menu: menuAt, route, mode: () => mode, person: () => person, me: () => me,
     sites: async () => { if (sites === null) await loadSites(false); return sites ?? []; },
   } satisfies typeof shell);
   await loadInfo();
@@ -189,6 +190,8 @@ function route() {
     return;
   }
   es?.close(); es = null;
+  leaveResults();
+  leavePublicResults();
   // Nothing of a race is open unless the page below opens it (Undo and its keys follow ev).
   ev = null; evId = '';
   statusFor = null;
@@ -219,6 +222,8 @@ function route() {
   if (ep) { void eventPageSettings(ep[1]!); return; }
   const en = /^#\/events\/([0-9a-f-]{36})\/entries$/.exec(h);
   if (en) { void entriesPage(en[1]!); return; }
+  const rs = /^#\/events\/([0-9a-f-]{36})\/results$/.exec(h);
+  if (rs) { void resultsPage(rs[1]!, bgApi, leadOf); return; }
   const sl = /^#\/events\/([0-9a-f-]{36})\/start-list$/.exec(h);
   if (sl) { void startListPage(sl[1]!); return; }
   if (race) { setupPart = part; void openEvent(race[1]!, race[4] ?? null, race[2] === 'setup'); }
@@ -262,6 +267,7 @@ function raceBar(d: EventDetail, tab: RaceTab, undo: boolean): string {
   const id = d.event.id;
   const tabs: [RaceTab, string, string][] = [
     ['run', 'Run sheet', `#/events/${id}${tab === 'setup' && viewSet ? `/sets/${viewSet}` : ''}`],
+    ['results', 'Results', `#/events/${id}/results`],
     ['entries', 'Entries', `#/events/${id}/entries`],
     ['setup', 'Setup', `#/events/${id}/setup`],
     ...(leadOf(d) ? [['page', 'Event page', `#/events/${id}/page`] as [RaceTab, string, string]] : []),

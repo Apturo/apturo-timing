@@ -361,6 +361,31 @@ export const EventDownload = z.object({
 });
 export type EventDownload = z.infer<typeof EventDownload>;
 
+const ResultState = z.enum(['time', 'out', 'wait', 'course', 'DNF', 'DSQ', 'DNS']);
+/** A published event's results as they happen: `raceResults` in slalom-rules, with who each row is. */
+export const PublicResults = z.object({
+  /** The run being timed now, by name. */
+  live: z.string().nullable(),
+  /** Empty until a boat has a result. */
+  views: z.array(z.object({
+    id: z.string(), name: z.string(), how: z.enum(['run', 'best', 'sum', 'staged']), runs: z.array(z.string()),
+    classes: z.array(z.object({
+      classId: z.string().nullable(), toCome: z.int(), unmarked: z.int(),
+      groups: z.array(z.object({
+        notIn: z.string().nullable(),
+        rows: z.array(z.object({
+          runId: z.string(), bib: z.string(), /** Null when the event hides names. */ name: z.string().nullable(), club: z.string(),
+          rank: z.int().nullable(), result: z.string().nullable(), state: ResultState, behind: z.string().nullable(), tie: z.enum(['', 'split', 'shared']),
+          cells: z.array(z.object({
+            state: ResultState, total: z.string().nullable(), elapsed: z.string().nullable(), pen: z.int(), open: z.array(z.int()), counts: z.boolean(), missed: z.boolean(),
+          })),
+        })),
+      })),
+    })),
+  })),
+});
+export type PublicResults = z.infer<typeof PublicResults>;
+
 /** The link a lead copied from the hosted app's Entries page. */
 export const DownloadRequest = z.object({ link: z.string().trim().min(10).max(500) });
 

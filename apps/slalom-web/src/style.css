@@ -569,3 +569,28 @@ ol.entered li { break-inside: avoid; }
   .uppages .form input, .uppages .form select, .uppages .form button { width: 100% !important; min-width: 0 !important; }
   .uppages .form { width: 100%; }
 }
+
+/* Results: a table, and on phones a list with each paddler's runs under their name */
+.tab.soft { background: var(--ap-bg-200); color: var(--ap-ink); border-color: var(--ap-ink-muted); font-weight: 600; }
+.results small { display: block; font: 400 12px/1.4 var(--font-sans); color: var(--ap-ink-muted); }
+.results small.text-violet { color: var(--ap-violet); }
+.results .counts { font-weight: 700; } .results .res { font-size: 16px; }
+.rcard { padding: 14px 4px 4px; overflow-x: auto; } .rcard > div:first-child { padding: 0 10px 6px; }
+.rcard .notin { margin: 0; padding: 20px 10px 4px; border-top: 1px solid var(--ap-line-200); font-weight: 600; }
+.rcard-table tbody tr:last-child td { border-bottom: 0; }
+.rcard-table { table-layout: fixed; min-width: 640px; }
+.rcard-table th:nth-child(1) { width: 60px; } .rcard-table th:nth-child(2) { width: 64px; } .rcard-table th:nth-child(3) { width: 26%; }
+.rcard-table.plain th { text-transform: none; letter-spacing: 0; font-size: 12px; }
+.rcard-list { display: none; list-style: none; margin: 0; padding: 0; }
+.rcard-list li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 2px 8px; padding: 10px; border-top: 1px solid var(--ap-line-100); }
+.rcard-list li > .num { text-align: right; }
+.rcard-list .runs { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 2px 16px; font: 400 13px var(--font-mono); }
+.printonly { display: none; }
+@media (max-width: 720px) { .rcard-table { display: none; } .rcard-list { display: block; } }
+@media print {
+  :root, .light { --ap-bg-000: #fff; --ap-bg-100: #fff; --ap-ink: #000; --ap-ink-muted: #333; --ap-line-100: #bbb; --ap-line-200: #888; --ap-violet: #000; --ap-success: #000; color-scheme: light; }
+  .navcol, .racetabs, #rstat, .noprint, .note { display: none !important; }
+  .printonly { display: block; font: 700 18px var(--font-display); }
+  .rcard { break-inside: auto; border: 0; padding: 0; } .rcard tr { break-inside: avoid; }
+  .rcard-table { display: table; } .rcard-list { display: none; }
+}

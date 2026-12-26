@@ -7,10 +7,12 @@ import type { ReadableSite } from '@apturo-timing/ledger-client';
 import type { EventDetail, Me, SlalomClient } from '@apturo-timing/slalom-client';
 
 /** A race's tabs, in the order the race bar shows them. */
-export type RaceTab = 'run' | 'entries' | 'setup' | 'page';
+export type RaceTab = 'run' | 'results' | 'entries' | 'setup' | 'page';
 
 export interface Shell {
   api(): SlalomClient;
+  /** For refreshes nobody asked for: they don't wake a sleeping app or keep it awake. */
+  bgApi(): SlalomClient;
   /** A page in the app's frame (the bar on top). */
   page(body: string, wide?: boolean): string;
   /** A page on the public side: a simple bar on top, and nothing of the organisers'. */

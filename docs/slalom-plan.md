@@ -205,6 +205,8 @@ A report's definition is **data, not code**: which sets, which building block, h
 
 **Claude decides, the app calculates.** Claude reads the rules (or asks the organiser: "Add all five runs, or best four?") and writes the report definition through MCP. The app does the arithmetic, so results are exact and the same every time they're worked out. New ways of combining runs mean a new building block, not a new release of every format. If a race wants something the building blocks can't express, Claude can work it out itself, but then it's only kept as published results (below), with Claude's explanation, and it won't update when a run is corrected.
 
+**Built so far** (`packages/slalom-rules/src/results.ts`): each run, best of any number of runs, runs added together (a missed run counts as 500 seconds) and staged results, chosen by the race type, on a race's Results tab and live on its public page. Report definitions as data come with the MCP tools.
+
 ### Promotion: making the next set, with Claude
 
 Moving competitors on is **making a new set from a report**: who goes through (the top N of a report, with ties at the cut-off), their start order (usually the reverse of the report), their bibs (kept, or numbered afresh), their start times (first start and interval) and the course for that set.

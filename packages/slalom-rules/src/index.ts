@@ -105,6 +105,12 @@ export function total(elapsed: string, penalty: number): string {
   return unscaled(n + BigInt(penalty) * 10n ** BigInt(d), d);
 }
 
+/** Add two decimal-second strings exactly (or take the second away), with the longer one's decimals. */
+export function addSeconds(a: string, b: string, sign: 1 | -1 = 1): string {
+  const x = scaled(a), y = scaled(b), d = Math.max(x.d, y.d);
+  return unscaled(x.n * 10n ** BigInt(d - x.d) + BigInt(sign) * y.n * 10n ** BigInt(d - y.d), d);
+}
+
 /** Compare two decimal-second strings exactly. */
 export function compareSeconds(a: string, b: string): number {
   const x = scaled(a), y = scaled(b), d = Math.max(x.d, y.d);
@@ -136,4 +142,5 @@ export function ranks(runs: readonly { id: string; cls: string | null; total: st
 export * from './classes.js';
 export * from './course.js';
 export * from './racetypes.js';
+export * from './results.js';
 export * from './startlist.js';

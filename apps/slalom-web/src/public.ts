@@ -8,6 +8,7 @@ import type { PublicEvent, PublicEventSummary } from '@apturo-timing/slalom-clie
 import { raceType } from '@apturo-timing/slalom-rules';
 import qrcode from 'qrcode-generator';
 import { fillEnter } from './enter.js';
+import { publicResults } from './results.js';
 import { signInHere } from './place.js';
 import { $, app, days, esc, isOrganiser, pageUrl, prose, shell, when } from './shell.js';
 
@@ -114,10 +115,11 @@ function render(e: PublicEvent, rerender: () => void = () => undefined): void {
       <h1 class="font-display text-3xl font-semibold">${esc(e.name)}</h1>
       <p class="text-lg">${esc(days(e.date, e.endDate))}</p>
       ${e.venue ? `<p class="text-muted">${esc(e.venue)}${e.mapUrl ? ` · <a href="${esc(e.mapUrl)}" target="_blank" rel="noopener noreferrer nofollow">Map</a>` : ''}</p>` : ''}
-      ${kind ? `<p class="text-muted">${kind.group === 'Club race' ? 'Club race. ' : ''}${esc(kind.about)}.</p>` : ''}
+      ${kind ? `<p id="raceKind" class="text-muted">${kind.group === 'Club race' ? 'Club race. ' : ''}${esc(kind.about)}.</p>` : ''}
     </header>
     ${e.published ? entries : ''}
     ${yours}
+    <div id="resultsSlot" class="empty:hidden"></div>
     ${startList}
     ${laptop}
     ${section('About', e.description)}
@@ -129,6 +131,13 @@ function render(e: PublicEvent, rerender: () => void = () => undefined): void {
     ${e.you && e.slug && e.published ? `<footer class="flex flex-wrap items-center gap-3 border-t border-line pt-4 text-sm"><span class="q">This page:</span><span class="mono break-all">${esc(pageUrl(e.slug))}</span><button id="pageQr">QR code</button><button id="pageCopy">Copy link</button></footer>` : ''}
   </article>`);
   if (e.entries.state !== 'none' && e.published) void fillEnter(e, rerender);
+  if (e.published && e.slug && !e.timedOnLaptop) {
+    const names = new Map(e.classes.map((c) => [c.id, c]));
+    // Kept up to date from two days before to two days after (time zones, and races that run on).
+    const now = Date.now(), margin = 2 * 86_400_000;
+    const on = !!e.date && now > Date.parse(e.date) - margin && now < Date.parse(e.endDate ?? e.date) + margin;
+    publicResults($('resultsSlot'), e.slug, () => shell.bgApi(), (id) => (id && names.get(id)) || { name: 'No class', title: '' }, on);
+  }
   document.getElementById('slAll')?.addEventListener('click', (ev) => { $('slList').classList.add('all'); (ev.currentTarget as HTMLElement).remove(); });
   document.getElementById('pageQr')?.addEventListener('click', () => showQr(e));
   document.getElementById('pageCopy')?.addEventListener('click', () => void navigator.clipboard.writeText(pageUrl(e.slug!)).then(() => shell.note('Link copied.')));
