@@ -49,6 +49,37 @@ const gate = (d: EventDetail, runId: string, n: number) => d.gates.find((g) => g
 const result = (d: EventDetail, runId: string) => d.results.find((x) => x.runId === runId)!;
 
 describe('penalties', () => {
+  it('marks the rest of a run clear, leaving every entry alone, as one undo', async () => {
+    const { id, run } = await race();
+    const ann = as('Ann'), kim = as('Kim'), r = run('11');
+    await ann.mark({ runId: r, gate: 4, value: 2, version: 0 });
+    await kim.mark({ runId: r, gate: 6, value: 50, version: 0 });
+    // Entered then emptied: nothing there, so it's cleared too.
+    await kim.mark({ runId: r, gate: 1, value: 2, version: 0 });
+    await kim.mark({ runId: r, gate: 1, value: null, version: 1 });
+    expect(await ann.restClear(r)).toEqual([1, 2, 3, 5]);
+    let d = await ann.event(id);
+    expect([1, 2, 3, 4, 5, 6].map((n) => gate(d, r, n)?.value)).toEqual([0, 0, 0, 2, 0, 50]);
+    expect(result(d, r)).toMatchObject({ pen: 52, total: '147.31', provisional: false, outstanding: [] });
+    expect(d.gates.filter((g) => g.runId !== r)).toEqual([]);
+    expect(await ann.restClear(r)).toEqual([]);
+    await ann.undo(id);
+    d = await ann.event(id);
+    expect([1, 2, 3, 4, 5, 6].map((n) => gate(d, r, n)?.value)).toEqual([undefined, undefined, undefined, 2, undefined, 50]);
+  });
+
+  it('with crowd judging, the rest clear leaves gates anyone has marked', async () => {
+    const { id, run } = await race();
+    await crowd(id);
+    await as('Kim').mark({ runId: run('12'), gate: 3, value: 2, version: 0 });
+    // Two officials at once: each gate is cleared once.
+    const [a, b] = await Promise.all([as('Ann').restClear(run('12')), as('Lee').restClear(run('12'))]);
+    expect([...a, ...b].sort()).toEqual([1, 2, 4, 5, 6]);
+    const d = await as('Ann').event(id);
+    expect(gate(d, run('12'), 3)).toMatchObject({ value: 2, votes: { 0: 0, 2: 1, 50: 0 } });
+    expect(gate(d, run('12'), 5)).toMatchObject({ value: 0, votes: { 0: 1, 2: 0, 50: 0 } });
+  });
+
   it('counts the last entry for a gate, whoever made it', async () => {
     const { id, d: d0, run } = await race();
     expect(d0.event.crowdJudging).toBe(false);

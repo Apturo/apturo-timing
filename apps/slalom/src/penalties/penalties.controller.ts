@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Inject, Post, Req } from '@nestjs/common';
+import { Body, Controller, HttpCode, Inject, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
 import { MarkRequest, RulingRequest } from '@apturo-timing/slalom-client';
 import type { Request } from 'express';
 import type { z } from 'zod';
@@ -18,6 +18,14 @@ export class PenaltiesController {
   @HttpCode(200)
   mark(@Req() req: Request, @Body(new ZodPipe(MarkRequest)) b: z.output<typeof MarkRequest>) {
     return this.penalties.mark(whoOf(this.config, req), b);
+  }
+
+  /** The rest of a run was clear: 0 on every gate with nothing entered. */
+  @Post('runs/:id/rest-clear')
+  @EventOf('run', 'params.id')
+  @HttpCode(200)
+  restClear(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string) {
+    return this.penalties.restClear(whoOf(this.config, req), id);
   }
 
   /** Crowd judging: rule on a gate, whatever the marks say, or hand it back to the vote (null). */

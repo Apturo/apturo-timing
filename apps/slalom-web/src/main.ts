@@ -882,7 +882,7 @@ function table(v: View): string {
   const rs = two ? ' rowspan="2"' : '';
   // The columns a race can't do without are always there, saying so when they aren't set up.
   const notSet = (name: string) => `<th${rs} class="notset">${name}<a href="#/events/${evId}/setup/points">not set up</a></th>`;
-  const head1 = `<tr><th${rs}>Bib</th><th${rs}>Name</th>${showClass ? `<th${rs}>Class</th>` : ''}${v.start ? '' : notSet('Start')}${points.map((p) => `<th${rs}>${esc(p.name)}</th>`).join('')}${v.finish ? '' : notSet('Finish')}<th${rs} class="r">Elapsed</th>${secs.map((s) => `<th colspan="${s.last - s.first + 1}" class="sec first last">${lanes ? `Section ${s.number}` : 'Gates'}</th>`).join('')}<th${rs} class="r">Pen</th><th${rs} class="r">Total</th><th${rs} class="r"${showClass ? ' title="Rank in class"' : ''}>Rank</th></tr>`;
+  const head1 = `<tr><th${rs}>Bib</th><th${rs}>Name</th>${showClass ? `<th${rs}>Class</th>` : ''}${v.start ? '' : notSet('Start')}${points.map((p) => `<th${rs}>${esc(p.name)}</th>`).join('')}${v.finish ? '' : notSet('Finish')}<th${rs} class="r">Elapsed</th>${secs.map((s) => `<th colspan="${s.last - s.first + 1}" class="sec first last">${lanes ? `Section ${s.number}` : 'Gates'}</th>`).join('')}${two ? `<th${rs} class="rest"><span class="sr-only">The rest clear</span></th>` : ''}<th${rs} class="r">Pen</th><th${rs} class="r">Total</th><th${rs} class="r"${showClass ? ' title="Rank in class"' : ''}>Rank</th></tr>`;
   const head2 = two ? `<tr class="gn">${secs.map((s) => Array.from({ length: s.last - s.first + 1 }, (_, i) => `<th class="gh${i === 0 ? ' first' : ''}${s.first + i === s.last ? ' last' : ''}">${s.first + i}</th>`).join('')).join('')}</tr>` : '';
   const firsts = new Set(secs.map((s) => s.first)), lasts = new Set(secs.map((s) => s.last));
   const rows = v.runs.map((r) => {
@@ -900,10 +900,13 @@ function table(v: View): string {
       return `<td class="gc${firsts.has(g.number) ? ' first' : ''}${lasts.has(g.number) ? ' last' : ''}${isJust(k) ? ' just' : ''}" data-gate="${g.number}" title="Gate ${g.number}. ${esc(votesText(gr))}${my?.value !== undefined && my.value !== null ? `. Your mark: ${my.value}` : ''}${out.has(g.number) ? '. Needs a mark: the boat has gone past and nobody has marked it' : ''}">${chip(gr, out.has(g.number), my?.value)}</td>`;
     }).join('');
     const marked = ev!.gates.some((g) => g.runId === r.id);
+    // Penalties read out from a judge's paper: enter the touches, then the rest in one go.
+    const left = set.gates.filter((g) => (v.gate(r.id, g.number)?.value ?? null) === null).length;
+    const rest = !n ? '' : `<td class="rest">${left && !r.status && (started || finished || marked) ? `<button type="button" data-rest="${r.id}" title="Mark the ${left === 1 ? 'gate' : `${left} gates`} with nothing entered as clear (0)" aria-label="Bib ${esc(r.bib)}: ${marked ? 'the rest of the gates' : 'all gates'} clear">${marked ? 'Rest clear' : 'All clear'}</button>` : ''}</td>`;
     const waiting = res?.waitingOn.length ? `Waiting on ${res.waitingOn.map((s) => (lanes ? `section ${s}` : 'gates')).join(', ')}` : 'Some gates aren\'t marked yet';
     const total = res?.total ? (res.provisional ? `<span class="prov" title="${esc(waiting)}">${esc(res.total)}…</span>` : esc(res.total)) : '';
     const rank = res?.rank ? (res.rank === 1 ? '<span class="rank1">1</span>' : String(res.rank)) : '';
-    return `<tr data-run="${r.id}" class="${cls}"><th class="bib" draggable="true" title="Drag to move this boat in the start order. Right-click for more.">${esc(r.bib)}</th><td${isJust(`r:${r.id}:name`) ? ' class="just"' : ''}>${esc(r.name)}${r.label ? ` <span class="q">${esc(r.label)}</span>` : ''}</td>${showClass ? `<td><span class="cl">${esc(v.cls(r.classId))}</span></td>` : ''}${cells}<td class="r">${elapsed}</td>${gates}<td class="r num">${marked || el ? res?.pen ?? '' : ''}</td><td class="r num">${total}</td><td class="r">${rank}</td></tr>`;
+    return `<tr data-run="${r.id}" class="${cls}"><th class="bib" draggable="true" title="Drag to move this boat in the start order. Right-click for more.">${esc(r.bib)}</th><td${isJust(`r:${r.id}:name`) ? ' class="just"' : ''}>${esc(r.name)}${r.label ? ` <span class="q">${esc(r.label)}</span>` : ''}</td>${showClass ? `<td><span class="cl">${esc(v.cls(r.classId))}</span></td>` : ''}${cells}<td class="r">${elapsed}</td>${gates}${rest}<td class="r num">${marked || el ? res?.pen ?? '' : ''}</td><td class="r num">${total}</td><td class="r">${rank}</td></tr>`;
   }).join('');
   const empty = v.runs.length ? '' : `<p class="q mt-3">${comesLater(ev?.event.raceType, set.name) ? `Who's in ${esc(set.name)} depends on the results before it.` : `No boats in ${esc(set.name)} yet.`} ${comesLater(ev?.event.raceType, set.name) ? `<a href="#/events/${evId}/results/through/${set.id}">Choose who goes through</a>, or <a href="#/events/${evId}/setup/start-list/sets/${set.id}">add them yourself</a>` : `<a href="#/events/${evId}/setup/start-list/sets/${set.id}">Add them</a> under Setup`}.</p>`;
   return `<div class="sheet overflow-x-auto rounded-xl border border-line"><table class="rs"><thead>${head1}${head2}</thead><tbody>${rows}</tbody></table></div>${empty}`;
@@ -2009,6 +2012,18 @@ app.addEventListener('click', (e) => {
       return;
     }
     render();
+    return;
+  }
+  const rc = t.closest<HTMLButtonElement>('[data-rest]');
+  if (rc) {
+    closeAll();
+    const run = ev?.runs.find((r) => r.id === rc.dataset.rest);
+    if (!run || rc.disabled) return;
+    rc.disabled = true;
+    void act(ev!.sets.find((s) => s.id === run.setId)!.gates.map((g) => `g:${run.id}:${g.number}`), async (c) => {
+      const g = await c.restClear(run.id);
+      note(g.length ? `Bib ${run.bib}: ${g.length === 1 ? `gate ${g[0]} is` : `${g.length} gates are`} clear. Undo takes it back.` : `Bib ${run.bib}: every gate already had an entry.`);
+    });
     return;
   }
   const gc = t.closest<HTMLElement>('td.gc');

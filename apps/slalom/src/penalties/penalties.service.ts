@@ -82,6 +82,36 @@ export class PenaltiesService {
     return out ?? { runId: run.id, gate: req.gate, judge, name: by.name, value: null, device: req.device, version: 0, at: new Date().toISOString() };
   }
 
+  /**
+   * The rest of a run was clear: 0 on every gate nobody has entered yet, all as one change (one
+   * Undo). A gate with any entry is left alone, even one that arrives at the same moment.
+   */
+  async restClear(by: Actor, runId: string): Promise<{ gates: number[] }> {
+    const [run] = await this.db.select().from(runs).where(eq(runs.id, runId));
+    if (!run) throw new NotFoundException('No such run');
+    const course = await this.db.select({ n: gates.number }).from(gates).where(eq(gates.setId, run.setId)).orderBy(gates.number);
+    const action = randomUUID(), done: number[] = [];
+    await this.db.transaction(async (tx) => {
+      // The same locks as single entries, always in gate order, so two of these can't wait on each other.
+      for (const { n } of course) await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${run.id}:${n}`}, 0))`);
+      const [e] = await tx.select({ crowd: events.crowdJudging }).from(events).where(eq(events.id, run.eventId));
+      const rows = await tx.select().from(penaltyMarks).where(eq(penaltyMarks.runId, run.id));
+      for (const { n: gate } of course) {
+        const all = rows.filter((m) => m.gate === gate), last = latestEntry(all.map(entryOf));
+        if (e!.crowd ? all.some((m) => m.value !== null) : (last?.value ?? null) !== null) continue;
+        const cur = all.find((m) => m.judge === by.id), now = new Date();
+        const at = last && now <= last.at ? new Date(last.at.getTime() + 1) : now;
+        const vals = { name: by.name, value: 0, cleared: false, device: 'shed', version: (cur?.version ?? 0) + 1, at };
+        const [row] = await tx.insert(penaltyMarks).values({ runId: run.id, gate, judge: by.id, eventId: run.eventId, ...vals })
+          .onConflictDoUpdate({ target: [penaltyMarks.runId, penaltyMarks.gate, penaltyMarks.judge], set: vals }).returning();
+        await record(tx, { eventId: run.eventId, actor: by.name, actorId: by.id, action, reason: 'rest clear' }, markCell(run.id, gate, by.id), markState(cur), 0, row!.version);
+        done.push(gate);
+      }
+    });
+    if (done.length) this.bus.changed(run.eventId);
+    return { gates: done };
+  }
+
   /** Every entry in an event, each gate's penalty (`crowd`: the majority, else the last entry), and each run's Pen, Total, rank and outstanding gates. */
   async forEvent(eventId: string, d: { crowd: boolean; sets: RunSet[]; runs: Run[]; points: TimingPoint[]; times: RunTime[]; elapsed: { runId: string; seconds: string }[] }):
     Promise<{ marks: PenaltyMark[]; gates: GateResult[]; results: RunResult[] }> {
