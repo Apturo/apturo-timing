@@ -661,3 +661,45 @@ ol.entered li { break-inside: avoid; }
 .keylist { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .keylist li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--color-line); }
 .keylist b, .keylist small { display: block; overflow-wrap: anywhere; }
+
+/* ---------- a judge's phone: big targets, one thumb, wet hands ---------- */
+.jd { min-height: 100dvh; background: var(--ap-bg-000); touch-action: manipulation; }
+.jdwrap { display: flex; flex-direction: column; gap: 16px; max-width: 520px; min-height: 100dvh; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 16px 0; }
+.jd button { min-height: 44px; -webkit-user-select: none; user-select: none; }
+.jdh { font: 700 24px/1.15 var(--font-display); }
+.jdtop { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.jdst { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ap-success); white-space: nowrap; }
+.jdst i { width: 8px; height: 8px; border-radius: 4px; background: currentColor; }
+.jdst.warn { color: var(--ap-amber); }
+.jdst.bad { color: var(--ap-danger); }
+.jd button.jdlink { min-height: 44px; padding: 0; background: none; border: 0; color: var(--ap-blue); font-size: 14px; font-weight: 400; text-decoration: underline; }
+.jd button.jdbig { min-height: 56px; font-size: 17px; }
+.jdmsg { padding: 12px 14px; border-radius: 10px; background: var(--ap-danger-soft); color: var(--ap-danger); }
+.jd button.jdsec { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 72px; padding: 0 20px; font-size: 18px; text-align: left; background: var(--ap-bg-100); }
+.jdsec b { font: 700 22px/1 var(--font-display); }
+.jdsec span { color: var(--ap-ink-muted); font-weight: 400; }
+.jd button[aria-current] { border-color: var(--ap-ink); }
+.jdpick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.jd .jdpick button { min-height: 60px; padding: 0; font: 700 22px/1 var(--font-display); background: var(--ap-bg-100); }
+.jd .jdpick button[aria-pressed=true] { background: var(--ap-action); color: var(--ap-action-ink); border-color: var(--ap-action); }
+.jdboat { display: flex; align-items: center; gap: 16px; padding: 14px 18px; border: 1px solid var(--ap-line-200); border-radius: 14px; background: var(--ap-bg-100); }
+.jdboat.course { border-color: var(--ap-success); }
+.jdbig-bib { font: 700 56px/1 var(--font-display); }
+.jdalso { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.jdalso button { min-width: 52px; font: 700 18px/1 var(--font-display); }
+.jdgates { display: flex; flex-direction: column; gap: 10px; }
+.jdgate { display: grid; grid-template-columns: 44px repeat(3, 1fr); align-items: center; gap: 8px; }
+.jdgate > b { font: 700 28px/1 var(--font-display); text-align: center; }
+.jdgate small { grid-column: 2 / -1; color: var(--ap-ink-muted); font-size: 12px; }
+.jd .jdgate button { min-height: 60px; padding: 0; border-radius: 12px; font: 700 24px/1 var(--font-mono); background: var(--ap-bg-100); }
+.jd .jdgate button[aria-pressed=true] { background: var(--ap-ink); border-color: var(--ap-ink); color: var(--ap-bg-000); }
+.jd .jdgate button.p2[aria-pressed=true] { background: var(--ap-amber); border-color: var(--ap-amber); }
+.jd .jdgate button.p50[aria-pressed=true] { background: var(--ap-danger); border-color: var(--ap-danger); }
+.jdfoot { position: sticky; bottom: 0; margin: auto -16px 0; padding: 12px 16px max(12px, env(safe-area-inset-bottom)); background: var(--ap-bg-000); border-top: 1px solid var(--ap-line-100); }
+.jdfoot > button { width: 100%; }
+.jdnav { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; }
+.jdlist { display: flex; flex-direction: column; gap: 6px; padding-bottom: 24px; }
+.jd .jdlist button { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 10px; width: 100%; min-height: 60px; padding: 6px 12px; text-align: left; font-weight: 400; background: var(--ap-bg-100); }
+.jdbib { font: 700 24px/1 var(--font-display); }
+.jdlist small { display: block; }
+.jdchips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 130px; }

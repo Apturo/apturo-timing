@@ -1,5 +1,5 @@
 import {
-  AssistantKey, NewAssistantKey,
+  AssistantKey, NewAssistantKey, JoinedJudging, JudgeMarksResponse, type JudgeMarksRequest, type JudgeRace, JudgeRaceResponse, Judging, JudgingLink,
   type AddRunsRequest, AddRunsResponse, type CellChange, ChangesResponse, type ConfigRef, type Course, type CreateClassRequest, type CreateEventRequest,
   type CreatePointRequest, type CopyCompetitors, type CreateSetRequest, type PromoteRequest, EventDetail, EventPeople, type EventRole, EventSummary, JoinResponse, Me, NewOfficialsLink, type Gate, type KeyInRequest, Marker, type MarkRequest, PenaltyMark, type MarkerRequest, RaceDraft, type RaceDraftRequest, RaceListItem, RecoverList,
   Run, RunSet, SlalomClass, type TimeCell, TimesResponse, TimingPoint, UndoResponse,
@@ -19,6 +19,8 @@ export interface SlalomClientOptions {
   baseUrl: string;
   /** Your name, recorded against every change (local mode). */
   actor?: string;
+  /** A judge's phone's pass (from joinJudging). */
+  judgePass?: string;
   fetch?: typeof fetch;
 }
 
@@ -36,6 +38,7 @@ export class SlalomClient {
     const headers: Record<string, string> = {};
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (this.opts.actor) headers['x-actor'] = encodeURIComponent(this.opts.actor);
+    if (this.opts.judgePass) headers['x-judge-pass'] = this.opts.judgePass;
     const res = await this.f(this.base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     const text = await res.text();
     let json: unknown = null;
@@ -205,6 +208,17 @@ export class SlalomClient {
   async removeLink(eventId: string): Promise<void> { await this.request('DELETE', `/v1/events/${eventId}/link`); }
   async setRole(eventId: string, personId: string, role: EventRole): Promise<void> { await this.request('PATCH', `/v1/events/${eventId}/people/${personId}`, { role }); }
   async removePerson(eventId: string, personId: string): Promise<void> { await this.request('DELETE', `/v1/events/${eventId}/people/${personId}`); }
+  /** A race's judging link and who has joined with it. */
+  async judging(eventId: string): Promise<Judging> { return Judging.parse(await this.request('GET', `/v1/events/${eventId}/judging`)); }
+  /** A new judging link; any earlier one, and the phones that joined with it, stop working. Leads only. */
+  async newJudgingLink(eventId: string): Promise<Judging> { return Judging.parse(await this.request('POST', `/v1/events/${eventId}/judging/link`)); }
+  async stopJudging(eventId: string): Promise<void> { await this.request('DELETE', `/v1/events/${eventId}/judging/link`); }
+  async judgingLink(token: string): Promise<JudgingLink> { return JudgingLink.parse(await this.request('GET', `/v1/judging/links/${encodeURIComponent(token)}`)); }
+  async joinJudging(token: string, name?: string): Promise<JoinedJudging> { return JoinedJudging.parse(await this.request('POST', '/v1/judging/join', { token, ...(name ? { name } : {}) })); }
+  /** What a judge sees (needs judgePass), or null if nothing changed since `rev`. */
+  async judgeRace(rev?: string): Promise<JudgeRace | null> { return JudgeRaceResponse.parse(await this.request('GET', `/v1/judging/race${rev ? `?rev=${encodeURIComponent(rev)}` : ''}`)).race; }
+  async judgeMarks(req: JudgeMarksRequest): Promise<{ refused: { runId: string; gate: number; message: string }[] }> { return JudgeMarksResponse.parse(await this.request('POST', '/v1/judging/marks', req)); }
+
   /** Open an officials' link: join its event as an official. */
   async join(token: string): Promise<JoinResponse> { return JoinResponse.parse(await this.request('POST', '/v1/join', { token })); }
 }

@@ -38,6 +38,8 @@ import { PaddlersController } from './paddlers/paddlers.controller.js';
 import { PaddlersService } from './paddlers/paddlers.service.js';
 import { LedgerLink } from './ledger-link.js';
 import { PenaltiesController } from './penalties/penalties.controller.js';
+import { JudgingController, JudgePhonesController } from './penalties/judging.controller.js';
+import { JudgingService } from './penalties/judging.service.js';
 import { PenaltiesService } from './penalties/penalties.service.js';
 import { AssistantKeys, AssistantKeysController } from './mcp/keys.js';
 import { McpController } from './mcp/mcp.controller.js';
@@ -56,9 +58,9 @@ export class SlalomModule {
       module: SlalomModule,
       global: true,
       imports: [DbModule],
-      controllers: [HealthController, InfoController, WakeController, AuthController, PeopleController, RaceController, RaceDraftsController, TimesController, PenaltiesController, EventPagesController, PublicController, PaddlersController, EnterController, EntriesController, StartListController, DownloadController, UploadersController, SitesController, AssistantKeysController, McpController],
+      controllers: [HealthController, InfoController, WakeController, AuthController, PeopleController, RaceController, RaceDraftsController, TimesController, PenaltiesController, JudgingController, JudgePhonesController, EventPagesController, PublicController, PaddlersController, EnterController, EntriesController, StartListController, DownloadController, UploadersController, SitesController, AssistantKeysController, McpController],
       providers: [
-        { provide: SLALOM_CONFIG, useValue: config }, { provide: MAILER, useValue: mailer }, Notices, LedgerLink, ChangeBus, TimesService, PenaltiesService, RaceService, RaceDrafts, Placer,
+        { provide: SLALOM_CONFIG, useValue: config }, { provide: MAILER, useValue: mailer }, Notices, LedgerLink, ChangeBus, TimesService, PenaltiesService, JudgingService, RaceService, RaceDrafts, Placer,
         SessionsService, PersonLedger, PeopleService, EventPages, LiveResults, LiveBoards, EntriesService, StartLists, Downloads, PaddlersService, Housekeeping, Activity, RateLimiter, AssistantKeys, { provide: APP_GUARD, useClass: AccessGuard }, { provide: APP_INTERCEPTOR, useClass: AnnounceChanges },
       ],
       exports: [SLALOM_CONFIG],

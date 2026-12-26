@@ -240,4 +240,4 @@ export function safeNext(next: string | undefined): string {
 }
 
 /** The public side (events, entering, your paddlers): signing in there asks the ledger for nothing but who they are. */
-const publicPlace = (next: string): boolean => /^\/#\/(e\/|(events|paddlers|privacy)$)/.test(next);
+const publicPlace = (next: string): boolean => /^\/#\/(e\/|judge\/|(events|paddlers|privacy)$)/.test(next);

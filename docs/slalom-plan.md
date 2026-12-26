@@ -155,6 +155,15 @@ What's different is only what slalom adds (gates, penalties, classes, entries, r
 
 ## Judges' tablets and phones
 
+**Built 26 December 2026** as a page of the slalom app (`#/judge/<code>`), with nothing to install:
+
+- A lead makes the race's **judging code** in Setup › Penalties (a link and QR code). Opening it gives that phone a pass that only works for that race's penalties. A judge isn't one of the race's people, so the run sheet, times, start lists and setup stay closed to them.
+- With crowd judging on, a name is enough. Otherwise judges sign in with Apturo first. (On a laptop at the course a name is always enough, and anyone on its network can open the whole app, as always in local mode.)
+- With sections, a judge chooses a section; without, the gates they can see. Gates show their numbers only, not upstream or downstream.
+- Each tap is kept on the phone until the app has it, with when it was tapped, so a penalty that arrives late never replaces a newer one. The page has to stay open while there's no signal: it can't be loaded again until there is some.
+- With crowd judging a judge sees only their own marks. Otherwise they see what each gate says now, and when someone else entered it.
+- Making a new code, or stopping judging, ends every phone's pass. The penalties stay.
+
 - A judge picks (or is given) **a section of the current set**, and their screen shows only those gates. When the next set has different gates or sections, they pick again.
 - Entering a mark is one tap per gate: clear (0), touch (2) or missed (50).
 - Tablets work **offline**: each mark is queued with an id chosen on the device (so a resend is stored once) and the version the judge saw. Because a judge only ever writes their own marks, a queued mark can only clash with their own mark made from another device.

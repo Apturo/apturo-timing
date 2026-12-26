@@ -28,6 +28,8 @@ import { leavePromote, promotePage } from './promote.js';
 import { leaveLive, livePage } from './live.js';
 import { closeMenu, countHtml, navHtml, publicFrame } from './nav.js';
 import { initUploaders } from './uploaders.js';
+import { judgePage, leaveJudge } from './judge.js';
+import { judgingPanel } from './judging.js';
 import { askDelete, day, shell, type RaceTab } from './shell.js';
 
 // ---------- small helpers ----------
@@ -197,6 +199,7 @@ function route() {
   leavePromote();
   leaveLive();
   leavePublicResults();
+  leaveJudge();
   // Nothing of a race is open unless the page below opens it (Undo and its keys follow ev).
   ev = null; evId = '';
   statusFor = null;
@@ -210,6 +213,8 @@ function route() {
   }
   const lv = /^#\/e\/([A-Za-z0-9-]{1,80})\/live$/.exec(h);
   if (lv) { void livePage(lv[1]!); return; }
+  const jl = /^#\/judge(?:\/(jl_[A-Za-z0-9_-]{1,60})|-race\/([0-9a-f-]{36}))$/.exec(h);
+  if (jl) { void judgePage(jl[1] ?? null, jl[2] ?? null); return; }
   const pub = /^#\/e\/([A-Za-z0-9-]{1,80})$/.exec(h);
   if (pub) { void eventPage(pub[1]!.toLowerCase()); return; }
   if (h === '#/privacy') { void privacyPage(publicPage); return; }
@@ -983,6 +988,7 @@ function penaltiesHtml(): string {
       ${opt(true, 'Crowd judging', 'Any number of people can mark the same gate, and what most of them marked counts. On a tie the lower penalty counts, and the gate is flagged.')}
     </div>
     <p class="q">${lead ? 'This is for every run in the race. You can change it at any time: everyone\'s entries are kept, and penalties and totals are worked out again.' : 'Only the race\'s leads can change this.'}</p>
+    ${judgingPanel(evId, lead, on, render)}
   </div>`;
 }
 
@@ -1220,7 +1226,7 @@ function peopleHtml(): string {
   const link = !lead
     ? `<p class="q">Only the race's leads (${leads.map(esc).join(', ') || 'none'}) can add people.</p>`
     : `<div class="flex flex-col gap-2">
-      <p class="q">Anyone signed in who opens the officials' link joins this race as an official: send it to the timing shed and the judges, or show it as a QR code at the course.${crew.link ? ` There's a link now, made by ${esc(crew.link.madeBy)}${freshLink ? '' : '. It\'s only shown when it\'s made: make a new one to send it again (the old one then stops working)'}.` : ''}</p>
+      <p class="q">Anyone signed in who opens the officials' link joins this race as an official, with the run sheet and everything on it: send it to the timing shed. Judges have their own link, in Penalties, that only lets them enter penalties.${crew.link ? ` There's a link now, made by ${esc(crew.link.madeBy)}${freshLink ? '' : '. It\'s only shown when it\'s made: make a new one to send it again (the old one then stops working)'}.` : ''}</p>
       ${freshLink ? `<div class="flex flex-wrap items-center gap-2"><input id="linkI" class="mono grow" readonly value="${esc(freshLink)}" aria-label="The officials' link"><button data-crew="copy" class="on">Copy</button></div><p class="q">Copy it now: it isn't shown again once you leave Setup.</p>` : ''}
       <div class="flex flex-wrap gap-2"><button data-crew="link"${crew.link ? '' : ' class="on"'}>${crew.link ? 'Make a new link' : 'Make an officials\' link'}</button>${crew.link ? '<button data-crew="unlink">Stop the link</button>' : ''}</div></div>`;
   return `<div class="flex flex-col gap-2"><h3 class="font-semibold">People</h3><ul class="flex flex-col gap-1">${rows}</ul>${link}</div>`;

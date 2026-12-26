@@ -409,6 +409,30 @@ export const eventLinks = slalom.table('event_links', {
 });
 
 /**
+ * A race's judging link (shown as a QR code at the course): opening it lets a phone enter
+ * penalties in this race and nothing else. The token is kept as it is, so the code can be shown
+ * again all day; deleting the link ends every pass made with it.
+ */
+export const judgeLinks = slalom.table('judge_links', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  eventId: uuid('event_id').notNull().unique().references(() => events.id, { onDelete: 'cascade' }),
+  token: text('token').notNull().unique(),
+  madeBy: text('made_by').notNull(),
+  madeAt: ts('made_at').notNull().defaultNow(),
+});
+
+/** A judge's phone: its pass (only a hash is kept). `judge` is whose marks they are (penalty_marks.judge): a person's id, or this phone's own. */
+export const judgePasses = slalom.table('judge_passes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  linkId: uuid('link_id').notNull().references(() => judgeLinks.id, { onDelete: 'cascade' }),
+  personId: uuid('person_id').references(() => people.id, { onDelete: 'cascade' }),
+  judge: text('judge').notNull(),
+  name: text('name').notNull(),
+  passHash: text('pass_hash').notNull().unique(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+}, (t) => [index('judge_passes_link_idx').on(t.linkId)]);
+
+/**
  * Someone entered in a class of an event. Each entry is a paddler: a registered one (entered by
  * them or their parent) or one made on the event (an organiser's entry with no account, or a C2
  * partner typed by name). Withdrawing keeps the row (`withdrawn_at`); entering again makes a new

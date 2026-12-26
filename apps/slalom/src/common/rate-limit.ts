@@ -86,6 +86,10 @@ export const LIMITS = {
   assistantKeys: { name: 'aikeys', limit: 20, windowMs: 60 * MIN, per: 'person' },
   /** Going to sign in, and coming back: a whole course's judges may share one address. */
   signIn: { name: 'signin', limit: 240, windowMs: 5 * MIN, per: 'ip' },
+  /** Judges' phones: a whole crowd on one address, each asking every few seconds. */
+  judging: { name: 'judging', limit: 30_000, windowMs: 5 * MIN, per: 'ip' },
+  /** Joining as a judge (looking the link up, then joining). */
+  joinJudging: { name: 'judgejoin', limit: 1_000, windowMs: 15 * MIN, per: 'ip' },
   /** Laptops downloading a race (a wrong link costs a try). */
   download: { name: 'download', limit: 60, windowMs: 15 * MIN, per: 'ip' },
 } as const satisfies Record<string, Limit>;
