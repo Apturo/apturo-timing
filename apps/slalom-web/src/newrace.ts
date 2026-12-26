@@ -176,11 +176,11 @@ function classStep(s: State): WizardStep {
 
 function entriesStep(s: State): WizardStep {
   return {
-    label: 'Entries', title: 'How will paddlers enter?', hint: () => 'Nothing is public until you publish the event page.',
+    label: 'Entries', title: 'How will paddlers enter?', hint: () => 'Nothing is public until you publish its public page.',
     body: () => {
       const f = filled(s), sug = suggestClose(s.a.date);
       return `<div role="radiogroup" aria-label="Entries" class="opts">
-          ${option({ type: 'radio', name: 'ent', value: 'online', label: 'Paddlers enter online', sub: 'From the event page', on: s.a.entries === 'online' })}
+          ${option({ type: 'radio', name: 'ent', value: 'online', label: 'Paddlers enter online', sub: 'From the public page', on: s.a.entries === 'online' })}
           ${option({ type: 'radio', name: 'ent', value: 'lead', label: 'I\'ll add the entries', sub: 'Type them in or paste a list', on: s.a.entries === 'lead' })}</div>
         <div id="rOnline" class="flex flex-col gap-7"${s.a.entries === 'online' ? '' : ' hidden'}><div class="max-w-[280px]">${field('rClose', 'Entries close at the end of', `<input id="rClose" type="date" value="${esc(f.closeDay)}">`, f.closeDay === sug.day ? sug.why : day(f.closeDay))}</div>
         ${option({ type: 'checkbox', name: 'hide', value: '1', label: 'Hide paddlers\' names', sub: 'For junior races. The public page shows bibs, clubs and classes only.', on: s.a.hideNames })}</div>`;
@@ -319,7 +319,7 @@ async function create(s: State): Promise<Problem | void> {
   const id = d.event.id;
   const next = (title: string, sub: string, to: string, label: string, main = false) => `<div><span class="v"><b>${title}</b><span class="q block">${sub}</span></span><a class="btn${main ? ' on' : ''}" href="${to}">${label}</a></div>`;
   showDone('New race', '', `${d.event.name} is created`, `<p class="text-muted">It's in Your races, with ${d.sets.length > 1 ? 'runs' : 'one run'}: ${esc(list(d.sets.map((x) => x.name)))}. Here's what usually comes next.</p><div class="panel wizsum">
-    ${shell.mode() === 'network' ? next('Event page', 'Add the programme and fees, then publish it', `#/events/${id}/page`, 'Open event page', true) : ''}
-    ${next('Setup', d.points.length ? 'Check the timing channels, and add the gates once the course is set' : 'Add the timing points, and the gates once the course is set', `#/events/${id}/setup`, 'Open setup', shell.mode() !== 'network')}
+    ${shell.mode() === 'network' ? next('Public page', 'Add the programme and fees, then publish it', `#/events/${id}/page`, 'Open public page', true) : ''}
+    ${next('Setup', d.points.length ? 'Check the timing channels, and add the gates once the course is set' : 'Add the timing points, and the gates once the course is set', `#/events/${id}/setup/points`, 'Open setup', shell.mode() !== 'network')}
     ${shell.mode() === 'network' && online ? '' : next('Start list', 'Type it in or paste it from Excel', `#/events/${id}/setup/start-list`, 'Add the start list')}</div>`, '#/');
 }

@@ -49,7 +49,7 @@ export function lockDialog(d: EventDetail, set: RunSet | null, done: () => Promi
     ${items.length ? `<div class="lkloose"><b>Not finished yet</b><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul></div>` : ''}
     ${mark ? '<label class="check"><input type="checkbox" name="mark" checked> Mark boats with no finish DNF, and boats with no times DNS</label>' : ''}
     ${gates ? `<p>Penalties still on a judge's phone won't count once ${esc(name)} is locked.</p>` : ''}
-    <p>${set ? `Nobody can change ${esc(set.name)}'s penalties, times or start list after this, and judges' phones say so.` : 'Nobody can change any run, the timing points or the classes after this, and the event page shows the results as final.'}
+    <p>${set ? `Nobody can change ${esc(set.name)}'s penalties, times or start list after this, and judges' phones say so.` : 'Nobody can change any run, the timing points or the classes after this, and the public page shows the results as final.'}
     ${set ? 'A lead can unlock it to put something right.' : 'A lead can unlock it, then the run that needs putting right.'}</p>`, `Lock ${set ? set.name : 'the race'}`, async (f) => {
     const markMissing = (f.elements.namedItem('mark') as HTMLInputElement | null)?.checked ?? false;
     try {

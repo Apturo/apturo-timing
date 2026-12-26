@@ -1,13 +1,12 @@
 /**
- * The event page's settings, for the event's leads: its details, entries (the closing date,
+ * The race's Public page (the event page everyone sees), for its leads to set up: its details, entries (the closing date,
  * hiding names), its classes and who can enter them, and putting it on the public events list.
  * All the details are saved together; someone else's save since you opened it is shown, not
  * overwritten.
  */
 import { type ClassRule, type EventDetail, type EventPage, SlalomError, type SlalomClass } from '@apturo-timing/slalom-client';
-import { CLASS_LIST, describeRule, templateFor, RACE_TYPES } from '@apturo-timing/slalom-rules';
-import { begun, lockDialog, lockedBy, unlock } from './locks.js';
-import { $, app, askDelete, dateIn, endOfDayIn, esc, pageUrl, shell, when } from './shell.js';
+import { CLASS_LIST, describeRule, templateFor } from '@apturo-timing/slalom-rules';
+import { $, app, dateIn, endOfDayIn, esc, pageUrl, shell, when } from './shell.js';
 
 let d: EventDetail | null = null;
 let id = '';
@@ -27,7 +26,7 @@ async function load(): Promise<void> {
     render();
   } catch (e) {
     if (shell.signedOut(e)) return;
-    app().innerHTML = shell.page(`<div class="panel flex flex-col gap-2"><h1 class="font-display text-2xl font-semibold">Can't open the event page</h1><p>${esc(shell.errText(e))}</p></div>`);
+    app().innerHTML = shell.page(`<div class="panel flex flex-col gap-2"><h1 class="font-display text-2xl font-semibold">Can't open the public page</h1><p>${esc(shell.errText(e))}</p></div>`);
   }
 }
 
@@ -43,7 +42,7 @@ function render(): void {
     ? `<p><b>On the public events list</b> since ${esc(when(p.publishedAt, p.timeZone))}, at <a href="#/e/${esc(p.slug)}">${esc(pageUrl(p.slug!))}</a>.</p><div class="flex flex-wrap gap-2"><button id="unpubB">Take it off the list</button><a class="btn no-underline" href="#/e/${esc(p.slug)}">Open the page</a></div>`
     : `<p><b>A draft.</b> Only this race's people can see it. Publishing puts it on the public events list${p.entriesCloseAt ? ' and opens entries' : ''}. It needs a date and a venue.</p><div class="flex flex-wrap gap-2"><button id="pubB" class="on">Publish</button><a class="btn no-underline" href="#/preview/${id}">Preview</a></div>`;
   app().innerHTML = shell.racePage(d, 'page', `<div class="flex max-w-3xl flex-col gap-6">
-    <header class="flex flex-col gap-1"><h2 class="font-display text-[28px] font-bold leading-tight">Event page</h2>
+    <header class="flex flex-col gap-1"><h2 class="font-display text-[28px] font-bold leading-tight">Public page</h2>
     <p class="q">One page for ${esc(e.name)}'s whole life: anyone can see it, enter from it, and later find the start list and results on it.</p></header>
     <section class="panel flex flex-col gap-3">${status}</section>
     <form id="pageF" class="panel flex flex-col gap-4">
@@ -51,7 +50,6 @@ function render(): void {
       ${field('name', 'Name', p.name, 'required maxlength="80"')}
       <div class="flex flex-wrap gap-3">${field('date', 'First day', p.date ?? '', 'type="date"')}${field('endDate', 'Last day (if more than one)', p.endDate ?? '', 'type="date"')}${field('timeZone', 'Time zone', zone, 'maxlength="64" placeholder="Pacific/Auckland"')}</div>
       <div class="flex flex-wrap gap-3"><span class="grow">${field('venue', 'Venue', p.venue, 'maxlength="120" placeholder="Mangahao Power Station"')}</span><span class="grow">${field('mapUrl', 'Map link (optional)', p.mapUrl, 'maxlength="500" placeholder="https://…"')}</span></div>
-      <label class="f">Race type<select name="raceType"><option value="">Not said</option>${RACE_TYPES.map((t) => `<option value="${t.id}"${t.id === p.raceType ? ' selected' : ''}>${esc(t.group === 'Club race' ? `Club race: ${t.name.toLowerCase()}` : t.name)}</option>`).join('')}</select><span class="q">Shown to paddlers. Changing it leaves the runs as they are.</span></label>
       ${area('description', 'About', p.description, 'What kind of race it is, who it\'s for…')}
       ${area('programme', 'Programme', p.programme, '9:00 briefing\n10:00 first start')}
       ${area('fees', 'Fees and how to pay them', p.fees, '$20 a class, paid to the club\'s account before the day')}
@@ -66,17 +64,7 @@ function render(): void {
       <div class="flex items-center gap-3"><button class="on">Save</button><span class="q">Saved together. If someone else saved since you opened this, theirs is shown instead.</span></div>
     </form>
     ${classesHtml(d)}
-    <section class="panel flex flex-col gap-3"><h2 class="font-display text-xl font-semibold">Lock this race</h2>
-      <p class="q">${e.lockedAt ? `Locked ${esc(lockedBy(e.lockedAt, e.lockedBy, e.timeZone))}. Its results are final. This page can still be edited.` : 'When the results are settled. Every run is locked, so no penalty or time can change, and this page shows the results as final. You can unlock it.'}</p>
-      <div>${e.lockedAt ? '<button id="unlockRace">Unlock the race</button>' : e.liveSetId ? '<p class="q">A run is live. Stop it on the run sheet first.</p>' : d.sets.some((s) => begun(d!, s)) ? '<button id="lockRace">Lock the race…</button>' : '<p class="q">Nobody has raced yet.</p>'}</div></section>
-    <section class="panel flex flex-col gap-3"><h2 class="font-display text-xl font-semibold">Delete this race</h2>
-      <p class="q">For a practice, or a race made by mistake. Everything in it goes, for everyone, and it can't be undone.</p>
-      <div>${e.liveSetId ? '<p class="q">A run is live. Stop it on the run sheet first.</p>' : e.lockedAt ? '<p class="q">The race is locked. Unlock it first.</p>' : `<button id="delRace" class="danger">Delete ${esc(e.name)}…</button>`}</div></section>
   </div>`);
-  const again = async () => { const next = await shell.api().event(id); if (document.getElementById('pageF')) { d = next; render(); } };
-  document.getElementById('lockRace')?.addEventListener('click', () => lockDialog(d!, null, again));
-  document.getElementById('unlockRace')?.addEventListener('click', () => void unlock(d!, null, again));
-  document.getElementById('delRace')?.addEventListener('click', () => void deleteRace());
   $('pageF').onsubmit = (ev) => { ev.preventDefault(); void save($<HTMLFormElement>('pageF'), p); };
   document.getElementById('pubB')?.addEventListener('click', () => void publish(true));
   document.getElementById('unpubB')?.addEventListener('click', () => shell.dialog('Take it off the events list?', '<p>The page goes back to being a draft: its link stops working for everyone but this race\'s people. Entries already made stay.</p>', 'Take it off', () => publish(false)));
@@ -93,7 +81,7 @@ async function save(f: HTMLFormElement, p: EventPage): Promise<void> {
     await shell.api().setEventPage(id, {
       name: v('name'), date: v('date') || null, endDate: v('endDate') || null, timeZone: zone, venue: v('venue'), mapUrl: v('mapUrl'),
       description: v('description'), programme: v('programme'), fees: v('fees'), contact: v('contact'),
-      slug: v('slug') || null, entriesCloseAt: on('takeEntries') ? endOfDayIn(v('closeDay'), zone) : null, hideNames: on('hideNames'), raceType: (v('raceType') || null) as EventPage['raceType'], version: p.version,
+      slug: v('slug') || null, entriesCloseAt: on('takeEntries') ? endOfDayIn(v('closeDay'), zone) : null, hideNames: on('hideNames'), version: p.version,
     });
     shell.note('Saved.');
   } catch (e) {
@@ -102,30 +90,6 @@ async function save(f: HTMLFormElement, p: EventPage): Promise<void> {
     if (!(e instanceof SlalomError && e.status === 409)) return;
   }
   await load();
-}
-
-/** Say what goes, from the race as it is now, then delete it once "delete" is typed. */
-async function deleteRace(): Promise<void> {
-  let x: EventDetail, entered: number;
-  try {
-    x = await shell.api().event(id);
-    entered = (await shell.api().entries(id)).list.filter((n) => !n.withdrawnAt).length;
-  } catch (e) { if (!shell.signedOut(e)) shell.note(shell.errText(e), true); return; }
-  const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
-  const timed = new Set(x.times.filter((t) => t.time).map((t) => t.runId)).size;
-  askDelete(x.event.name, `<p>This deletes <b>${esc(x.event.name)}</b> for everyone on it: ${n(x.sets.length, 'run')} with ${n(x.runs.length, 'boat')}${timed ? `, <b>${timed} with times</b>` : ''}, its penalties, its setup and its event page.</p>
-    ${entered ? `<p><b>${n(entered, 'entry', 'entries')} will be deleted.</b> Nobody is told, so let them know first.</p>` : ''}
-    <p><b>It can't be undone.</b></p>`, async () => {
-    try {
-      await shell.api().removeEvent(id);
-    } catch (e) {
-      if (!shell.signedOut(e)) shell.note(shell.errText(e), true);
-      return false;
-    }
-    shell.note(`${x.event.name} deleted.`);
-    location.hash = '#/';
-    return true;
-  });
 }
 
 async function publish(on: boolean): Promise<boolean> {

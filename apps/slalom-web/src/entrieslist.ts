@@ -50,9 +50,9 @@ export async function entriesPage(eventId: string): Promise<void> {
   const slName = l.startList ? `<a href="#/events/${eventId}/sets/${l.startList.setId}">${esc(l.startList.setName)}</a>` : '';
   const newOnes = notOn ? ` ${notOn} ${notOn === 1 ? 'entry isn\'t' : 'entries aren\'t'} on it yet: More › Add to start list.` : '';
   const startCard = !l.startList ? card('No start list yet', active.length ? 'Make it from the entries once they\'re in.' : 'Once entries are in, make the start list from them.')
-    : l.download?.from ? card(`Start list: ${esc(l.startList.setName)}`, `${slName} on the run sheet. It goes on the event page from the hosted app.${newOnes}`)
-      : l.startList.publishedAt ? card('Start list is public', `${slName}, on the event page.${newOnes}`, lead ? '<button id="slPub" class="link-btn">Take it off the event page</button>' : '')
-        : card('Start list isn\'t public yet', `${slName}, on the run sheet. Putting it on the event page emails everyone who entered with an account their bibs and start times, the first time.${newOnes}`, lead ? '<button id="slPub" class="link-btn">Put it on the event page</button>' : '');
+    : l.download?.from ? card(`Start list: ${esc(l.startList.setName)}`, `${slName} on the run sheet. It goes on the public page from the hosted app.${newOnes}`)
+      : l.startList.publishedAt ? card('Start list is public', `${slName}, on the public page.${newOnes}`, lead ? '<button id="slPub" class="link-btn">Take it off the public page</button>' : '')
+        : card('Start list isn\'t public yet', `${slName}, on the run sheet. Putting it on the public page emails everyone who entered with an account their bibs and start times, the first time.${newOnes}`, lead ? '<button id="slPub" class="link-btn">Put it on the public page</button>' : '');
   const laptopCard = downloadCard(l, tz, lead);
 
   const makeOrChange = !lead ? '' : l.startList
@@ -62,7 +62,7 @@ export async function entriesPage(eventId: string): Promise<void> {
     <div class="flex flex-wrap items-center gap-3"><h2 class="part-title flex-[1_1_200px]">${active.length} ${active.length === 1 ? 'entry' : 'entries'}</h2>${makeOrChange}${lead && d.classes.length ? '<button id="addB" class="on">Add an entry</button>' : ''}</div>
     <section aria-label="Where things are up to" class="grid gap-3.5" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">${entriesCard}${startCard}${laptopCard}</section>
     <div id="dlBox" class="flex flex-col gap-2 empty:hidden"></div>
-    ${d.classes.length ? '' : `<div class="panel"><p>Add the event's classes first${lead ? `, on <a href="#/events/${eventId}/page">the event page's settings</a>` : ''}.</p></div>`}
+    ${d.classes.length ? '' : `<div class="panel"><p>Add the event's classes first${lead ? `, on <a href="#/events/${eventId}/page">the public page's settings</a>` : ''}.</p></div>`}
     ${over.length ? `<div class="warnbar" role="status"><span>Over the limit: ${over.map((x) => `<b>${esc(x.c.name)}</b> (${x.n} of ${x.c.limit})`).join(', ')}. Limits don't stop organisers adding entries.</span></div>` : ''}
     ${active.length ? table(sorted) : '<p class="q">Nobody has entered yet.</p>'}
     ${withdrawn.length ? `<details><summary class="cursor-pointer text-muted">${withdrawn.length} withdrawn</summary><div class="mt-2">${table(withdrawn)}</div></details>` : ''}
@@ -120,7 +120,7 @@ export async function entriesPage(eventId: string): Promise<void> {
     void entriesPage(eventId);
   });
   document.getElementById('slPub')?.addEventListener('click', async () => {
-    try { await shell.api().publishStartList(eventId, !l.startList!.publishedAt); shell.note(l.startList!.publishedAt ? 'Taken off the event page.' : 'The start list is on the event page.'); }
+    try { await shell.api().publishStartList(eventId, !l.startList!.publishedAt); shell.note(l.startList!.publishedAt ? 'Taken off the public page.' : 'The start list is on the public page.'); }
     catch (e) { if (shell.signedOut(e)) return; shell.note(shell.errText(e), true); }
     void entriesPage(eventId);
   });

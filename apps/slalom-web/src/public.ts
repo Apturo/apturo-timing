@@ -5,7 +5,6 @@
  * the organisers' pages, except for those who run or help with a race.
  */
 import type { PublicEvent, PublicEventSummary } from '@apturo-timing/slalom-client';
-import { raceType } from '@apturo-timing/slalom-rules';
 import qrcode from 'qrcode-generator';
 import { fillEnter } from './enter.js';
 import { publicResults } from './results.js';
@@ -90,7 +89,6 @@ function render(e: PublicEvent, rerender: () => void = () => undefined): void {
     ? `<section class="flex flex-col gap-2">${h2('Entered')}<p class="q">The organisers show only how many have entered each class (see Classes).</p></section>`
     : `<section class="flex flex-col gap-3">${h2('Entered')}${e.classes.filter((c) => c.list?.length).map((c) => `<div><h3 class="font-semibold">${esc(c.name)} <span class="q">${c.entered}</span></h3>
         <ol class="entered">${c.list!.map((x) => `<li>${esc(x.name)}${x.partner ? ` &amp; ${esc(x.partner)}` : ''}${x.club ? ` <span class="q">${esc(x.club)}</span>` : ''}</li>`).join('')}</ol></div>`).join('')}</section>`;
-  const kind = raceType(e.raceType);
   const laptop = e.timedOnLaptop ? '<p class="q">Timed on a laptop at the course: results appear here once they\'re sent back.</p>' : '';
   // The start list: a table, and on phones two-line rows (name, then club), the first 7 until Show all.
   const SHOWN = 7;
@@ -109,13 +107,12 @@ function render(e: PublicEvent, rerender: () => void = () => undefined): void {
     : '';
   document.title = `${e.name} · Apturo Slalom`;
   app().innerHTML = (e.published ? shell.publicPage : shell.page)(`<article class="flex flex-col gap-6">
-    ${e.published ? '' : `<div class="panel text-sm" style="border-color:var(--ap-amber)"><b>A draft.</b> Only this race's people can see it. Publish it from <a href="#/events/${e.id}/page">the event page's settings</a> to put it on the events list.</div>`}
+    ${e.published ? '' : `<div class="panel text-sm" style="border-color:var(--ap-amber)"><b>A draft.</b> Only this race's people can see it. Publish it from <a href="#/events/${e.id}/page">its public page's settings</a> to put it on the events list.</div>`}
     <header class="flex flex-col gap-1">
       <a href="#/events" class="text-sm">All events</a>
       <h1 class="font-display text-3xl font-semibold">${esc(e.name)}</h1>
       <p class="text-lg">${esc(days(e.date, e.endDate))}</p>
       ${e.venue ? `<p class="text-muted">${esc(e.venue)}${e.mapUrl ? ` · <a href="${esc(e.mapUrl)}" target="_blank" rel="noopener noreferrer nofollow">Map</a>` : ''}</p>` : ''}
-      ${kind ? `<p id="raceKind" class="text-muted">${kind.group === 'Club race' ? 'Club race. ' : ''}${esc(kind.about)}.</p>` : ''}
     </header>
     ${e.published ? entries : ''}
     ${yours}

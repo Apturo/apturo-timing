@@ -97,7 +97,7 @@ export function initUploaders(ctx: UploadersContext) {
       const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
       try {
         const r = await shell.api().createEvent({ name: v('name'), date: v('date') || undefined, fromConfig: { siteId: d.site.id, configId: c.id } });
-        location.hash = `#/events/${r.event.id}/setup`;
+        location.hash = `#/events/${r.event.id}/setup/points`;
         return true;
       } catch (e) { if (!shell.signedOut(e)) shell.note(shell.errText(e), true); return false; }
     }),
