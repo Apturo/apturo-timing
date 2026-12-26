@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import {
-  AddRunsRequest, CellChange, ConfigRef, CreateClassRequest, CreateEventRequest, CreatePointRequest, CopyCompetitors, CreateSetRequest, DelayRequest, HistorySeq,
+  AddRunsRequest, CellChange, ConfigRef, CreateClassRequest, CreateEventRequest, CreatePointRequest, CopyCompetitors, CreateSetRequest, PromoteRequest, UndoPromotion, DelayRequest, HistorySeq,
   MoveRunRequest, RenumberRequest, SetCourseRequest, SetLiveRequest, StartTimesRequest,
 } from '@apturo-timing/slalom-client';
 import type { Request } from 'express';
@@ -164,6 +164,19 @@ export class RaceController {
   @EventOf('set', 'params.id')
   copyRuns(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(CopyCompetitors)) b: z.output<typeof CopyCompetitors>) {
     return this.race.copyRuns(id, this.who(req), b);
+  }
+
+  @Post('sets/:id/promote')
+  @EventOf('set', 'params.id')
+  promote(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(PromoteRequest)) b: z.output<typeof PromoteRequest>) {
+    return this.race.promote(id, this.who(req), b);
+  }
+
+  @Post('sets/:id/promote/undo')
+  @EventOf('set', 'params.id')
+  @HttpCode(204)
+  async undoPromotion(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(UndoPromotion)) b: z.output<typeof UndoPromotion>) {
+    await this.race.undoPromotion(id, this.who(req), b.runIds);
   }
 
   @Post('sets/:id/bibs')

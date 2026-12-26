@@ -1,6 +1,6 @@
 import {
   type AddRunsRequest, AddRunsResponse, type CellChange, ChangesResponse, type ConfigRef, type Course, type CreateClassRequest, type CreateEventRequest,
-  type CreatePointRequest, type CopyCompetitors, type CreateSetRequest, EventDetail, EventPeople, type EventRole, EventSummary, JoinResponse, Me, NewOfficialsLink, type Gate, type KeyInRequest, Marker, type MarkRequest, PenaltyMark, type MarkerRequest, RaceDraft, type RaceDraftRequest, RaceListItem, RecoverList,
+  type CreatePointRequest, type CopyCompetitors, type CreateSetRequest, type PromoteRequest, EventDetail, EventPeople, type EventRole, EventSummary, JoinResponse, Me, NewOfficialsLink, type Gate, type KeyInRequest, Marker, type MarkRequest, PenaltyMark, type MarkerRequest, RaceDraft, type RaceDraftRequest, RaceListItem, RecoverList,
   Run, RunSet, SlalomClass, type TimeCell, TimesResponse, TimingPoint, UndoResponse,
 } from './schemas.js';
 import type { z } from 'zod';
@@ -80,6 +80,10 @@ export class SlalomClient {
 
   /** Fill an empty set with another's competitors. */
   async copyRuns(setId: string, req: CopyCompetitors): Promise<Run[]> { return Run.array().parse(await this.request('POST', `/v1/sets/${setId}/copy`, req)); }
+  /** Fill an empty semi-final or final with who goes through. */
+  async promote(setId: string, req: PromoteRequest): Promise<Run[]> { return Run.array().parse(await this.request('POST', `/v1/sets/${setId}/promote`, req)); }
+  /** Take them out again, while none of them has a time, penalty or status there. */
+  async undoPromotion(setId: string, runIds: string[]): Promise<void> { await this.request('POST', `/v1/sets/${setId}/promote/undo`, { runIds }); }
   async addRuns(setId: string, req: AddRunsRequest): Promise<AddRunsResponse> { return AddRunsResponse.parse(await this.request('POST', `/v1/sets/${setId}/runs`, req)); }
   async changeRun(id: string, c: CellChange): Promise<Run> { return Run.parse(await this.request('PATCH', `/v1/runs/${id}`, c)); }
   async moveRun(id: string, to: number, version: number): Promise<Run> { return Run.parse(await this.request('POST', `/v1/runs/${id}/move`, { to, version })); }

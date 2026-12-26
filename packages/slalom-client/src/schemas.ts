@@ -335,6 +335,19 @@ export const CreateSetRequest = z.object({
 export type CreateSetRequest = z.input<typeof CreateSetRequest>;
 export type CopyCompetitors = z.input<typeof CopyCompetitors>;
 
+/** Fill an empty semi-final or final with who goes through (`promotionList` in slalom-rules works it out). */
+export const PromoteRequest = z.object({
+  classes: z.array(z.object({ classId: z.uuid().nullable(), count: z.int().min(0).max(1000), /** Runs (from the round before) of those not racing on. */ out: z.array(z.uuid()).max(1000).default([]) })).min(1).max(100),
+  first: z.string().regex(/^(([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?)?$/, 'A start time looks like 14:00').default(''),
+  /** Minutes between boats, and between classes. */
+  every: z.number().min(0.1).max(60).default(1), gap: z.number().min(0).max(600).default(0),
+  order: z.enum(['slowest', 'fastest']).default('slowest'),
+  /** The runs you saw going through, in start order: refused if the results have changed since. */
+  expect: z.array(z.uuid()).max(1000).optional(),
+});
+export type PromoteRequest = z.input<typeof PromoteRequest>;
+export const UndoPromotion = z.object({ runIds: z.array(z.uuid()).min(1).max(1000) });
+
 export const SetCourseRequest = Course.extend({ version: Version });
 export type SetCourseRequest = z.input<typeof SetCourseRequest>;
 

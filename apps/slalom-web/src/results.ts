@@ -4,7 +4,7 @@
  * slalom-rules: each run, and the overall result the race type asks for.
  */
 import { type EventDetail, SlalomClient } from '@apturo-timing/slalom-client';
-import { comesLater, eventResults, MISSED_RUN, raceType, type ResultCell, type ResultRow, type ResultView } from '@apturo-timing/slalom-rules';
+import { eventResults, laterRounds, MISSED_RUN, raceType, type ResultCell, type ResultRow, type ResultView } from '@apturo-timing/slalom-rules';
 import { $, app, esc, shell } from './shell.js';
 
 type Row = ResultRow & { bib: string; name: string | null; club: string };
@@ -84,9 +84,8 @@ export function leaveResults(): void { stream?.close(); stream = null; }
 
 /** The next round with nobody in it, once everything before it is finished. */
 function roundWaiting(d: EventDetail, views: ResultView[]): { id: string; name: string; from: string } | null {
-  if (raceType(d.event.raceType)?.group !== 'Heats and finals') return null;
   const i = d.sets.findIndex((s) => !d.runs.some((r) => r.setId === s.id));
-  if (i < 1 || !comesLater(d.event.raceType, d.sets[i]!.name)) return null;
+  if (i < 1 || !laterRounds(d.event.raceType, d.sets).includes(d.sets[i]!)) return null;
   const before = d.sets.slice(0, i).map((s) => views.find((v) => v.id === s.id)!);
   return before.every((v) => v.classes.length && v.classes.every((c) => !c.toCome)) ? { id: d.sets[i]!.id, name: d.sets[i]!.name, from: d.sets[i - 1]!.name } : null;
 }
@@ -102,7 +101,7 @@ export async function resultsPage(eventId: string, background: () => SlalomClien
     const type = raceType(d.event.raceType), lead = canLead(d) && !!d.page, next = roundWaiting(d, views);
     const counts = lead && d.sets.length > 1 && type?.group === 'Club race'
       ? `<div class="flex flex-wrap gap-2 noprint" role="group" aria-label="How the runs count">${([['best', 'Best run'], ['combined', 'Combined']] as const).map(([id, label]) => `<button type="button" class="tab${(type.id === 'combined') === (id === 'combined') ? ' soft' : ''}" data-how="${id}" aria-pressed="${(type.id === 'combined') === (id === 'combined')}">${label}</button>`).join('')}</div>` : '';
-    const under = (v: ResultView) => `${next ? `<div class="panel noprint" style="border-color:var(--ap-violet)"><b>${esc(next.from)} finished, and nobody is in ${esc(next.name)} yet.</b> <span class="text-muted"><a href="#/events/${eventId}/setup/start-list/sets/${next.id}">Add who's through</a> under Setup, in start order.</span></div>` : ''}${v.how === 'best' || v.how === 'sum' ? counts : ''}${!type && d.sets.length > 1 ? `<p class="q noprint">There's no overall result, as this race's type isn't set.${lead ? ` <a href="#/events/${eventId}/page">Choose it on the Event page</a>.` : ''}</p>` : ''}`;
+    const under = (v: ResultView) => `${next ? `<div class="panel noprint" style="border-color:var(--ap-violet)"><div class="flex flex-wrap items-center justify-between gap-3"><b>${esc(next.from)} finished, and nobody is in ${esc(next.name)} yet.</b><a class="btn on" href="#/events/${eventId}/results/through/${next.id}">Choose who goes through</a></div></div>` : ''}${v.how === 'best' || v.how === 'sum' ? counts : ''}${!type && d.sets.length > 1 ? `<p class="q noprint">There's no overall result, as this race's type isn't set.${lead ? ` <a href="#/events/${eventId}/page">Choose it on the Event page</a>.` : ''}</p>` : ''}`;
     const scroll = window.scrollY;
     app().innerHTML = shell.racePage(d, 'results', !any
       ? `<div class="flex flex-col gap-2"><h2 class="part-title">Results</h2><p class="q">No results yet. They show here, and on the event page if it's published, as boats finish.</p></div>`
