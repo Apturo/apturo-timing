@@ -27,17 +27,17 @@ export function suggestedClose(e: Pick<EventRow, 'date' | 'timeZone'>): string |
 
 export const toPage = (e: EventRow): EventPage => ({
   name: e.name, date: e.date, endDate: e.endDate, timeZone: e.timeZone, venue: e.venue, mapUrl: e.mapUrl, description: e.description,
-  programme: e.programme, fees: e.fees, bring: e.bring, contact: e.contact, slug: e.slug, publishedAt: e.publishedAt?.toISOString() ?? null,
+  programme: e.programme, fees: e.fees, contact: e.contact, slug: e.slug, publishedAt: e.publishedAt?.toISOString() ?? null,
   entriesCloseAt: e.entriesCloseAt?.toISOString() ?? null, suggestedClose: suggestedClose(e), hideNames: e.hideNames, version: e.version,
 });
 
 export { entriesState } from '../entries/entries.service.js';
 
-const PAGE_FIELDS = ['name', 'date', 'endDate', 'timeZone', 'venue', 'mapUrl', 'description', 'programme', 'fees', 'bring', 'contact', 'slug', 'entriesCloseAt', 'hideNames'] as const;
+const PAGE_FIELDS = ['name', 'date', 'endDate', 'timeZone', 'venue', 'mapUrl', 'description', 'programme', 'fees', 'contact', 'slug', 'entriesCloseAt', 'hideNames'] as const;
 type PageField = (typeof PAGE_FIELDS)[number];
 const COLUMN: Record<PageField, keyof EventRow> = {
   name: 'name', date: 'date', endDate: 'endDate', timeZone: 'timeZone', venue: 'venue', mapUrl: 'mapUrl', description: 'description', programme: 'programme',
-  fees: 'fees', bring: 'bring', contact: 'contact', slug: 'slug', entriesCloseAt: 'entriesCloseAt', hideNames: 'hideNames',
+  fees: 'fees', contact: 'contact', slug: 'slug', entriesCloseAt: 'entriesCloseAt', hideNames: 'hideNames',
 };
 const shown = (v: unknown) => (v instanceof Date ? v.toISOString() : v ?? null);
 
@@ -74,7 +74,7 @@ export class EventPages {
       const e = await this.row(tx, id, true);
       const want: Record<PageField, unknown> = {
         name: req.name, date: req.date, endDate: req.endDate, timeZone: req.timeZone, venue: req.venue, mapUrl: req.mapUrl, description: req.description,
-        programme: req.programme, fees: req.fees, bring: req.bring, contact: req.contact, slug: req.slug ?? e.slug,
+        programme: req.programme, fees: req.fees, contact: req.contact, slug: req.slug ?? e.slug,
         entriesCloseAt: req.entriesCloseAt ? new Date(req.entriesCloseAt) : null, hideNames: req.hideNames,
       };
       const changed = PAGE_FIELDS.filter((f) => JSON.stringify(shown(want[f])) !== JSON.stringify(shown(e[COLUMN[f]])));
@@ -165,7 +165,7 @@ export class EventPages {
     }
     return {
       id: e.id, slug: e.slug, name: e.name, date: e.date, endDate: e.endDate, timeZone: e.timeZone, venue: e.venue, mapUrl: e.mapUrl,
-      description: e.description, programme: e.programme, fees: e.fees, bring: e.bring, contact: e.contact, published: !!e.publishedAt,
+      description: e.description, programme: e.programme, fees: e.fees, contact: e.contact, published: !!e.publishedAt,
       entries: { state: entriesState(e), closesAt: e.entriesCloseAt?.toISOString() ?? null }, hideNames: e.hideNames,
       classes: cls.map((c): PublicClass => ({
         id: c.id, name: c.name, title: classTitle(c), who: describeRule(c.rule ?? ANYONE, e.date), boat: c.rule?.boat ?? null, limit: c.entryLimit,

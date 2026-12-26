@@ -22,7 +22,6 @@ export const EventPage = z.object({
   description: z.string(),
   programme: z.string(),
   fees: z.string(),
-  bring: z.string(),
   contact: z.string(),
   slug: z.string().nullable(),
   /** When it went on the public list (null: a draft). */
@@ -46,7 +45,6 @@ export const EventPageRequest = z.object({
   description: Text(4000).default(''),
   programme: Text(4000).default(''),
   fees: Text(2000).default(''),
-  bring: Text(2000).default(''),
   contact: Text(500).default(''),
   /** Null keeps the one it has (or makes one when it's published). */
   slug: Slug.nullable().default(null),
@@ -112,7 +110,6 @@ export const PublicEvent = z.object({
   description: z.string(),
   programme: z.string(),
   fees: z.string(),
-  bring: z.string(),
   contact: z.string(),
   /** False: a draft, shown only to the event's own people as a preview. */
   published: z.boolean(),

@@ -28,7 +28,7 @@ const refused = async (p: Promise<unknown>): Promise<SlalomError> => {
 
 const details = (over: Partial<EventPageRequest> & { version: number }): EventPageRequest => ({
   name: 'Mangahao Club Race', date: '2027-03-07', timeZone: 'Pacific/Auckland', venue: 'Mangahao Power Station', mapUrl: 'https://maps.example.org/mangahao',
-  description: 'A friendly club race.\nAll welcome.', programme: '9:00 briefing\n10:00 first start', fees: '$20, pay on the day', bring: 'Your own boat', contact: 'Ann, 021 000 000',
+  description: 'A friendly club race.\nAll welcome.', programme: '9:00 briefing\n10:00 first start', fees: '$20, pay on the day', contact: 'Ann, 021 000 000',
   ...over,
 });
 

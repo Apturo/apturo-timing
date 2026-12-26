@@ -59,7 +59,6 @@ export const events = slalom.table('events', {
   description: text('description').notNull().default(''),
   programme: text('programme').notNull().default(''),
   fees: text('fees').notNull().default(''),
-  bring: text('bring').notNull().default(''),
   contact: text('contact').notNull().default(''),
   /** When it went on the public events list; null: a draft (or a training session nobody else needs to see). */
   publishedAt: ts('published_at'),

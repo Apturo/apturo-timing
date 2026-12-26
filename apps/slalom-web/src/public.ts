@@ -111,7 +111,6 @@ function render(e: PublicEvent, rerender: () => void = () => undefined): void {
     ${classes}
     ${enteredList}
     ${section('Fees', e.fees)}
-    ${section('What to bring', e.bring)}
     ${section('Contact', e.contact)}
     ${e.slug && e.published ? `<footer class="flex flex-wrap items-center gap-3 border-t border-line pt-4 text-sm"><span class="q">This page:</span><span class="mono break-all">${esc(pageUrl(e.slug))}</span><button id="pageQr">QR code</button><button id="pageCopy">Copy link</button></footer>` : ''}
   </article>`);

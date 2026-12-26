@@ -1,0 +1,1 @@
+ALTER TABLE "slalom"."events" DROP COLUMN "bring";
