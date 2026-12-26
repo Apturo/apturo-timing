@@ -28,8 +28,11 @@ export class PenaltiesService {
    * Enter a gate's penalty for a run. The last entry counts, so it's never refused because someone
    * else entered one first, and null empties the gate. With crowd judging it's `by`'s own mark,
    * and null takes it back, if it's still at `version`.
+   *
+   * `tapped`: when a judge's phone took it, which may be a while ago with no signal. It counts from
+   * then, so it never replaces a newer entry, and their own newer one stays.
    */
-  async mark(by: Actor, req: { runId: string; gate: number; value: Penalty | null; version: number; device: string }): Promise<PenaltyMark> {
+  async mark(by: Actor, req: { runId: string; gate: number; value: Penalty | null; version: number; device: string }, tapped?: Date): Promise<PenaltyMark> {
     const [run] = await this.db.select().from(runs).where(eq(runs.id, req.runId));
     if (!run) throw new NotFoundException('No such run');
     const [g] = await this.db.select().from(gates).where(and(eq(gates.setId, run.setId), eq(gates.number, req.gate)));
@@ -45,11 +48,12 @@ export class PenaltiesService {
       const all = await tx.select().from(penaltyMarks).where(gateIs);
       const cur = all.find((m) => m.judge === judge);
       const version = cur?.version ?? 0;
-      let at = new Date();
+      let at = tapped ?? new Date();
+      if (tapped && cur && cur.at > at) return toMark(cur);
       if (e!.crowd) {
         const now = cur?.value ?? null;
         if (now === req.value) return cur ? toMark(cur) : null;
-        if (version !== req.version) {
+        if (!tapped && version !== req.version) {
           const last = await lastChange(tx, cell);
           throw new ConflictException({
             message: conflictMessage(`your mark at gate ${req.gate} for bib ${run.bib}`, now === null ? '' : String(now), last),
@@ -61,7 +65,7 @@ export class PenaltiesService {
         // It says that already. (Agreeing with someone else's is still kept: it's a vote if crowd judging is turned on.)
         if ((last?.value ?? null) === req.value && (req.value === null || last!.judge === judge)) return last ? toMark(last) : null;
         // Always after the one it replaces, even if this computer's clock went back.
-        if (last && at <= last.at) at = new Date(last.at.getTime() + 1);
+        if (last && at <= last.at && !tapped) at = new Date(last.at.getTime() + 1);
       }
       const vals = { value: req.value, cleared: !e!.crowd && req.value === null, device: req.device, version: version + 1, at };
       const [row] = cur

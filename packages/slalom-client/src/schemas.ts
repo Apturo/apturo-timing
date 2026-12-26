@@ -528,3 +528,54 @@ export const JoinResponse = z.object({ eventId: z.string(), eventName: z.string(
 export type JoinResponse = z.infer<typeof JoinResponse>;
 
 export const EventRoleRequest = z.object({ role: EventRole });
+
+// ---------- judges' phones ----------
+
+/** A race's judging link, for its officials: whoever opens it can enter penalties in this race, and nothing else. */
+export const Judging = z.object({
+  link: z.object({ token: z.string(), madeBy: z.string(), madeAt: z.string() }).nullable(),
+  /** Who has joined with it. */
+  judges: z.array(z.string()),
+});
+export type Judging = z.infer<typeof Judging>;
+
+/** What a judging link is for, before joining. `signIn`: this race asks its judges to sign in with Apturo first. */
+export const JudgingLink = z.object({ eventId: z.string(), eventName: z.string(), signIn: z.boolean(), you: z.string().nullable() });
+export type JudgingLink = z.infer<typeof JudgingLink>;
+
+/** `name` when not signed in. */
+export const JoinJudgingRequest = z.object({ token: z.string().max(80), name: z.string().trim().min(1).max(60).optional() });
+/** `pass` is this phone's key to the race's penalties (sent as x-judge-pass). */
+export const JoinedJudging = z.object({ eventId: z.string(), eventName: z.string(), name: z.string(), pass: z.string() });
+export type JoinedJudging = z.infer<typeof JoinedJudging>;
+
+export const JudgeBoat = z.object({
+  runId: z.string(), bib: z.string(), name: z.string().nullable(), cls: z.string().nullable(), sched: z.string().nullable(),
+  /** wait: hasn't started. out: not starting. */
+  state: z.enum(['wait', 'course', 'done', 'out']),
+});
+export type JudgeBoat = z.infer<typeof JudgeBoat>;
+
+/** What a judge sees: the run being raced, its boats, and penalties. No times. */
+export const JudgeRace = z.object({
+  rev: z.string(),
+  eventName: z.string(),
+  crowd: z.boolean(),
+  run: z.object({ id: z.string(), name: z.string(), live: z.boolean() }).nullable(),
+  gates: z.int(),
+  sections: z.array(z.object({ number: z.int(), first: z.int(), last: z.int() })),
+  boats: z.array(JudgeBoat),
+  /** With crowd judging only your own marks, so everyone judges for themselves; otherwise what each gate says now. */
+  marks: z.array(z.object({ runId: z.string(), gate: z.int(), value: PenaltyValue, mine: z.boolean() })),
+});
+export type JudgeRace = z.infer<typeof JudgeRace>;
+/** null: nothing has changed since `rev`. */
+export const JudgeRaceResponse = z.object({ race: JudgeRace.nullable() });
+
+/** A phone's marks, oldest first. `agoMs`: how long ago it was tapped (a phone may have had no signal), so a late one doesn't undo a newer entry. */
+export const JudgeMarksRequest = z.object({
+  marks: z.array(z.object({ runId: z.uuid(), gate: z.int().min(1).max(99), value: PenaltyValue.nullable(), agoMs: z.int().min(0).max(7 * 86_400_000) })).min(1).max(100),
+});
+export type JudgeMarksRequest = z.infer<typeof JudgeMarksRequest>;
+/** Marks that can't be kept (the boat or gate is gone), with why. The rest are saved. */
+export const JudgeMarksResponse = z.object({ refused: z.array(z.object({ runId: z.string(), gate: z.int(), message: z.string() })) });
