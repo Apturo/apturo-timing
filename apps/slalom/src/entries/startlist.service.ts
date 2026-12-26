@@ -31,6 +31,17 @@ export function startInterval(rs: readonly { classId: string | null; sched: stri
   return [...same].sort((x, y) => y[1] - x[1] || x[0] - y[0])[0]?.[0] ?? (all.length ? Math.min(...all) : 60);
 }
 
+/** The run a start list goes into: the one of that name still waiting for its boats, or a new one at the end. */
+export async function runFor(tx: Tx, eventId: string, name: string, who: Who): Promise<typeof sets.$inferSelect> {
+  const all = await tx.select().from(sets).where(eq(sets.eventId, eventId)).orderBy(asc(sets.position)).for('update');
+  for (const s of all.filter((x) => x.name.toLowerCase() === name.trim().toLowerCase())) {
+    if (!(await tx.select({ id: runs.id }).from(runs).where(eq(runs.setId, s.id)).limit(1)).length) return s;
+  }
+  const [s] = await tx.insert(sets).values({ eventId, name, position: (all.at(-1)?.position ?? 0) + 1 }).returning();
+  await record(tx, who, cellKey('set', s!.id), null, { name, gates: 0, sections: 0 }, 1);
+  return s!;
+}
+
 /**
  * The first start list from the entries, made into a new set (once per event): classes in the
  * organiser's order, drawn or in the order entered, bibs and start times. Late entries are added
@@ -124,16 +135,14 @@ export class StartLists {
       if (req.classOrder.some((id) => !cls.some((c) => c.id === id))) throw new BadRequestException('A class in the order isn\'t at this event');
       const { starts } = this.plan(rows, req);
       if (!starts.length) throw new ConflictException({ message: 'Nobody has entered the classes chosen yet.' });
-      const [m] = await tx.select({ p: sql<number>`coalesce(max(${sets.position}), 0)` }).from(sets).where(eq(sets.eventId, eventId));
-      const [s] = await tx.insert(sets).values({ eventId, name: req.setName, position: Number(m?.p ?? 0) + 1 }).returning();
       const who: Who = { eventId, actor, reason: 'start list from entries' };
-      await record(tx, who, cellKey('set', s!.id), null, { name: req.setName, gates: 0, sections: 0 }, 1);
+      const s = await runFor(tx, eventId, req.setName, who);
       const byId = new Map(rows.map((r) => [r.e.id, r]));
       const name = new Map(cls.map((c) => [c.id, c.name]));
       let pos = 0;
-      for (const x of starts) await this.addRun(tx, who, s!.id, eventId, ++pos, { ...x, className: name.get(x.classId) ?? '' }, byId.get(x.entryId)!);
-      await tx.update(events).set({ entriesSetId: s!.id }).where(eq(events.id, eventId));
-      return { setId: s!.id, runs: starts.length };
+      for (const x of starts) await this.addRun(tx, who, s.id, eventId, ++pos, { ...x, className: name.get(x.classId) ?? '' }, byId.get(x.entryId)!);
+      await tx.update(events).set({ entriesSetId: s.id }).where(eq(events.id, eventId));
+      return { setId: s.id, runs: starts.length };
     });
   }
 

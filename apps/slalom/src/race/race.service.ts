@@ -9,7 +9,7 @@ import {
   type CreateEventRequest, type CreatePointRequest, type CreateSetRequest, type EntryRow, type EventDetail, type EventSummary, type Gate,
   type RaceListItem, Role, type Run, RunStatus, type RunSet, Sched, type Section, type SlalomClass, type TimingPoint,
 } from '@apturo-timing/slalom-client';
-import { fitSections, sectionRanges, templateFor } from '@apturo-timing/slalom-rules';
+import { fitSections, sectionRanges, templateFor, raceType } from '@apturo-timing/slalom-rules';
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { DB, type Db } from '../db/db.module.js';
@@ -30,7 +30,7 @@ const toEvent = (e: EventRow): EventSummary => ({
   id: e.id, name: e.name, date: e.date, timeZone: e.timeZone, liveSetId: e.liveSetId, createdBy: e.createdBy,
   createdAt: e.createdAt.toISOString(), version: e.version, liveVersion: e.liveVersion,
   siteId: e.siteId, siteName: e.siteName, configId: e.configId, configName: e.configName, configVersion: e.configVersion,
-  slug: e.slug, published: !!e.publishedAt, crowdJudging: e.crowdJudging, crowdVersion: e.crowdVersion,
+  slug: e.slug, published: !!e.publishedAt, crowdJudging: e.crowdJudging, crowdVersion: e.crowdVersion, raceType: e.raceType,
 });
 const toPoint = (p: typeof timingPoints.$inferSelect): TimingPoint => ({
   id: p.id, name: p.name, role: p.role, channels: p.channels, position: p.position, version: p.version,
@@ -227,6 +227,11 @@ export class RaceService {
       if (extra.length) await tx.delete(classes).where(inArray(classes.id, extra));
       await this.newClasses(tx, eventId, who.actor, req.classes);
     }
+    if (req.raceType) {
+      await tx.delete(sets).where(eq(sets.eventId, eventId));
+      await tx.insert(sets).values(raceType(req.raceType)!.runs.map((r, i) => ({ eventId, name: r.name, position: i + 1 })));
+      await tx.update(events).set({ raceType: req.raceType }).where(eq(events.id, eventId));
+    }
     if (req.runs !== undefined) {
       const have = await this.setsOf(tx, eventId);
       const extra = have.slice(req.runs).map((s) => s.id);
@@ -271,7 +276,7 @@ export class RaceService {
     // Same place, same setup: it still says where its timing points came from.
     await tx.update(events).set({
       siteId: from.siteId, siteName: from.siteName, configId: from.configId, configName: from.configName, configVersion: from.configVersion,
-      crowdJudging: from.crowdJudging,
+      crowdJudging: from.crowdJudging, raceType: from.raceType,
     }).where(eq(events.id, toId));
     const pts = await tx.select().from(timingPoints).where(eq(timingPoints.eventId, fromId));
     if (pts.length) await tx.insert(timingPoints).values(pts.map((p) => ({ eventId: toId, name: p.name, role: p.role, channels: p.channels, position: p.position })));
@@ -497,6 +502,18 @@ export class RaceService {
     });
     const set = (await this.setsOf(this.db, eventId)).find((s) => s.id === setId)!;
     return { set, runs: await this.runsOf(this.db, { setId }) };
+  }
+
+  /** Fill an empty set (a club race's second run, say) with another set's competitors. */
+  async copyRuns(setId: string, actor: string, req: z.output<typeof CopyCompetitors>): Promise<Run[]> {
+    await this.db.transaction(async (tx) => {
+      const [s] = await tx.select().from(sets).where(eq(sets.id, setId)).for('update');
+      if (!s) throw new NotFoundException('No such set');
+      const [n] = await tx.select({ n: count() }).from(runs).where(eq(runs.setId, setId));
+      if (n!.n) throw new ConflictException({ message: `${s.name} has boats in it already.` });
+      await this.copyCompetitors(tx, s.eventId, setId, req, { eventId: s.eventId, actor, reason: 'added' });
+    });
+    return this.runsOf(this.db, { setId });
   }
 
   /** A new set's competitors from another set: each run's competitor, class and bib (or a fresh bib), in the same or reverse order. */

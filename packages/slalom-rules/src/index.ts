@@ -135,4 +135,5 @@ export function ranks(runs: readonly { id: string; cls: string | null; total: st
 
 export * from './classes.js';
 export * from './course.js';
+export * from './racetypes.js';
 export * from './startlist.js';

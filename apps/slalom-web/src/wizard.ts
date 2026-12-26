@@ -166,7 +166,7 @@ export class Trail {
 
 /** One choice of several, as a card: a radio button or tick box, its name and a line about it. */
 export function option(o: { type: 'radio' | 'checkbox'; name: string; value: string; label: string; sub?: string; on: boolean; off?: boolean; hidden?: boolean }): string {
-  return `<label class="opt"${o.hidden ? ' hidden' : ''}><input type="${o.type}" name="${esc(o.name)}" value="${esc(o.value)}"${o.on ? ' checked' : ''}${o.off ? ' disabled' : ''}><span class="min-w-0"><b>${esc(o.label)}</b>${o.sub ? `<span class="q block">${esc(o.sub)}</span>` : ''}</span></label>`;
+  return `<label class="opt"${o.hidden ? ' hidden' : ''}><input type="${o.type}" name="${esc(o.name)}" value="${esc(o.value)}"${o.on ? ' checked' : ''}${o.off ? ' disabled' : ''}><span class="min-w-0"><b>${esc(o.label)}</b>${o.sub ? `<span class="q block whitespace-pre-line">${esc(o.sub)}</span>` : ''}</span></label>`;
 }
 
 /** Every answer on the last step, each with a Change button (data-change: its step). `bare`: the answer says what it is by itself. */

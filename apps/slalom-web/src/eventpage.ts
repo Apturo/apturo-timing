@@ -5,7 +5,7 @@
  * overwritten.
  */
 import { type ClassRule, type EventDetail, type EventPage, SlalomError, type SlalomClass } from '@apturo-timing/slalom-client';
-import { CLASS_LIST, describeRule, templateFor } from '@apturo-timing/slalom-rules';
+import { CLASS_LIST, describeRule, templateFor, RACE_TYPES } from '@apturo-timing/slalom-rules';
 import { $, app, askDelete, dateIn, endOfDayIn, esc, pageUrl, shell, when } from './shell.js';
 
 let d: EventDetail | null = null;
@@ -50,6 +50,7 @@ function render(): void {
       ${field('name', 'Name', p.name, 'required maxlength="80"')}
       <div class="flex flex-wrap gap-3">${field('date', 'First day', p.date ?? '', 'type="date"')}${field('endDate', 'Last day (if more than one)', p.endDate ?? '', 'type="date"')}${field('timeZone', 'Time zone', zone, 'maxlength="64" placeholder="Pacific/Auckland"')}</div>
       <div class="flex flex-wrap gap-3"><span class="grow">${field('venue', 'Venue', p.venue, 'maxlength="120" placeholder="Mangahao Power Station"')}</span><span class="grow">${field('mapUrl', 'Map link (optional)', p.mapUrl, 'maxlength="500" placeholder="https://…"')}</span></div>
+      <label class="f">Race type<select name="raceType"><option value="">Not said</option>${RACE_TYPES.map((t) => `<option value="${t.id}"${t.id === p.raceType ? ' selected' : ''}>${esc(t.group === 'Club race' ? `Club race: ${t.name.toLowerCase()}` : t.name)}</option>`).join('')}</select><span class="q">Shown to paddlers. Changing it leaves the runs as they are.</span></label>
       ${area('description', 'About', p.description, 'What kind of race it is, who it\'s for…')}
       ${area('programme', 'Programme', p.programme, '9:00 briefing\n10:00 first start')}
       ${area('fees', 'Fees and how to pay them', p.fees, '$20 a class, paid to the club\'s account before the day')}
@@ -85,7 +86,7 @@ async function save(f: HTMLFormElement, p: EventPage): Promise<void> {
     await shell.api().setEventPage(id, {
       name: v('name'), date: v('date') || null, endDate: v('endDate') || null, timeZone: zone, venue: v('venue'), mapUrl: v('mapUrl'),
       description: v('description'), programme: v('programme'), fees: v('fees'), contact: v('contact'),
-      slug: v('slug') || null, entriesCloseAt: on('takeEntries') ? endOfDayIn(v('closeDay'), zone) : null, hideNames: on('hideNames'), version: p.version,
+      slug: v('slug') || null, entriesCloseAt: on('takeEntries') ? endOfDayIn(v('closeDay'), zone) : null, hideNames: on('hideNames'), raceType: (v('raceType') || null) as EventPage['raceType'], version: p.version,
     });
     shell.note('Saved.');
   } catch (e) {

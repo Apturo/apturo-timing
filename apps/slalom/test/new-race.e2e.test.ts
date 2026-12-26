@@ -1,5 +1,6 @@
 import { startTestLedger, type TestLedger } from '@apturo-timing/ledger/testing';
-import { type RaceAnswers, SlalomClient, SlalomError } from '@apturo-timing/slalom-client';
+import { type RaceAnswers, SlalomClient, SlalomError, RaceTypeId } from '@apturo-timing/slalom-client';
+import { RACE_TYPES } from '@apturo-timing/slalom-rules';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startTestSlalom, type TestSlalom } from '../src/testing.js';
 
@@ -16,7 +17,7 @@ beforeAll(async () => {
 afterAll(async () => { await s?.close(); await ledger?.close(); });
 
 const answers = (over: Partial<RaceAnswers> = {}): RaceAnswers => ({
-  name: 'Autumn Slalom', date: '2027-04-11', venue: 'Mangahao', timing: { kind: 'later' }, classes: null, entries: 'online', closeDay: null, hideNames: false, ...over,
+  name: 'Autumn Slalom', date: '2027-04-11', venue: 'Mangahao', timing: { kind: 'later' }, raceType: null, classes: null, entries: 'online', closeDay: null, hideNames: false, ...over,
 });
 const status = async (p: Promise<unknown>) => { const e = await p.then(() => null, (x: unknown) => x); expect(e).toBeInstanceOf(SlalomError); return (e as SlalomError).status; };
 
@@ -84,5 +85,41 @@ describe('making a race in one go', () => {
     // As New race makes it: the same runs, with the gates to come once the course is set.
     expect(shape(await copy({ runs: 2, gates: 0 }))).toEqual([['Heats', 0, ''], ['Final', 0, '']]);
     expect(shape(await ann.event(from.event.id))).toEqual([['Heats', 6, '1-3,4-6'], ['Final', 4, '']]);
+  });
+});
+
+describe('race types', () => {
+  it('are the same list in the rules and the API', () => {
+    expect(RACE_TYPES.map((t) => t.id)).toEqual(RaceTypeId.options);
+  });
+
+  it('make a race\'s runs, over any copied', async () => {
+    for (const t of RACE_TYPES) {
+      const d = await ann.createEvent({ name: t.name, raceType: t.id as RaceTypeId });
+      expect([d.event.raceType, d.sets.map((x) => x.name)]).toEqual([t.id, t.runs.map((r) => r.name)]);
+    }
+    const from = await ann.createEvent({ name: 'Champs', raceType: 'heats-semi-final', classes: ['K1W'] });
+    const copy = await ann.createEvent({ name: 'Champs again', copyFrom: from.event.id });
+    expect([copy.event.raceType, copy.sets.map((x) => x.name)]).toEqual(['heats-semi-final', ['Heats', 'Semi-final', 'Final']]);
+    const other = await ann.createEvent({ name: 'Club day', copyFrom: from.event.id, raceType: 'combined' });
+    expect([other.event.raceType, other.sets.map((x) => x.name), other.classes.length]).toEqual(['combined', ['Run 1', 'Run 2'], 1]);
+    expect(await status(ann.createEvent({ name: 'Both', raceType: 'best', runs: 3 }))).toBe(400);
+  });
+
+  it('fill a waiting run with another\'s paddlers, once', async () => {
+    const d = await ann.createEvent({ name: 'Two runs', raceType: 'best' }), [one, two] = d.sets;
+    await ann.addRuns(one!.id, { text: 'Bib\tName\tClass\n5\tAnn\tK1W\n6\tBob\tK1M' });
+    expect((await ann.copyRuns(two!.id, { setId: one!.id, order: 'reverse' })).map((r) => r.bib)).toEqual(['6', '5']);
+    expect(await status(ann.copyRuns(two!.id, { setId: one!.id }))).toBe(409);
+  });
+
+  it('is on the event page, and can be changed there without touching the runs', async () => {
+    const d = await ann.createEvent({ name: 'Page', raceType: 'best' }), p = d.page!;
+    const page = { name: p.name, date: null, timeZone: null };
+    expect((await ann.setEventPage(d.event.id, { ...page, venue: 'Hutt', version: p.version })).raceType).toBe('best');
+    const v = (await ann.event(d.event.id)).page!.version;
+    expect((await ann.setEventPage(d.event.id, { ...page, raceType: 'combined', version: v })).raceType).toBe('combined');
+    expect((await ann.event(d.event.id)).sets.length).toBe(2);
+    expect((await ann.preview(d.event.id)).raceType).toBe('combined');
   });
 });

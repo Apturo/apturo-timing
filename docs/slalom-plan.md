@@ -214,6 +214,8 @@ Moving competitors on is **making a new set from a report**: who goes through (t
 - **Every promotion is recorded** (see "Race decisions" below) with what was decided and why: the rule it followed (e.g. "ICF 2026 Appendix 1: 30 to the semi-final"), who approved it, and the resulting list. Officials and coaches can see how each set was made.
 - **Claude is optional.** The same building blocks are in a "New set from a report" dialog in the app, so a race can be run without an assistant and nothing stops if one isn't available.
 
+**Race types** (`packages/slalom-rules/src/racetypes.ts`) are only a start: choosing one in New race makes its runs (best of two, combined or one run for a club race; heats and finals for others) and says how they count. The numbers who go through stay out of the code.
+
 Not covered yet: **team events** (three boats on one run) and **kayak cross** (a time trial, then head-to-head heats of four in brackets). They fit the same idea (a set and reports), but each needs its own building blocks.
 
 ### Race decisions and published results

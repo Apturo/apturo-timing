@@ -16,7 +16,7 @@ beforeAll(async () => {
   mum = await net.person('Hine Ngata', 'hine@example.org');
   dad = await net.person('Rua Smith', 'rua@example.org');
   stranger = await net.person('Sam Stranger', 'sam@example.org');
-  const d = ok(await lead.api('POST', '/v1/events', { name: 'Start Race', date: `${year}-05-02`, timeZone: 'Pacific/Auckland' }), 201);
+  const d = ok(await lead.api('POST', '/v1/events', { name: 'Start Race', date: `${year}-05-02`, timeZone: 'Pacific/Auckland', raceType: 'best' }), 201);
   eventId = d.event.id;
   for (const c of ['K1W', 'K1M', 'C2X', 'K1 Open']) cls[c] = ok(await lead.api('POST', `/v1/events/${eventId}/classes`, { name: c }), 201).id;
   const now = ok(await lead.api('GET', `/v1/events/${eventId}`));
@@ -48,10 +48,11 @@ describe('the start list from the entries', () => {
     expect((await mum.api('POST', `/v1/events/${eventId}/start-list/preview`, { ...options, classOrder: [cls.K1W] })).status).toBe(404);
   });
 
-  it('makes a new set from it once, with copies of registered paddlers (never their date of birth)', async () => {
+  it('fills the run waiting for it once, with copies of registered paddlers (never their date of birth)', async () => {
     const made = ok(await lead.api('POST', `/v1/events/${eventId}/start-list`, { ...options, classOrder: [cls.K1W, cls.K1M, cls.C2X] }), 201);
     expect(made.runs).toBe(5);
     const d = ok(await lead.api('GET', `/v1/events/${eventId}`));
+    expect(d.sets.map((x: any) => [x.name, x.id === made.setId])).toEqual([['Run 1', true], ['Run 2', false]]);
     const runs = d.runs.filter((r: any) => r.setId === made.setId);
     expect(runs.map((r: any) => [r.bib, r.sched])).toEqual([['1', '10:00:00'], ['2', '10:01:00'], ['3', '10:04:00'], ['4', '10:05:00'], ['5', '10:08:00']]);
     const copies = await net.slalom.sql('select name, birth_date, registered_id, show_as from slalom.paddlers where event_id = $1 and registered_id is not null order by name', [eventId]);
@@ -74,7 +75,7 @@ describe('the start list from the entries', () => {
     const place = ok(await lead.api('POST', `/v1/events/${eventId}/entries/${late.id}/place`, {}), 201);
     expect(place).toMatchObject({ bib: '6', sched: '10:02:00', clash: false });
     const d = ok(await lead.api('GET', `/v1/events/${eventId}`));
-    const set = d.runs.filter((r: any) => r.setId === d.sets.at(-1).id);
+    const set = d.runs.filter((r: any) => r.setId === d.sets[0].id);
     expect(set.map((r: any) => [r.bib, r.sched])).toEqual([['1', '10:00:00'], ['2', '10:01:00'], ['6', '10:02:00'], ['3', '10:04:00'], ['4', '10:05:00'], ['5', '10:08:00']]);
     expect((await lead.api('POST', `/v1/events/${eventId}/entries/${late.id}/place`, {})).status).toBe(409);
   });

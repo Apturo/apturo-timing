@@ -1,24 +1,24 @@
 /**
- * New race (`#/new-race`): the race, its timing, its classes, how paddlers enter, then check
- * and create. It has two runs, or the copied race's, and no gates: the course is set on the day, often
+ * New race (`#/new-race`): the race, its timing, what kind of race it is, its classes, how paddlers
+ * enter, then check and create. The kind of race makes its runs (Heats, Final…), and it has no gates: the course is set on the day, often
  * by someone else, so Setup › Course takes the gates then. The answers are saved at each step for whoever is making it, and nobody else,
  * so it can be finished later; the race itself is made in one go at the end, unpublished.
  */
 import type { ReadableSite } from '@apturo-timing/ledger-client';
 import { type EventDetail, type RaceAnswers, type RaceListItem, SlalomError } from '@apturo-timing/slalom-client';
-import { CLASS_LIST, templateFor } from '@apturo-timing/slalom-rules';
+import { CLASS_LIST, RACE_TYPES, raceType, templateFor } from '@apturo-timing/slalom-rules';
 import { $, dateIn, day, esc, shell } from './shell.js';
 import { option, type Problem, review, showDone, showWizard, Trail, wireReview, type WizardStep } from './wizard.js';
 
 const USUAL = ['K1W', 'K1M', 'C1W', 'C1M'];
-const USUAL_RUNS = 2, CLOSE_DAYS_BEFORE = 14;
-const EMPTY: RaceAnswers = { name: '', date: '', venue: '', timing: null, classes: null, entries: 'online', closeDay: null, hideNames: false };
+const USUAL_TYPE = 'best', CLOSE_DAYS_BEFORE = 14;
+const EMPTY: RaceAnswers = { name: '', date: '', venue: '', timing: null, raceType: null, classes: null, entries: 'online', closeDay: null, hideNames: false };
 
 interface State { id: string | null; a: RaceAnswers; reached: number; trail: Trail; races: RaceListItem[]; sites: ReadableSite[]; copied: EventDetail | null }
 let st: State | null = null;
 
 /** The steps' names: a laptop's races take no entries online, so it has no Entries step. */
-export const newRaceSteps = (): string[] => ['Race', 'Timing', 'Classes', ...(shell.mode() === 'network' ? ['Entries'] : []), 'Check and create'];
+export const newRaceSteps = (): string[] => ['Race', 'Timing', 'Race type', 'Classes', ...(shell.mode() === 'network' ? ['Entries'] : []), 'Check and create'];
 
 const zoneHere = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
 const list = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0] ?? '');
@@ -44,9 +44,11 @@ function suggestClose(date: string): { day: string; why: string } {
 /** The answers with what's suggested where nothing was chosen: the copied race's, or the usual. */
 function filled(s: State) {
   const c = s.a.timing?.kind === 'copy' ? s.copied : null;
+  const own = !!c?.sets.length;
   return {
+    // A race copied from has its own runs to offer; one with none doesn't.
+    type: s.a.raceType === 'copied' && !own ? USUAL_TYPE : s.a.raceType ?? (own ? 'copied' as const : USUAL_TYPE),
     classes: s.a.classes ?? (c ? c.classes.map((x) => x.name) : USUAL),
-    runs: Math.min(10, c?.sets.length || USUAL_RUNS),
     closeDay: s.a.closeDay ?? suggestClose(s.a.date).day,
     copied: c,
   };
@@ -104,9 +106,9 @@ function timingStep(s: State): WizardStep {
     },
     wire: (root) => {
       wireAll(root);
-      // Another race copied, or none: its classes are filled in again.
+      // Another race copied, or none: its runs and classes are filled in again.
       const set = (t: RaceAnswers['timing']) => {
-        if (s.a.timing?.kind === 'copy' || t?.kind === 'copy') s.a.classes = null;
+        if (s.a.timing?.kind === 'copy' || t?.kind === 'copy') { s.a.raceType = null; s.a.classes = null; }
         s.a.timing = t;
       };
       root.addEventListener('change', (e) => {
@@ -127,6 +129,25 @@ function timingStep(s: State): WizardStep {
       return null;
     },
     sum: () => timingWords(s).a,
+  };
+}
+
+const typeRuns = (s: State, type: string): string[] => (type === 'copied' ? s.copied!.sets.map((x) => x.name) : raceType(type)!.runs.map((r) => r.name));
+const typeName = (s: State, type: string): string => (type === 'copied' ? raceType(s.copied!.event.raceType)?.name ?? `As ${s.copied!.event.name}` : raceType(type)!.name);
+
+function typeStep(s: State): WizardStep {
+  return {
+    label: 'Race type', title: 'What kind of race?', hint: () => 'This makes the runs, as tabs on the run sheet. You can add, rename or delete runs later in Setup and on the run sheet.',
+    body: () => {
+      const on = filled(s).type, c = filled(s).copied;
+      const card = (id: string, label: string, about: string) => option({ type: 'radio', name: 'rtype', value: id, label, sub: `${about}.\n${typeRuns(s, id).length > 1 ? 'Runs' : 'Run'}: ${typeRuns(s, id).join(', ')}`, on: on === id });
+      const group = (g: string, cards: string) => `<div class="flex flex-col gap-2.5"><span class="lab2">${g}</span>${cards}</div>`;
+      return `<div role="radiogroup" aria-label="Race type" class="flex flex-col gap-7" id="rType">
+        ${c?.sets.length ? group('The race you copied', card('copied', `Same as ${c.event.name}`, raceType(c.event.raceType)?.about ?? 'The same runs')) : ''}
+        ${(['Club race', 'Heats and finals'] as const).map((g) => group(g, RACE_TYPES.filter((t) => t.group === g).map((t) => card(t.id, t.name, `${t.about}${t.like ? `, as at ${t.like}` : ''}`)).join(''))).join('')}</div>`;
+    },
+    wire: (root) => root.addEventListener('change', (e) => { const i = e.target as HTMLInputElement; if (i.name === 'rtype') s.a.raceType = i.value as RaceAnswers['raceType']; }),
+    sum: () => typeName(s, filled(s).type),
   };
 }
 
@@ -196,8 +217,9 @@ function checkStep(s: State, go: (n: number) => void): WizardStep {
       return review([
         { step: 1, what: 'Race', a: s.a.name.trim(), b: [day(s.a.date), s.a.venue.trim()].filter(Boolean).join(', ') },
         { step: 2, what: 'Timing', a: t.a, b: t.b },
-        { step: 3, what: 'Classes', a: f.classes.join(', ') || 'No classes yet' },
-        ...(shell.mode() === 'network' ? [{ step: 4, what: 'Entries', ...entryWords(s) }] : []),
+        { step: 3, what: 'Race type', a: typeName(s, f.type), b: typeRuns(s, f.type).join(', ') },
+        { step: 4, what: 'Classes', a: f.classes.join(', ') || 'No classes yet' },
+        ...(shell.mode() === 'network' ? [{ step: 5, what: 'Entries', ...entryWords(s) }] : []),
       ]);
     },
     wire: (root) => wireReview(root, go),
@@ -265,7 +287,7 @@ export async function newRacePage(id: string | null, step: number): Promise<void
   const jump = (n: number) => void go(n).then((p) => { if (p) shell.note(p.text, true); });
   showWizard({
     name: 'New race', at: step, reached: s.reached, go,
-    steps: [raceStep(s), timingStep(s), classStep(s), ...(shell.mode() === 'network' ? [entriesStep(s)] : []), checkStep(s, jump)],
+    steps: [raceStep(s), timingStep(s), typeStep(s), classStep(s), ...(shell.mode() === 'network' ? [entriesStep(s)] : []), checkStep(s, jump)],
     leave: { label: 'Save and close', run: async () => {
       if (s.id || s.a.name.trim() || s.a.date || s.a.venue.trim()) {
         try { await save(s, Math.max(s.reached, step)); } catch (e) { return sorry(e, 'That wasn\'t saved.'); }
@@ -283,7 +305,7 @@ async function create(s: State): Promise<Problem | void> {
   let d: EventDetail;
   try {
     d = await shell.api().createEvent({
-      name: s.a.name.trim(), date: s.a.date, venue: s.a.venue.trim(), classes: f.classes, runs: f.runs, gates: 0,
+      name: s.a.name.trim(), date: s.a.date, venue: s.a.venue.trim(), classes: f.classes, gates: 0, ...(f.type === 'copied' ? {} : { raceType: f.type }),
       ...(t?.kind === 'site' ? { fromConfig: { siteId: t.siteId, configId: t.configId } } : { timeZone: zoneHere() }),
       ...(t?.kind === 'copy' ? { copyFrom: t.eventId! } : {}),
       ...(online ? { entriesCloseDay: f.closeDay, hideNames: s.a.hideNames } : {}),
@@ -296,7 +318,7 @@ async function create(s: State): Promise<Problem | void> {
   st = null;
   const id = d.event.id;
   const next = (title: string, sub: string, to: string, label: string, main = false) => `<div><span class="v"><b>${title}</b><span class="q block">${sub}</span></span><a class="btn${main ? ' on' : ''}" href="${to}">${label}</a></div>`;
-  showDone('New race', '', `${d.event.name} is created`, `<p class="text-muted">It's in Your races, with ${count(d.sets.length, 'run')}. Here's what usually comes next.</p><div class="panel wizsum">
+  showDone('New race', '', `${d.event.name} is created`, `<p class="text-muted">It's in Your races, with ${d.sets.length > 1 ? 'runs' : 'one run'}: ${esc(list(d.sets.map((x) => x.name)))}. Here's what usually comes next.</p><div class="panel wizsum">
     ${shell.mode() === 'network' ? next('Event page', 'Add the programme and fees, then publish it', `#/events/${id}/page`, 'Open event page', true) : ''}
     ${next('Setup', d.points.length ? 'Check the timing channels, and add the gates once the course is set' : 'Add the timing points, and the gates once the course is set', `#/events/${id}/setup`, 'Open setup', shell.mode() !== 'network')}
     ${shell.mode() === 'network' && online ? '' : next('Start list', 'Type it in or paste it from Excel', `#/events/${id}/setup/start-list`, 'Add the start list')}</div>`, '#/');

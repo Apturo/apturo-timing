@@ -120,6 +120,13 @@
       "when": 1798248252327,
       "tag": "0016_race_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798262616425,
+      "tag": "0017_race_type",
+      "breakpoints": true
     }
   ]
 }
