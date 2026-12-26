@@ -49,9 +49,10 @@ interface Discovery { issuer: string; authorization_endpoint: string; token_endp
  * secret; checks the ID token's signature, issuer, audience and nonce; then keeps its own
  * session (a cookie whose token is only stored as a hash).
  *
- * It also asks to look after the person's uploaders and change sites for them (the `uploaders` and
+ * For the organisers' side it also asks to look after the person's uploaders and change sites for them (the `uploaders` and
  * `sites` scopes, where the ledger has them), and keeps that permission locked with the cookie
- * (token-box.ts), with what it's for: `<token> uploaders sites`.
+ * (token-box.ts), with what it's for: `<token> uploaders sites`. Someone signing in on the public
+ * side (to enter a race) isn't asked for any of that.
  */
 @Injectable()
 export class SessionsService {
@@ -83,15 +84,16 @@ export class SessionsService {
   }
 
   /** Start signing in: where to send the browser, and the cookie that ties the answer to it. */
-  async begin(next: string): Promise<{ url: string; cookie: string }> {
+  async begin(asked: string | undefined): Promise<{ url: string; cookie: string }> {
+    const next = safeNext(asked);
     const { d } = await this.discovery();
     const state = b64u(randomBytes(24)), verifier = b64u(randomBytes(32)), nonce = b64u(randomBytes(16));
-    await this.db.insert(signInFlows).values({ stateHash: sha256(state), verifier, nonce, next: safeNext(next) });
+    await this.db.insert(signInFlows).values({ stateHash: sha256(state), verifier, nonce, next });
     await this.db.delete(signInFlows).where(lt(signInFlows.createdAt, new Date(Date.now() - FLOW_MS)));
     const u = new URL(d.authorization_endpoint);
     u.search = new URLSearchParams({
       response_type: 'code', client_id: this.config.SIGN_IN_CLIENT_ID!, redirect_uri: this.callbackUrl,
-      scope: ['openid', 'profile', 'email', ...LEDGER_SCOPES.filter((s) => d.scopes_supported?.includes(s))].join(' '),
+      scope: ['openid', 'profile', 'email', ...(publicPlace(next) ? [] : LEDGER_SCOPES.filter((s) => d.scopes_supported?.includes(s)))].join(' '),
       state, nonce, code_challenge: b64u(createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256',
     }).toString();
     return { url: u.toString(), cookie: `${FLOW_COOKIE}=${state}; Path=/auth; HttpOnly; SameSite=Lax; Max-Age=600${this.secure ? '; Secure' : ''}` };
@@ -135,7 +137,7 @@ export class SessionsService {
     const days = this.config.SESSION_DAYS;
     const tokenHash = sha256(token);
     const given = LEDGER_SCOPES.filter((s) => tok.scope?.split(' ').includes(s));
-    const ledgerToken = tok.access_token && given.length ? lock([tok.access_token, ...given].join(' '), token, tokenHash) : NOT_GIVEN;
+    const ledgerToken = tok.access_token && given.length ? lock([tok.access_token, ...given].join(' '), token, tokenHash) : publicPlace(flow.next) ? null : NOT_GIVEN;
     await this.db.insert(sessions).values({ personId: p!.id, tokenHash, ledgerToken, expiresAt: new Date(Date.now() + days * 86_400_000) });
     await this.db.delete(sessions).where(lt(sessions.expiresAt, new Date(Date.now() - 86_400_000)));
     return { cookie: `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${days * 86_400}${this.secure ? '; Secure' : ''}`, next: flow.next };
@@ -231,6 +233,11 @@ export class SessionsService {
 
 /** Only somewhere on this app: a path, never another site (`//evil`, `https:`). */
 export function safeNext(next: string | undefined): string {
-  if (!next || next.length > 500 || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return '/';
+  // Not said: they've made an account from an emailed link, perhaps on another device. Most people are here to enter a race.
+  if (!next) return '/#/events';
+  if (next.length > 500 || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return '/';
   return next;
 }
+
+/** The public side (events, entering, your paddlers): signing in there asks the ledger for nothing but who they are. */
+const publicPlace = (next: string): boolean => /^\/#\/(e\/|(events|paddlers|privacy)$)/.test(next);

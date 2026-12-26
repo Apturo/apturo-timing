@@ -472,8 +472,8 @@ export const StaleConflict = z.object({ message: z.string(), by: z.array(z.strin
 
 export const Me = z.object({
   mode: z.enum(['local', 'network']),
-  /** Signed in with Apturo (network mode), or null. */
-  person: z.object({ id: z.string(), name: z.string(), email: z.string().nullable(), operator: z.boolean() }).nullable(),
+  /** Signed in with Apturo (network mode), or null. `organiser`: on some race as a lead or official (or an operator). */
+  person: z.object({ id: z.string(), name: z.string(), email: z.string().nullable(), operator: z.boolean(), organiser: z.boolean().default(false) }).nullable(),
 });
 export type Me = z.infer<typeof Me>;
 

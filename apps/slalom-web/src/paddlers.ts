@@ -71,14 +71,14 @@ const age = (birth: string | null) => {
 
 export async function paddlersPage(): Promise<void> {
   if (shell.mode() !== 'network') {
-    app().innerHTML = shell.page(`<div class="panel flex flex-col gap-3"><h1 class="font-display text-2xl font-semibold">Your paddlers</h1>
+    app().innerHTML = shell.publicPage(`<div class="panel flex flex-col gap-3"><h1 class="font-display text-2xl font-semibold">Your paddlers</h1>
       <p>Paddlers register with an Apturo account on the hosted app, then enter events there. This app runs on its own, so its races are set up by their organisers.</p></div>`);
     return;
   }
   let list: MyPaddler[];
   try { list = await shell.api().myPaddlers(); } catch (e) { if (!shell.signedOut(e)) shell.note(shell.errText(e), true); return; }
   const hasSelf = list.some((p) => p.self);
-  app().innerHTML = shell.page(`<div class="flex flex-col gap-4">
+  app().innerHTML = shell.publicPage(`<div class="flex flex-col gap-4">
     <div><h1 class="font-display text-2xl font-semibold">Your paddlers</h1>
       <p class="q">You, and any children you enter. Their details are kept for every event, so entering takes a tap or two.</p></div>
     <div class="panel flex flex-col gap-2">

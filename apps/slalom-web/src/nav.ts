@@ -3,7 +3,7 @@
  * 56 px bar whose menu button opens the same links as a drop-down. The run sheet keeps that bar
  * at every width (it needs the whole width for its columns), with the menu at the right.
  */
-import { esc } from './shell.js';
+import { esc, isOrganiser } from './shell.js';
 import { privacyLink } from './privacy.js';
 
 export interface NavState {
@@ -19,7 +19,6 @@ const svg = (d: string) => `<svg width="18" height="18" viewBox="0 0 24 24" fill
 const ICON = {
   races: svg('<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>'),
   events: svg('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'),
-  paddlers: svg('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>'),
   uploaders: svg('<circle cx="12" cy="14" r="8"/><path d="M12 14v-4M10 2h4"/>'),
   sites: svg('<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>'),
   signout: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'),
@@ -32,8 +31,6 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
 /** Which link a page belongs to: a race's pages belong to Your races. */
 function section(hash: string): string {
   const h = hash || '#/';
-  if (h === '#/events' || h.startsWith('#/e/')) return 'events';
-  if (h.startsWith('#/paddlers')) return 'paddlers';
   if (h.startsWith('#/sites')) return 'sites';
   if (h.startsWith('#/uploaders')) return 'uploaders';
   if (h === '#/' || h === '#' || h.startsWith('#/events/') || h.startsWith('#/preview/')) return 'races';
@@ -52,8 +49,7 @@ export function navHtml(s: NavState, compact: boolean, hash = location.hash): st
     `<a href="${href}" class="navi${on === key ? ' on' : ''}"${on === key ? ' aria-current="page"' : ''}>${icon}<span class="flex-1">${label}</span>${extra}</a>`;
   const group = (title: string, links: string) => `<div class="flex flex-col gap-0.5"><p class="navh">${title}</p>${links}</div>`;
   const racing = (s.mode === 'local' || s.person ? link('races', '#/', 'Your races', ICON.races) : '')
-    + link('events', '#/events', 'Events', ICON.events)
-    + (s.person ? link('paddlers', '#/paddlers', 'Your paddlers', ICON.paddlers) : '');
+    + link('events', '#/events', 'Public events', ICON.events);
   const timing = s.mode === 'local' || s.person ? group('Timing', link('sites', '#/sites', 'Sites', ICON.sites) + link('uploaders', '#/uploaders', 'Uploaders', ICON.uploaders, `<span id="upCount">${countHtml(s.problems)}</span>`)) : '';
   const avatar = (name: string) => `<span class="avatar" aria-hidden="true">${esc(initials(name))}</span>`;
   const who = s.mode === 'network'
@@ -82,6 +78,23 @@ export function navHtml(s: NavState, compact: boolean, hash = location.hash): st
     ${foot}
   </aside>
 </div>`;
+}
+
+/**
+ * The public side's frame: a bar with only what a paddler or parent needs (the events, their
+ * paddlers, signing in or out). Organisers also get a way back to Your races.
+ */
+export function publicFrame(s: Pick<NavState, 'mode' | 'person'>, body: string, hash = location.hash): string {
+  const link = (href: string, label: string) => `<a href="${href}"${hash === href ? ' aria-current="page"' : ''}>${label}</a>`;
+  // Pages that ask people to sign in have their own button.
+  const canSignIn = s.mode === 'network' && !s.person && /^(#\/?|#\/events|#\/privacy|#\/e\/.*)?$/.test(hash);
+  return `<div class="frame pub"><header class="pubbar"><div class="pubwrap">
+      <a href="#/events" class="brand" aria-label="Apturo Slalom: all events"><b class="font-display">Apturo</b><span>Slalom</span></a>
+      <nav aria-label="Apturo Slalom">${isOrganiser() ? link('#/', 'Your races') : ''}${s.person ? link('#/paddlers', 'Your paddlers') : ''}</nav>
+      ${s.person ? `<span class="me" title="${esc(s.person.email ?? '')}">${esc(s.person.name)}</span><button type="button" id="signOutB" class="iconb" aria-label="Sign out" title="Sign out ${esc(s.person.name)}">${ICON.signout}</button>` : canSignIn ? '<button type="button" id="pubSignInB">Sign in</button>' : ''}
+    </div></header>
+    <main class="pubwrap py-8">${body}</main>
+    <footer class="pubwrap">${privacyLink()}</footer></div>`;
 }
 
 /** Open or close the drop-down (below 1024 px, and over the run sheet). */

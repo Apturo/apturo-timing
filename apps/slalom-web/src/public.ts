@@ -1,12 +1,14 @@
 /**
  * The public side: the events list and each event's page, for anyone, signed in or not. One link
  * (and QR code) for an event's whole life: its details, then entries, the start list and results
- * as they happen.
+ * as they happen. Most people who use the app only ever see this side, so nothing on it leads to
+ * the organisers' pages, except for those who run or help with a race.
  */
 import type { PublicEvent, PublicEventSummary } from '@apturo-timing/slalom-client';
 import qrcode from 'qrcode-generator';
 import { fillEnter } from './enter.js';
-import { $, app, days, esc, pageUrl, prose, shell, when } from './shell.js';
+import { signInHere } from './place.js';
+import { $, app, days, esc, isOrganiser, pageUrl, prose, shell, when } from './shell.js';
 
 /** What the page shows about entries, in a few words. */
 function entriesLine(e: { entries: PublicEvent['entries'] }, timeZone: string | null = null): string {
@@ -24,25 +26,33 @@ function card(e: PublicEventSummary): string {
   </a>`;
 }
 
+/** The organisers' way in, on the events list only: for people who don't have a link to Your races in the bar. */
+function organisersDoor(): string {
+  if (isOrganiser()) return '';
+  return `<p class="q mt-10 border-t border-line pt-4">Running a race? ${shell.mode() === 'local' ? '<a href="#/">Open the organisers\' pages</a>' : '<button type="button" id="orgSignIn" class="linkb">Organisers sign in here</button>'}</p>`;
+}
+
 export async function eventsList(): Promise<void> {
-  app().innerHTML = shell.page('<p class="q">Loading…</p>');
+  app().innerHTML = shell.publicPage('<p class="q">Loading…</p>');
   try {
     const l = await shell.api().publicEvents();
-    app().innerHTML = shell.page(`<h1 class="font-display text-3xl font-semibold">Events</h1>
+    app().innerHTML = shell.publicPage(`<h1 class="font-display text-3xl font-semibold">Events</h1>
       <p class="q mt-1">Canoe slalom races timed and scored with Apturo. Open one to see its details${l.upcoming.some((e) => e.entries.state === 'open') ? ', enter it' : ''} and, on the day, its start list and results.</p>
       <div class="mt-6 flex flex-col gap-2">${l.upcoming.map(card).join('') || '<p class="q">No events coming up.</p>'}</div>
-      ${l.past.length ? `<h2 class="mt-10 font-display text-xl font-semibold">Past events</h2><div class="mt-3 flex flex-col gap-2">${l.past.map(card).join('')}</div>` : ''}`);
+      ${l.past.length ? `<h2 class="mt-10 font-display text-xl font-semibold">Past events</h2><div class="mt-3 flex flex-col gap-2">${l.past.map(card).join('')}</div>` : ''}
+      ${organisersDoor()}`);
+    document.getElementById('orgSignIn')?.addEventListener('click', () => signInHere('#/'));
   } catch (e) {
-    app().innerHTML = shell.page(`<div class="panel flex flex-col gap-2"><h1 class="font-display text-2xl font-semibold">Events</h1><p>${esc(shell.errText(e))}</p></div>`);
+    app().innerHTML = shell.publicPage(`<div class="panel flex flex-col gap-2"><h1 class="font-display text-2xl font-semibold">Events</h1><p>${esc(shell.errText(e))}</p></div>`);
   }
 }
 
 export async function eventPage(slug: string): Promise<void> {
-  app().innerHTML = shell.page('<p class="q">Loading…</p>');
+  app().innerHTML = shell.publicPage('<p class="q">Loading…</p>');
   try {
     render(await shell.api().publicEvent(slug), () => void eventPage(slug));
   } catch (e) {
-    app().innerHTML = shell.page(`<div class="panel flex flex-col gap-3"><h1 class="font-display text-2xl font-semibold">Event not found</h1><p>${esc(shell.errText(e))}</p><div><a href="#/events">All events</a></div></div>`);
+    app().innerHTML = shell.publicPage(`<div class="panel flex flex-col gap-3"><h1 class="font-display text-2xl font-semibold">Event not found</h1><p>${esc(shell.errText(e))}</p><div><a href="#/events">All events</a></div></div>`);
   }
 }
 
@@ -94,7 +104,8 @@ function render(e: PublicEvent, rerender: () => void = () => undefined): void {
   const yours = e.you
     ? `<a class="leadrow" href="#/events/${e.id}">${e.you.role === 'lead' ? 'You\'re a lead: run this race' : e.you.role ? 'You\'re an official: open the run sheet' : 'Open the run sheet'}</a>`
     : '';
-  app().innerHTML = shell.page(`<article class="flex flex-col gap-6">
+  document.title = `${e.name} · Apturo Slalom`;
+  app().innerHTML = (e.published ? shell.publicPage : shell.page)(`<article class="flex flex-col gap-6">
     ${e.published ? '' : `<div class="panel text-sm" style="border-color:var(--ap-amber)"><b>A draft.</b> Only this race's people can see it. Publish it from <a href="#/events/${e.id}/page">the event page's settings</a> to put it on the events list.</div>`}
     <header class="flex flex-col gap-1">
       <a href="#/events" class="text-sm">All events</a>
@@ -112,7 +123,7 @@ function render(e: PublicEvent, rerender: () => void = () => undefined): void {
     ${enteredList}
     ${section('Fees', e.fees)}
     ${section('Contact', e.contact)}
-    ${e.slug && e.published ? `<footer class="flex flex-wrap items-center gap-3 border-t border-line pt-4 text-sm"><span class="q">This page:</span><span class="mono break-all">${esc(pageUrl(e.slug))}</span><button id="pageQr">QR code</button><button id="pageCopy">Copy link</button></footer>` : ''}
+    ${e.you && e.slug && e.published ? `<footer class="flex flex-wrap items-center gap-3 border-t border-line pt-4 text-sm"><span class="q">This page:</span><span class="mono break-all">${esc(pageUrl(e.slug))}</span><button id="pageQr">QR code</button><button id="pageCopy">Copy link</button></footer>` : ''}
   </article>`);
   if (e.entries.state !== 'none' && e.published) void fillEnter(e, rerender);
   document.getElementById('slAll')?.addEventListener('click', (ev) => { $('slList').classList.add('all'); (ev.currentTarget as HTMLElement).remove(); });
