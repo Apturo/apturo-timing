@@ -174,7 +174,9 @@ export type PenaltyValue = z.infer<typeof PenaltyValue>;
 export const PenaltyMark = z.object({
   runId: z.string(),
   gate: z.int(),
+  /** Whose it is: a person's id, a phone's, a name typed on a laptop, or RULING (slalom-rules) for an official's ruling. */
   judge: z.string(),
+  name: z.string(),
   value: PenaltyValue.nullable(),
   /** Where it was entered: `shed` (the timing shed) or `phone`. */
   device: z.string(),
@@ -194,6 +196,8 @@ export const GateResult = z.object({
   votes: z.object({ 0: z.int(), 2: z.int(), 50: z.int() }),
   split: z.boolean(),
   tie: z.boolean(),
+  /** An official has ruled on it (crowd judging), whatever the marks say. */
+  ruled: z.boolean(),
 });
 export type GateResult = z.infer<typeof GateResult>;
 
@@ -453,6 +457,10 @@ export const MarkRequest = z.object({
 });
 export type MarkRequest = z.input<typeof MarkRequest>;
 
+/** An official's ruling on a gate, with crowd judging: it counts whatever the marks say. null hands the gate back to the vote. */
+export const RulingRequest = MarkRequest.omit({ device: true });
+export type RulingRequest = z.input<typeof RulingRequest>;
+
 /** The cells a time change touched, and the newest change after it. */
 export const TimesResponse = z.object({ times: z.array(RunTime), historySeq: HistorySeq });
 export type TimesResponse = z.infer<typeof TimesResponse>;
@@ -534,8 +542,8 @@ export const EventRoleRequest = z.object({ role: EventRole });
 /** A race's judging link, for its officials: whoever opens it can enter penalties in this race, and nothing else. */
 export const Judging = z.object({
   link: z.object({ token: z.string(), madeBy: z.string(), madeAt: z.string() }).nullable(),
-  /** Who has joined with it. */
-  judges: z.array(z.string()),
+  /** Who has joined with it: the gates each has chosen (none yet: empty), and whether their phone is there now. */
+  judges: z.array(z.object({ name: z.string(), gates: z.array(z.int()), here: z.boolean() })),
 });
 export type Judging = z.infer<typeof Judging>;
 

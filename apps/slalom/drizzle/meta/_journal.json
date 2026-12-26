@@ -141,6 +141,13 @@
       "when": 1798272933588,
       "tag": "0019_judging",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798273727755,
+      "tag": "0020_rulings",
+      "breakpoints": true
     }
   ]
 }

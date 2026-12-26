@@ -1,7 +1,7 @@
 import {
   AssistantKey, NewAssistantKey, JoinedJudging, JudgeMarksResponse, type JudgeMarksRequest, type JudgeRace, JudgeRaceResponse, Judging, JudgingLink,
   type AddRunsRequest, AddRunsResponse, type CellChange, ChangesResponse, type ConfigRef, type Course, type CreateClassRequest, type CreateEventRequest,
-  type CreatePointRequest, type CopyCompetitors, type CreateSetRequest, type PromoteRequest, EventDetail, EventPeople, type EventRole, EventSummary, JoinResponse, Me, NewOfficialsLink, type Gate, type KeyInRequest, Marker, type MarkRequest, PenaltyMark, type MarkerRequest, RaceDraft, type RaceDraftRequest, RaceListItem, RecoverList,
+  type CreatePointRequest, type CopyCompetitors, type CreateSetRequest, type PromoteRequest, EventDetail, EventPeople, type EventRole, EventSummary, JoinResponse, Me, NewOfficialsLink, type Gate, type KeyInRequest, Marker, type MarkRequest, type RulingRequest, PenaltyMark, type MarkerRequest, RaceDraft, type RaceDraftRequest, RaceListItem, RecoverList,
   Run, RunSet, SlalomClass, type TimeCell, TimesResponse, TimingPoint, UndoResponse,
 } from './schemas.js';
 import type { z } from 'zod';
@@ -128,6 +128,8 @@ export class SlalomClient {
 
   /** Mark a gate for a run as yourself. */
   async mark(req: MarkRequest): Promise<PenaltyMark> { return PenaltyMark.parse(await this.request('POST', '/v1/marks', req)); }
+  /** Rule on a gate judges disagree about, or hand it back to the vote (null). */
+  async rule(req: RulingRequest): Promise<PenaltyMark> { return PenaltyMark.parse(await this.request('POST', '/v1/rulings', req)); }
 
   // ---------- the event page and the public events list ----------
 
@@ -215,8 +217,11 @@ export class SlalomClient {
   async stopJudging(eventId: string): Promise<void> { await this.request('DELETE', `/v1/events/${eventId}/judging/link`); }
   async judgingLink(token: string): Promise<JudgingLink> { return JudgingLink.parse(await this.request('GET', `/v1/judging/links/${encodeURIComponent(token)}`)); }
   async joinJudging(token: string, name?: string): Promise<JoinedJudging> { return JoinedJudging.parse(await this.request('POST', '/v1/judging/join', { token, ...(name ? { name } : {}) })); }
-  /** What a judge sees (needs judgePass), or null if nothing changed since `rev`. */
-  async judgeRace(rev?: string): Promise<JudgeRace | null> { return JudgeRaceResponse.parse(await this.request('GET', `/v1/judging/race${rev ? `?rev=${encodeURIComponent(rev)}` : ''}`)).race; }
+  /** What a judge sees (needs judgePass), or null if nothing changed since `rev`. `gates`: the ones they're judging, for the officials to see. */
+  async judgeRace(rev?: string, gates: readonly number[] = []): Promise<JudgeRace | null> {
+    const q = new URLSearchParams({ ...(rev ? { rev } : {}), gates: gates.join(',') });
+    return JudgeRaceResponse.parse(await this.request('GET', `/v1/judging/race?${q}`)).race;
+  }
   async judgeMarks(req: JudgeMarksRequest): Promise<{ refused: { runId: string; gate: number; message: string }[] }> { return JudgeMarksResponse.parse(await this.request('POST', '/v1/judging/marks', req)); }
 
   /** Open an officials' link: join its event as an official. */

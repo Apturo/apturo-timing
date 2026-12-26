@@ -7,7 +7,7 @@ import type { ReadableSite } from '@apturo-timing/ledger-client';
 import type { EventDetail, Me, SlalomClient } from '@apturo-timing/slalom-client';
 
 /** A race's tabs, in the order the race bar shows them. */
-export type RaceTab = 'run' | 'results' | 'entries' | 'setup' | 'page';
+export type RaceTab = 'run' | 'judging' | 'results' | 'entries' | 'setup' | 'page';
 
 export interface Shell {
   api(): SlalomClient;

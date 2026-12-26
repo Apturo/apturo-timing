@@ -153,7 +153,7 @@ function judging(id: string): void {
     clearTimeout(pollTimer);
     const began = Date.now();
     try {
-      const r = await pollApi.judgeRace(race?.rev);
+      const r = await pollApi.judgeRace(race?.rev, race && choice?.course === courseOf(race) ? choice.gates : []);
       if (gone) return;
       const was = online;
       online = true;
@@ -229,6 +229,7 @@ function judging(id: string): void {
   const choose = (gates: number[], section: number | null) => {
     choice = { course: courseOf(race!), gates, section };
     write(key(id, 'gates'), choice);
+    void poll(); // So the officials see who's on these gates.
     picking = null;
     boatId = null;
     draw();

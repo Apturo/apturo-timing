@@ -30,6 +30,7 @@ import { closeMenu, countHtml, navHtml, publicFrame } from './nav.js';
 import { initUploaders } from './uploaders.js';
 import { judgePage, leaveJudge } from './judge.js';
 import { judgingPanel } from './judging.js';
+import { judgingTab, leaveJudgingTab } from './judgingtab.js';
 import { askDelete, day, shell, type RaceTab } from './shell.js';
 
 // ---------- small helpers ----------
@@ -200,6 +201,7 @@ function route() {
   leaveLive();
   leavePublicResults();
   leaveJudge();
+  leaveJudgingTab();
   // Nothing of a race is open unless the page below opens it (Undo and its keys follow ev).
   ev = null; evId = '';
   statusFor = null;
@@ -237,6 +239,8 @@ function route() {
   if (en) { void entriesPage(en[1]!); return; }
   const rs = /^#\/events\/([0-9a-f-]{36})\/results$/.exec(h);
   if (rs) { void resultsPage(rs[1]!, bgApi, leadOf); return; }
+  const jt = /^#\/events\/([0-9a-f-]{36})\/judging$/.exec(h);
+  if (jt) { void judgingTab(jt[1]!, bgApi); return; }
   const th = /^#\/events\/([0-9a-f-]{36})\/results\/through\/([0-9a-f-]{36})$/.exec(h);
   if (th) { void promotePage(th[1]!, th[2]!, bgApi); return; }
   const sl = /^#\/events\/([0-9a-f-]{36})\/start-list$/.exec(h);
@@ -282,6 +286,7 @@ function raceBar(d: EventDetail, tab: RaceTab, undo: boolean): string {
   const id = d.event.id;
   const tabs: [RaceTab, string, string][] = [
     ['run', 'Run sheet', `#/events/${id}${tab === 'setup' && viewSet ? `/sets/${viewSet}` : ''}`],
+    ['judging', 'Judging', `#/events/${id}/judging`],
     ['results', 'Results', `#/events/${id}/results`],
     ['entries', 'Entries', `#/events/${id}/entries`],
     ['setup', 'Setup', `#/events/${id}/setup`],
@@ -725,12 +730,12 @@ function view(): View | null {
 const chip = (g: GateResult | undefined, outstanding: boolean, mineV: PenaltyValue | null | undefined) => {
   const v = g?.value ?? null;
   const cls = v === 0 ? 'z' : v === 2 ? 't' : v === 50 ? 'm' : outstanding ? 'o' : '';
-  const ring = g && (g.split || g.tie) ? ' q' : '';
+  const ring = g && !g.ruled && (g.split || g.tie) ? ' q' : '';
   const mineCls = mineV !== undefined && mineV !== null ? ' mine' : '';
   return `<span class="g ${cls}${ring}${mineCls}">${v === 2 || v === 50 ? v : ''}</span>`;
 };
 const crowd = () => !!ev?.event.crowdJudging;
-const votesText = (g: GateResult | undefined) => (g && !crowd() ? `Penalty: ${g.value}` : g ? `Marks: ${([50, 2, 0] as const).filter((p) => g.votes[p]).map((p) => `${p} × ${g.votes[p]}`).join(', ')}${g.tie ? ' (a tie: the lower counts)' : ''}` : 'Not marked yet');
+const votesText = (g: GateResult | undefined) => (g && !crowd() ? `Penalty: ${g.value}` : g ? `Marks: ${([50, 2, 0] as const).filter((p) => g.votes[p]).map((p) => `${p} × ${g.votes[p]}`).join(', ')}${g.ruled ? `. An official ruled ${g.value}` : g.tie ? ' (a tie: the lower counts)' : ''}` : 'Not marked yet');
 
 /**
  * What's been typed into boxes but not saved yet (a start list half pasted, a course being
@@ -1802,7 +1807,7 @@ function gatePop(target: HTMLElement, v: View, r: Run, gate: number) {
   p.innerHTML = `<div class="mb-2 text-sm"><b>Gate ${gate}</b> · bib ${esc(r.bib)} <span class="q">${esc(votesText(g))}</span></div>
     <div class="flex gap-2">${([0, 2, 50] as const).map((x) => `<button class="pv ${x === 2 ? 't' : x === 50 ? 'm' : ''}${cur === x ? ' cur' : ''}" data-v="${x}">${x}</button>`).join('')}</div>
     ${cur !== null ? `<button class="mt-2 w-full" data-v="null">${crowd() ? 'Take back my mark' : 'Empty this gate'}</button>` : ''}
-    ${crowd() ? '<p class="q mt-2" style="max-width:240px">Saved as your mark, entered in the timing shed. It counts like any judge\'s: the majority decides.</p>' : ''}`;
+    ${crowd() ? '<p class="q mt-2" style="max-width:240px">Saved as your mark, entered in the timing shed. It counts like any judge\'s: the majority decides. To decide the gate yourself, use the Judging tab.</p>' : ''}`;
   p.hidden = false;
   const b = target.getBoundingClientRect();
   p.style.left = `${Math.min(b.left, innerWidth - p.offsetWidth - 8)}px`;

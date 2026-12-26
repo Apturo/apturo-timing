@@ -94,7 +94,7 @@ describe('judges\' phones', () => {
     expect((await cs[2]!.judgeRace())!.marks).toEqual([{ runId, gate: 3, value: 2, mine: true }]);
     await cs[0]!.judgeMarks({ marks: [{ runId, gate: 3, value: 2, agoMs: 0 }] });
     expect(gate(await now(), runId, 3)).toBe(2);
-    expect((await ann.api('GET', `/v1/events/${id}/judging`)).json.judges.sort()).toEqual(['Kim', 'Kim', 'Lee']);
+    expect((await ann.api('GET', `/v1/events/${id}/judging`)).json.judges.map((j: any) => j.name).sort()).toEqual(['Kim', 'Kim', 'Lee']);
     // Names hidden from the public are hidden from the crowd.
     await net.slalom.sql('UPDATE slalom.events SET hide_names = true WHERE id = $1', [id]);
     await cs[0]!.judgeMarks({ marks: [{ runId, gate: 1, value: 0, agoMs: 0 }] });
@@ -102,6 +102,43 @@ describe('judges\' phones', () => {
     // Crowd judging turned off: a phone with no account has to sign in.
     await ann.api('PATCH', `/v1/events/${id}`, { field: 'crowdJudging', value: false, version: 2 });
     await expect(cs[0]!.judgeRace()).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('an official rules on a gate, whatever the marks say, and can hand it back to the vote', async () => {
+    const { token, id, now, runs } = await race(true);
+    const runId = runs[0]!.id, cs = await Promise.all(['Kim', 'Lee', 'Mia'].map(async (n) => judge((await join(new Browser(net), token, n)).json.pass)));
+    for (const [i, value] of ([50, 50, 0] as const).entries()) await cs[i]!.judgeMarks({ marks: [{ runId, gate: 2, value, agoMs: 0 }] });
+    const g = async () => (await now()).gates.find((x: any) => x.runId === runId && x.gate === 2);
+    expect(await g()).toMatchObject({ value: 50, split: true, ruled: false });
+    const rule = (value: number | null, version: number) => ann.api('POST', '/v1/rulings', { runId, gate: 2, value, version });
+    expect((await rule(0, 0)).status).toBe(200);
+    // It isn't a vote, more marks don't change it, and the judges aren't told.
+    await cs[2]!.judgeMarks({ marks: [{ runId, gate: 2, value: 50, agoMs: 0 }] });
+    expect(await g()).toMatchObject({ value: 0, ruled: true, votes: { 0: 0, 2: 0, 50: 3 } });
+    expect((await cs[0]!.judgeRace())!.marks).toEqual([{ runId, gate: 2, value: 50, mine: true }]);
+    expect((await now()).marks.filter((m: any) => m.runId === runId).map((m: any) => m.name).sort()).toEqual(['Ann', 'Kim', 'Lee', 'Mia']);
+    // Another official who hadn't seen it is told, not overwritten.
+    expect((await rule(2, 0)).status).toBe(409);
+    expect((await rule(null, 1)).status).toBe(200);
+    expect(await g()).toMatchObject({ value: 50, ruled: false });
+    // Not for judges, and not without crowd judging (the last entry counts there).
+    expect((await sam.api('POST', '/v1/rulings', { runId, gate: 2, value: 2, version: 2 })).status).toBe(404);
+    await ann.api('PATCH', `/v1/events/${id}`, { field: 'crowdJudging', value: false, version: 2 });
+    expect((await rule(2, 2)).status).toBe(409);
+  });
+
+  it('tells the officials which gates each phone is on, and whether it is still there', async () => {
+    const { token, id } = await race();
+    const c = judge((await join(sam, token)).json.pass), second = judge((await join(sam, token)).json.pass);
+    const judges = async () => (await ann.api('GET', `/v1/events/${id}/judging`)).json.judges;
+    expect(await judges()).toEqual([{ name: 'Sam', gates: [], here: true }]);
+    const r = (await c.judgeRace(undefined, [6, 4, 5]))!;
+    await second.judgeRace(r.rev, [1]);
+    expect(await judges()).toEqual([{ name: 'Sam', gates: [1, 4, 5, 6], here: true }]);
+    await net.slalom.sql("UPDATE slalom.judge_passes SET seen_at = now() - interval '2 minutes' WHERE gates = '{1}'");
+    expect(await judges()).toEqual([{ name: 'Sam', gates: [4, 5, 6], here: true }]);
+    await net.slalom.sql("UPDATE slalom.judge_passes SET seen_at = now() - interval '1 minute' WHERE gates = '{4,5,6}'");
+    expect(await judges()).toEqual([{ name: 'Sam', gates: [4, 5, 6], here: false }]);
   });
 
   it('stops every phone when the lead stops judging or makes a new code; the penalties stay', async () => {

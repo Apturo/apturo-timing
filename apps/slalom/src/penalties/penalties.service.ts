@@ -2,7 +2,7 @@ import type { Actor } from '../common/actor.js';
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { CellConflict, GateResult, PenaltyMark, Run, RunResult, RunSet, RunTime, TimingPoint } from '@apturo-timing/slalom-client';
-import { gatePenalty, type GatePenalty, lastPenalty, latestEntry, outstanding, type Penalty, pen, ranks, total } from '@apturo-timing/slalom-rules';
+import { gatePenalty, type GatePenalty, lastPenalty, latestEntry, outstanding, RULING, type Penalty, pen, ranks, total } from '@apturo-timing/slalom-rules';
 import { and, eq, sql } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.module.js';
 import { events, gates, penaltyMarks, runs } from '../db/schema.js';
@@ -11,7 +11,7 @@ import { ChangeBus } from '../times/bus.js';
 import { entryOf, markCell, type MarkRow, markState } from './marks.js';
 
 const toMark = (m: MarkRow): PenaltyMark => ({
-  runId: m.runId, gate: m.gate, judge: m.judge, value: m.value as Penalty | null, device: m.device, version: m.version, at: m.at.toISOString(),
+  runId: m.runId, gate: m.gate, judge: m.judge, name: m.name, value: m.value as Penalty | null, device: m.device, version: m.version, at: m.at.toISOString(),
 });
 
 /**
@@ -31,13 +31,16 @@ export class PenaltiesService {
    *
    * `tapped`: when a judge's phone took it, which may be a while ago with no signal. It counts from
    * then, so it never replaces a newer entry, and their own newer one stays.
+   *
+   * `ruling` (crowd judging): an official deciding the gate, whatever the marks say. It's kept as
+   * an entry of its own, shared by the officials, so `version` tells one if another has just ruled.
    */
-  async mark(by: Actor, req: { runId: string; gate: number; value: Penalty | null; version: number; device: string }, tapped?: Date): Promise<PenaltyMark> {
+  async mark(by: Actor, req: { runId: string; gate: number; value: Penalty | null; version: number; device: string }, { tapped, ruling }: { tapped?: Date; ruling?: boolean } = {}): Promise<PenaltyMark> {
     const [run] = await this.db.select().from(runs).where(eq(runs.id, req.runId));
     if (!run) throw new NotFoundException('No such run');
     const [g] = await this.db.select().from(gates).where(and(eq(gates.setId, run.setId), eq(gates.number, req.gate)));
     if (!g) throw new BadRequestException(`This run's course has no gate ${req.gate}`);
-    const judge = by.id;
+    const judge = ruling ? RULING : by.id;
     const cell = markCell(run.id, req.gate, judge);
     const gateIs = and(eq(penaltyMarks.runId, run.id), eq(penaltyMarks.gate, req.gate));
     const key = and(gateIs, eq(penaltyMarks.judge, judge));
@@ -49,6 +52,7 @@ export class PenaltiesService {
       const cur = all.find((m) => m.judge === judge);
       const version = cur?.version ?? 0;
       let at = tapped ?? new Date();
+      if (ruling && !e!.crowd) throw new ConflictException({ message: 'Crowd judging is off, so the last entry counts: enter the penalty instead.' });
       if (tapped && cur && cur.at > at) return toMark(cur);
       if (e!.crowd) {
         const now = cur?.value ?? null;
@@ -56,7 +60,7 @@ export class PenaltiesService {
         if (!tapped && version !== req.version) {
           const last = await lastChange(tx, cell);
           throw new ConflictException({
-            message: conflictMessage(`your mark at gate ${req.gate} for bib ${run.bib}`, now === null ? '' : String(now), last),
+            message: conflictMessage(`${ruling ? 'the ruling' : 'your mark'} at gate ${req.gate} for bib ${run.bib}`, now === null ? '' : String(now), last),
             current: { value: now, version, by: last?.by ?? null, at: last?.at.toISOString() ?? null },
           } satisfies CellConflict);
         }
@@ -67,7 +71,7 @@ export class PenaltiesService {
         // Always after the one it replaces, even if this computer's clock went back.
         if (last && at <= last.at && !tapped) at = new Date(last.at.getTime() + 1);
       }
-      const vals = { value: req.value, cleared: !e!.crowd && req.value === null, device: req.device, version: version + 1, at };
+      const vals = { name: by.name, value: req.value, cleared: !e!.crowd && req.value === null, device: req.device, version: version + 1, at };
       const [row] = cur
         ? await tx.update(penaltyMarks).set(vals).where(key).returning()
         : await tx.insert(penaltyMarks).values({ runId: run.id, gate: req.gate, judge, eventId: run.eventId, ...vals }).returning();
@@ -75,7 +79,7 @@ export class PenaltiesService {
       return toMark(row!);
     });
     this.bus.changed(run.eventId);
-    return out ?? { runId: run.id, gate: req.gate, judge, value: null, device: req.device, version: 0, at: new Date().toISOString() };
+    return out ?? { runId: run.id, gate: req.gate, judge, name: by.name, value: null, device: req.device, version: 0, at: new Date().toISOString() };
   }
 
   /** Every entry in an event, each gate's penalty (`crowd`: the majority, else the last entry), and each run's Pen, Total, rank and outstanding gates. */
@@ -99,9 +103,9 @@ export class PenaltiesService {
       const gp: GatePenalty[] = [];
       for (let g = 1; g <= n; g++) {
         const es = byCell.get(`${r.id}|${g}`) ?? [];
-        const p = d.crowd ? gatePenalty(es.map((x) => x.value).filter((x) => x !== null)) : lastPenalty(es);
+        const p = d.crowd ? gatePenalty(es.filter((x) => x.judge !== RULING).map((x) => x.value).filter((x) => x !== null), es.find((x) => x.judge === RULING)?.value ?? null) : lastPenalty(es);
         gp.push(p);
-        if (p.value !== null) gateResults.push({ runId: r.id, gate: g, value: p.value, votes: p.votes, split: p.split, tie: p.tie });
+        if (p.value !== null) gateResults.push({ runId: r.id, gate: g, value: p.value, votes: p.votes, split: p.split, tie: p.tie, ruled: p.ruled });
       }
       const o = outstanding(n, set?.sections ?? [], (g) => gp[g - 1]!.value !== null, finished.has(r.id));
       const el = elapsed.get(r.id);

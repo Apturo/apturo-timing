@@ -55,8 +55,10 @@ export class JudgePhonesController {
 
   @Get('race')
   @RateLimit(LIMITS.judging)
-  async race(@Req() req: SlalomRequest, @Query('rev') rev?: string) {
-    return { race: await this.judging.raceFor(await this.judging.judge(req.headers['x-judge-pass']), rev) };
+  async race(@Req() req: SlalomRequest, @Query('rev') rev?: string, @Query('gates') gates?: string) {
+    const j = await this.judging.judge(req.headers['x-judge-pass']);
+    if (typeof gates === 'string') await this.judging.seen(j, [...new Set(gates.split(',').map(Number))].filter((g) => Number.isInteger(g) && g > 0 && g < 100).sort((a, b) => a - b));
+    return { race: await this.judging.raceFor(j, typeof rev === 'string' ? rev : undefined) };
   }
 
   @Post('marks')

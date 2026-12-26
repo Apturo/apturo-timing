@@ -331,6 +331,8 @@ export const penaltyMarks = slalom.table('penalty_marks', {
   runId: uuid('run_id').notNull().references(() => runs.id, { onDelete: 'cascade' }),
   gate: integer('gate').notNull(),
   judge: text('judge').notNull(),
+  /** Their name when they entered it. */
+  name: text('name').notNull().default(''),
   eventId: uuid('event_id').notNull().references(() => events.id, { onDelete: 'cascade' }),
   value: integer('value'),
   cleared: boolean('cleared').notNull().default(false),
@@ -429,6 +431,9 @@ export const judgePasses = slalom.table('judge_passes', {
   judge: text('judge').notNull(),
   name: text('name').notNull(),
   passHash: text('pass_hash').notNull().unique(),
+  /** The gates they've chosen, and when the phone last asked for the race. */
+  gates: integer('gates').array().notNull().default([]),
+  seenAt: ts('seen_at').notNull().defaultNow(),
   createdAt: ts('created_at').notNull().defaultNow(),
 }, (t) => [index('judge_passes_link_idx').on(t.linkId)]);
 
