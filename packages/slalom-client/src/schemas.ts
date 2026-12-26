@@ -273,10 +273,8 @@ export const RaceAnswers = z.object({
     z.object({ kind: z.literal('copy'), eventId: z.uuid().nullable() }),
     z.object({ kind: z.literal('later') }),
   ]).nullable().default(null),
-  /** Null: as suggested (the usual classes and runs, or the copied race's). */
+  /** Null: as suggested (the usual classes, or the copied race's). */
   classes: z.array(z.string().max(24)).max(60).nullable().default(null),
-  runs: z.int().min(1).max(10).nullable().default(null),
-  gates: z.int().min(1).max(40).nullable().default(null),
   entries: z.enum(['online', 'lead']).default('online'),
   /** Null: the suggested day. */
   closeDay: z.union([z.literal(''), z.iso.date()]).nullable().default(null),
