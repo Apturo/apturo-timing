@@ -336,6 +336,8 @@ function timingProblems(d: EventDetail): TimingProblem[] {
   const ups = raceUploaders(d) ?? [];
   const out: TimingProblem[] = gaps;
   const names = (l: ReadableUploader[]) => l.map((u) => u.name).join(', ');
+  const lost = lostTimes(d);
+  if (lost) out.push(lost);
   const off = racing(d) ? ups.filter((u) => !u.online) : [];
   if (off.length) {
     const one = off.length === 1;
@@ -351,6 +353,50 @@ function timingProblems(d: EventDetail): TimingProblem[] {
       html: `<b>${esc(c.apart.ahead.name)}'s clock is ${clockSecs(c.apart.ms)} ahead of ${esc(c.apart.behind.name)}'s.</b> Run times between them are out by that much. Sync the clocks.` });
   }
   return out;
+}
+
+/** While a run is live: when each of the race's uploaders last fired on a channel of its timing points, and on any other. */
+const LOST_MS = 120_000;
+const landed = new Map<string, number>(), missed = new Map<string, { channels: Set<string>; at: number }>();
+let lostFor = '', lostSeq: string | null = null, lostTimer: number | undefined;
+
+/** Times arriving from one of the race's uploaders, but only on channels no timing point uses: they go on no boat. */
+function lostTimes(d: EventDetail): TimingProblem | null {
+  if (!d.event.liveSetId || lostFor !== d.event.id) return null;
+  const now = Date.now();
+  // An uploader whose other channels do land is just wired with more than this race uses.
+  const [id, m] = [...missed].find(([k, x]) => now - x.at < LOST_MS && now - (landed.get(k) ?? 0) > LOST_MS) ?? [];
+  if (!id || !m) return null;
+  const ch = [...m.channels].sort(natural), name = upName(id);
+  return { key: `lost:${id}:${ch}`, bad: true, setup: true, short: `${name}'s times go nowhere`,
+    html: `<b>${esc(name)} is sending times on ${esc(ch.join(' and '))}, but no timing point uses ${ch.length === 1 ? 'that channel' : 'those channels'}.</b> They're kept in the ledger but go on no boat.` };
+}
+
+/** Watch what fires while the run sheet is open with a run live, to say when it lands nowhere. */
+function followLost() {
+  if (lostFor !== evId) { lostFor = evId; lostSeq = null; landed.clear(); missed.clear(); }
+  if (lostTimer !== undefined) return;
+  const tick = async () => {
+    lostTimer = undefined;
+    if (!ev || showSetup || !ev.event.liveSetId || lostFor !== evId) { lostSeq = null; return; }
+    const was = lostTimes(ev)?.key, id = evId;
+    try {
+      const r = await (await backgroundFetch(`/v1/info/fired${lostSeq ? `?after=${lostSeq}` : ''}`)).json() as FiredResponse;
+      if (!ev || evId !== id) return;
+      lostSeq = r.lastSeq;
+      const chans = new Set(ev.points.flatMap((p) => p.channels.map(ck))), ups = new Set(ev.points.flatMap((p) => p.channels.map((c) => c.uploaderId)));
+      for (const f of r.fired) {
+        if (chans.has(ck(f))) { landed.set(f.uploaderId, Date.now()); missed.delete(f.uploaderId); } else if (ups.has(f.uploaderId)) {
+          const m = missed.get(f.uploaderId) ?? { channels: new Set<string>(), at: 0 };
+          m.channels.add(f.channel); m.at = Date.now();
+          missed.set(f.uploaderId, m);
+        }
+      }
+    } catch { /* try again next time */ }
+    if (ev && !showSetup && lostTimes(ev)?.key !== was) render();
+    if (lostTimer === undefined) lostTimer = window.setTimeout(() => void tick(), document.hidden ? 10_000 : 2500);
+  };
+  lostTimer = window.setTimeout(() => void tick(), 100);
 }
 
 /** The race bar's timing status: what's wrong, or that it's all working. */
@@ -718,6 +764,7 @@ function render() {
   const caret = focusId ? [focus!.selectionStart, focus!.selectionEnd] as const : null;
   const typed = typedIn(app);
   if (uploaders === null && ev.points.length) void loadUploaders();
+  if (!showSetup && e.liveSetId) followLost();
   document.title = `${e.name} · Apturo Slalom`;
   app.innerHTML = showSetup
     ? frame(raceBar(ev, 'setup', true), `<main class="wrap py-6">${setup(v)}</main>`)
