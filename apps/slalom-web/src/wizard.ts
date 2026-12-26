@@ -169,6 +169,6 @@ export function option(o: { type: 'radio' | 'checkbox'; name: string; value: str
   return `<label class="opt"${o.hidden ? ' hidden' : ''}><input type="${o.type}" name="${esc(o.name)}" value="${esc(o.value)}"${o.on ? ' checked' : ''}${o.off ? ' disabled' : ''}><span class="min-w-0"><b>${esc(o.label)}</b>${o.sub ? `<span class="q block">${esc(o.sub)}</span>` : ''}</span></label>`;
 }
 
-/** Every answer on the last step, each with a Change button (data-change: its step). */
-export const review = (rows: { step: number; what: string; a: string; b?: string }[]) => `<div class="panel wizsum">${rows.map((r) => `<div><span class="q k">${esc(r.what)}</span><span class="v"><b>${esc(r.a)}</b>${r.b ? `<span class="q block">${esc(r.b)}</span>` : ''}</span><button type="button" class="quiet" data-change="${r.step}" aria-label="Change ${esc(r.what.toLowerCase())}">Change</button></div>`).join('')}</div>`;
+/** Every answer on the last step, each with a Change button (data-change: its step). `bare`: the answer says what it is by itself. */
+export const review = (rows: { step: number; what: string; a: string; b?: string; bare?: boolean }[]) => `<div class="panel wizsum">${rows.map((r) => `<div>${r.bare ? '' : `<span class="q k">${esc(r.what)}</span>`}<span class="v"><b>${esc(r.a)}</b>${r.b ? `<span class="q block">${esc(r.b)}</span>` : ''}</span><button type="button" class="quiet" data-change="${r.step}" aria-label="Change ${esc(r.what.toLowerCase())}">Change</button></div>`).join('')}</div>`;
 export const wireReview = (root: HTMLElement, go: (step: number) => void) => { for (const b of root.querySelectorAll<HTMLButtonElement>('[data-change]')) b.onclick = () => go(Number(b.dataset.change)); };
