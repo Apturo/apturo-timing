@@ -154,6 +154,7 @@ button.iconb:hover { background: var(--ap-bg-200); color: var(--ap-ink); }
 .racebar #undoB { margin-bottom: 4px; }
 .rstat { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ap-ink-muted); }
 .rstat .dot { background: var(--ap-success); }
+.rstat.idle .dot { background: var(--ap-ink-subtle); }
 .rstat.warn { color: var(--ap-amber); } .rstat.warn .dot { background: var(--ap-amber); }
 .rstat.bad { color: var(--ap-danger); } .rstat.bad .dot { background: var(--ap-danger); }
 
@@ -391,7 +392,10 @@ button.link-btn { min-height: 24px; padding: 0; background: none; border: 0; col
 /* A warning over the run sheet (an uploader offline) */
 .warnbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border-radius: 12px; border: 1px solid var(--ap-amber); background: var(--ap-amber-soft); font-size: 14px; line-height: 1.45; }
 .warnbar.bad { border-color: var(--ap-danger); background: var(--ap-danger-soft); }
-.warnbar .btn { color: var(--ap-ink); }
+.warnbar .btn:not(.on) { color: var(--ap-ink); }
+/* A start or finish column the race doesn't have yet. */
+.unset { color: var(--ap-ink-muted); }
+.notset a { display: block; color: var(--ap-amber); font-weight: 600; white-space: nowrap; }
 
 /* Starting a hosted app that went to sleep. */
 .waking { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--ap-bg-000, #0d1117) 88%, transparent); }
