@@ -296,15 +296,31 @@ function raceUploaders(d: EventDetail): ReadableUploader[] | null {
 }
 
 /** Something wrong with a race's timing. `key` says what (not by how much), for noticing a change. */
-interface TimingProblem { key: string; bad?: boolean; short: string; html: string }
+interface TimingProblem { key: string; bad?: boolean; short: string; html: string; /** Not set up yet, rather than something gone wrong. */ setup?: true }
 
-/** What's wrong with the race's timing, worst first: the ledger out of reach, uploaders it uses offline or without their device, clocks that disagree. */
+/** The start and finish, whichever the race doesn't have: without them no time can show. */
+const noPoint = (d: EventDetail) => (['start', 'finish'] as const).filter((r) => !d.points.some((p) => p.role === r));
+
+/** Timing that isn't set up: no start or finish, or one that no uploader sends times to. */
+function setupGaps(d: EventDetail): TimingProblem[] {
+  const none = noPoint(d), bad = !!d.event.liveSetId;
+  if (none.length) {
+    return [{ key: `none:${none}`, bad, setup: true, short: none.length === 2 ? 'Timing not set up' : `No ${none[0]} set up`,
+      html: `<b>${none.length === 2 ? 'Timing isn\'t set up for this race.' : `This race has no ${none[0]} set up.`}</b> ${none.length === 2 ? 'It needs a start and a finish' : `It needs a ${none[0]}`} before any run can be timed.` }];
+  }
+  const bare = d.points.filter((p) => p.role !== 'split' && !p.channels.length).map((p) => p.name);
+  if (!bare.length) return [];
+  return [{ key: `bare:${bare}`, bad, setup: true, short: `${bare.join(' and ')} not connected`,
+    html: `<b>${esc(bare.join(' and '))} ${bare.length === 1 ? 'has' : 'have'} no uploader.</b> Times there have to be keyed in until ${bare.length === 1 ? 'it has' : 'they have'} one.` }];
+}
+
+/** What's wrong with the race's timing, worst first: not set up, the ledger out of reach, uploaders it uses offline or without their device, clocks that disagree. */
 function timingProblems(d: EventDetail): TimingProblem[] {
-  const led = info?.ledger;
-  if (!led) return [];
-  if (!led.canRead) return [{ key: 'ledger', bad: true, short: 'Ledger not connected', html: '<b>The ledger isn\'t connected.</b> New times won\'t show here until it is.' }];
+  const led = info?.ledger, gaps = setupGaps(d);
+  if (!led) return gaps;
+  if (!led.canRead) return [...gaps, { key: 'ledger', bad: true, short: 'Ledger not connected', html: '<b>The ledger isn\'t connected.</b> New times won\'t show here until it is.' }];
   const ups = raceUploaders(d) ?? [];
-  const out: TimingProblem[] = [];
+  const out: TimingProblem[] = gaps;
   const names = (l: ReadableUploader[]) => l.map((u) => u.name).join(', ');
   const off = ups.filter((u) => !u.online);
   if (off.length) {
@@ -328,7 +344,7 @@ function timingState(d: EventDetail): { tone: 'ok' | 'warn' | 'bad'; text: strin
   const led = info?.ledger;
   if (!led) return null;
   const p = timingProblems(d);
-  if (p.length) return { tone: p[0]!.bad ? 'bad' : 'warn', text: p[0]!.short + (p.length > 1 ? ` (and ${p.length - 1} more)` : ''), title: p[0]!.bad ? led.problem ?? led.url : p.map((x) => x.short).join('; ') };
+  if (p.length) return { tone: p[0]!.bad ? 'bad' : 'warn', text: p[0]!.short + (p.length > 1 ? ` (and ${p.length - 1} more)` : ''), title: p[0]!.bad && !p[0]!.setup ? led.problem ?? led.url : p.map((x) => x.short).join('; ') };
   const ups = raceUploaders(d);
   if (ups?.length) return { tone: 'ok', text: ups.length === 1 ? `${ups[0]!.name} online` : 'Uploaders online', title: `Ledger connected: ${led.url}` };
   return { tone: 'ok', text: 'Ledger connected', title: led.url };
@@ -715,7 +731,7 @@ function runsRow(v: View | null): string {
   const right = !v ? ''
     : live === v.set.id
       ? `<button id="stopB" class="stop" title="Times are still kept, but go on no boat">Stop ${esc(v.set.name)}…</button>`
-      : `<span class="text-sm text-muted">${live ? `${esc(liveName)} is live.` : 'Nothing is live: new times are kept but go on no boat.'}</span><button id="liveB"${live ? '' : ' class="on"'}>Make ${esc(v.set.name)} live</button>`;
+      : `<span class="text-sm text-muted">${live ? `${esc(liveName)} is live.` : 'Nothing is live: new times are kept but go on no boat.'}</span><button id="liveB"${live || noPoint(ev).length ? '' : ' class="on"'}>Make ${esc(v.set.name)} live</button>`;
   return `<div class="flex flex-wrap items-center gap-2"><nav class="flex flex-wrap items-center gap-2" aria-label="Runs">${runs}<button id="addSet" class="tab add">Add a run</button></nav><span class="flex-1"></span>${v && leadOf(ev) && live !== v.set.id ? `<button id="delSet" class="danger">Delete ${esc(v.set.name)}…</button>` : ''}${right}</div>`;
 }
 
@@ -724,7 +740,7 @@ function timingWarning(): string {
   if (!ev) return '';
   const p = timingProblems(ev);
   if (!p.length) return '';
-  return `<div class="warnbar${p[0]!.bad ? ' bad' : ''}" role="alert"><span class="flex-[1_1_320px]">${p.map((x) => x.html).join('<br>')}</span><a class="btn no-underline" href="#/events/${evId}/setup/points">Check timing points</a></div>`;
+  return `<div class="warnbar${p[0]!.bad ? ' bad' : ''}" role="alert"><span class="flex-[1_1_320px]">${p.map((x) => x.html).join('<br>')}</span><a class="btn no-underline${p[0]!.setup ? ' on' : ''}" href="#/events/${evId}/setup/points">${p[0]!.setup ? 'Set up timing' : 'Check timing points'}</a></div>`;
 }
 
 /** Boats on the course (started, not finished, within 15 minutes) and the next start with its countdown. */
@@ -791,7 +807,9 @@ function table(v: View): string {
   const lanes = set.sections.length > 0;
   const two = n > 0;
   const rs = two ? ' rowspan="2"' : '';
-  const head1 = `<tr><th${rs}>Bib</th><th${rs}>Name</th>${showClass ? `<th${rs}>Class</th>` : ''}${points.map((p) => `<th${rs}>${esc(p.name)}</th>`).join('')}<th${rs} class="r">Elapsed</th>${secs.map((s) => `<th colspan="${s.last - s.first + 1}" class="sec first last">${lanes ? `Section ${s.number}` : 'Gates'}</th>`).join('')}<th${rs} class="r">Pen</th><th${rs} class="r">Total</th><th${rs} class="r"${showClass ? ' title="Rank in class"' : ''}>Rank</th></tr>`;
+  // The columns a race can't do without are always there, saying so when they aren't set up.
+  const notSet = (name: string) => `<th${rs} class="notset">${name}<a href="#/events/${evId}/setup/points">not set up</a></th>`;
+  const head1 = `<tr><th${rs}>Bib</th><th${rs}>Name</th>${showClass ? `<th${rs}>Class</th>` : ''}${v.start ? '' : notSet('Start')}${points.map((p) => `<th${rs}>${esc(p.name)}</th>`).join('')}${v.finish ? '' : notSet('Finish')}<th${rs} class="r">Elapsed</th>${secs.map((s) => `<th colspan="${s.last - s.first + 1}" class="sec first last">${lanes ? `Section ${s.number}` : 'Gates'}</th>`).join('')}<th${rs} class="r">Pen</th><th${rs} class="r">Total</th><th${rs} class="r"${showClass ? ' title="Rank in class"' : ''}>Rank</th></tr>`;
   const head2 = two ? `<tr class="gn">${secs.map((s) => Array.from({ length: s.last - s.first + 1 }, (_, i) => `<th class="gh${i === 0 ? ' first' : ''}${s.first + i === s.last ? ' last' : ''}">${s.first + i}</th>`).join('')).join('')}</tr>` : '';
   const firsts = new Set(secs.map((s) => s.first)), lasts = new Set(secs.map((s) => s.last));
   const rows = v.runs.map((r) => {
@@ -800,7 +818,7 @@ function table(v: View): string {
     const finished = !!(v.finish && v.time(r.id, v.finish.id)?.time);
     const out = new Set(res?.outstanding ?? []);
     const cls = r.status ? 'out' : started && !finished ? 'on' : '';
-    const cells = points.map((p) => timeCell(v, r, p)).join('');
+    const cells = `${v.start ? '' : `<td class="unset">${esc(r.sched)}</td>`}${points.map((p) => timeCell(v, r, p)).join('')}${v.finish ? '' : '<td class="unset"></td>'}`;
     const el = v.elapsed(r.id);
     const elapsed = r.status ? `<span class="pill ${r.status.toLowerCase()}">${r.status}</span>` : el ? `<span class="num">${esc(el.seconds)}</span>${el.hand ? ' <span class="src" title="A keyed-in time is in it">keyed in</span>' : ''}` : '';
     const gates = set.gates.map((g) => {
@@ -1181,8 +1199,13 @@ async function crewAction(b: HTMLElement) {
 /** Make the run shown live. If clocks disagree, say by how much first: it's a warning, not a block. */
 async function makeLive() {
   const set = viewSet;
+  const none = ev ? noPoint(ev) : [];
   const go = () => act([], (c) => c.setLive(evId, set, ev!.event.liveVersion));
   const apart = () => { const c = ev && checkClocks(raceUploaders(ev) ?? []); return c?.apart && !c.agree ? c.apart : null; };
+  if (none.length) {
+    dialog(`Make ${ev!.sets.find((x) => x.id === set)?.name ?? 'this run'} live without a ${none.join(' or ')}?`, `<p>This race has no ${none.join(' or ')} set up, so its boats can't be timed. Set up the timing points first, under Setup.</p>`, 'Make live anyway', go);
+    return;
+  }
   // They may have just synced them: look again before warning.
   if (apart()) await fetchUploaders();
   const a = apart();
