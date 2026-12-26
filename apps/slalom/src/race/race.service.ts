@@ -9,15 +9,16 @@ import {
   type CreateEventRequest, type CreatePointRequest, type CreateSetRequest, type EntryRow, type EventDetail, type EventSummary, type Gate,
   type RaceListItem, Role, type Run, RunStatus, type RunSet, Sched, type Section, type SlalomClass, type TimingPoint,
 } from '@apturo-timing/slalom-client';
-import { templateFor } from '@apturo-timing/slalom-rules';
+import { fitSections, sectionRanges, templateFor } from '@apturo-timing/slalom-rules';
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { DB, type Db } from '../db/db.module.js';
-import { classes, entries, events, gates, impulses, paddlers, runs, runTimes, sections, sets, timingPoints } from '../db/schema.js';
+import { classes, entries, events, gates, impulses, paddlers, raceDrafts, runs, runTimes, sections, sets, timingPoints } from '../db/schema.js';
 import { LedgerLink } from '../ledger-link.js';
 import { PenaltiesService } from '../penalties/penalties.service.js';
 import { ChangeBus } from '../times/bus.js';
 import { TimesService } from '../times/times.service.js';
+import { endOfDayIn } from '../events/dates.js';
 import { entriesState, toPage } from '../events/pages.js';
 import { cellKey, forceCell, historySeq, record, refuseStale, type Tx, type Who, writeCell } from './cells.js';
 
@@ -164,16 +165,25 @@ export class RaceService {
 
   // ---------- events ----------
 
-  async createEvent(actor: string, req: z.output<typeof CreateEventRequest>): Promise<EventDetail> {
+  /** Make a race with everything asked for, or nothing at all. `owner`: whose unfinished New race it may come from. */
+  async createEvent(actor: string, req: z.output<typeof CreateEventRequest>, owner = actor): Promise<EventDetail> {
     const setup = req.fromConfig ? await this.siteSetup(req.fromConfig) : null;
     const id = await this.db.transaction(async (tx) => {
+      if (req.draftId) {
+        // Pressed twice, or finished on another device: one race, not two.
+        const gone = await tx.delete(raceDrafts).where(and(eq(raceDrafts.id, req.draftId), eq(raceDrafts.ownerId, owner))).returning({ id: raceDrafts.id });
+        if (!gone.length) throw new ConflictException({ message: 'This race has been created or discarded already. Look under Your races.' });
+      }
+      const timeZone = req.timeZone ?? setup?.site.timeZone ?? null;
       const [e] = await tx.insert(events).values({
-        name: req.name, date: req.date ?? null, timeZone: req.timeZone ?? setup?.site.timeZone ?? null, createdBy: actor,
+        name: req.name, date: req.date ?? null, timeZone, createdBy: actor, venue: req.venue ?? '', hideNames: req.hideNames ?? false,
+        entriesCloseAt: req.entriesCloseDay ? endOfDayIn(req.entriesCloseDay, timeZone) : null,
       }).returning();
       const who: Who = { eventId: e!.id, actor, reason: 'created' };
       await record(tx, who, cellKey('event', e!.id), null, { name: req.name }, 1);
       if (req.copyFrom) await this.copySetup(tx, req.copyFrom, e!.id, who);
       if (setup) await this.writeSiteSetup(tx, e!.id, setup, who);
+      await this.fitSetup(tx, e!.id, req, who);
       return e!.id;
     });
     return this.detail(id);
@@ -208,6 +218,40 @@ export class RaceService {
   }
 
   /** Each of the setup's time columns (but ignored ones) becomes a timing point, with its channels in the same order. */
+  /** The classes, number of runs and gates asked for, over whatever was copied. */
+  private async fitSetup(tx: Tx, eventId: string, req: z.output<typeof CreateEventRequest>, who: Who): Promise<void> {
+    if (req.classes) {
+      const want = new Set(req.classes.map((n) => n.toLowerCase()));
+      const have = await tx.select().from(classes).where(eq(classes.eventId, eventId));
+      const extra = have.filter((c) => !want.has(c.name.toLowerCase())).map((c) => c.id);
+      if (extra.length) await tx.delete(classes).where(inArray(classes.id, extra));
+      await this.newClasses(tx, eventId, who.actor, req.classes);
+    }
+    if (req.runs !== undefined) {
+      const have = await this.setsOf(tx, eventId);
+      const extra = have.slice(req.runs).map((s) => s.id);
+      if (extra.length) await tx.delete(sets).where(inArray(sets.id, extra));
+      const last = have.slice(0, req.runs).at(-1);
+      const names = new Set(have.map((s) => s.name.toLowerCase()));
+      for (let i = have.length, k = i + 1; i < req.runs; i++, k++) {
+        while (names.has(`run ${k}`)) k++;
+        const [s] = await tx.insert(sets).values({ eventId, name: `Run ${k}`, position: (have.at(-1)?.position ?? 0) + i - have.length + 1 }).returning();
+        await this.writeCourse(tx, s!.id, { gates: last?.gates ?? [], sections: last?.sections ?? [] });
+      }
+    }
+    if (req.gates !== undefined) {
+      for (const s of await this.setsOf(tx, eventId)) {
+        if (s.gates.length === req.gates) continue;
+        const kinds = new Map(s.gates.map((g) => [g.number, g.kind]));
+        const starts = fitSections(req.gates, s.sections.map((x) => x.first));
+        await this.writeCourse(tx, s.id, {
+          gates: Array.from({ length: req.gates }, (_, i) => ({ number: i + 1, kind: kinds.get(i + 1) ?? 'down' })),
+          sections: sectionRanges(req.gates, starts).map((x, i) => ({ number: i + 1, ...x })),
+        });
+      }
+    }
+  }
+
   private async writeSiteSetup(tx: Tx, eventId: string, s: { site: ReadableSite; config: ReadableSite['configs'][number] }, who: Who): Promise<void> {
     const cols = s.config.columns.filter((c) => c.role !== 'ignored');
     if (cols.length) {

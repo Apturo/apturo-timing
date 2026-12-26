@@ -3,8 +3,8 @@
  * and the finished ones (latest first), with a search. New race and Download a race are at the
  * top, so they stay in reach however many races there are.
  */
-import type { ReadableSite } from '@apturo-timing/ledger-client';
-import { type RaceListItem, SlalomError } from '@apturo-timing/slalom-client';
+import { type RaceDraft, type RaceListItem, SlalomError } from '@apturo-timing/slalom-client';
+import { newRaceSteps } from './newrace.js';
 import { $, app, dateIn, day, days, esc, shell } from './shell.js';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -59,69 +59,68 @@ function row(e: RaceListItem): string {
     <a class="btn" href="${to}" aria-label="Open ${esc(e.name)}">Open</a></li>`;
 }
 
+/** A New race left half way: only its maker sees it. */
+function draftRow(d: RaceDraft): string {
+  const steps = newRaceSteps(), at = Math.min(d.step, steps.length), name = d.answers.name.trim() || 'New race';
+  return `<li class="race">${dayBox(d.answers.date || null)}
+    <div class="grow1"><span class="font-display text-lg font-bold leading-tight">${esc(name)}</span>${d.answers.venue ? `<span class="q">${esc(d.answers.venue)}</span>` : ''}</div>
+    <div class="st"><span class="text-sm font-medium text-amber">Not finished</span><span class="q">Step ${at} of ${steps.length}: ${esc(steps[at - 1]!.toLowerCase())}</span></div>
+    <span class="role"><button class="link-btn" data-discard="${d.id}" aria-label="Discard ${esc(name)}">Discard</button></span>
+    <a class="btn" href="#/new-race/${d.id}/${at}" aria-label="Finish setup: ${esc(name)}">Finish setup</a></li>`;
+}
+
 let tab: 'up' | 'past' = 'up';
 let find = '';
 
 export async function racesPage(): Promise<void> {
   const at = location.hash;
-  let list: RaceListItem[] = [];
-  try { list = await shell.api().events(); } catch (e) { if (shell.signedOut(e)) return; shell.note(shell.errText(e), true); }
+  let list: RaceListItem[] = [], drafts: RaceDraft[] = [];
+  try { [list, drafts] = await Promise.all([shell.api().events(), shell.api().raceDrafts()]); } catch (e) { if (shell.signedOut(e)) return; shell.note(shell.errText(e), true); }
   if (location.hash !== at) return; // Already gone on to another page.
   const up = list.filter((e) => !finished(e)).sort((a, b) => Number(!!b.liveSetId) - Number(!!a.liveSetId) || (a.date ?? '9999').localeCompare(b.date ?? '9999') || a.name.localeCompare(b.name));
   const past = list.filter(finished).sort((a, b) => b.date!.localeCompare(a.date!));
   const next = up[0] && (up[0].date || up[0].liveSetId) ? up[0] : null;
   app().innerHTML = shell.page(`<div class="flex max-w-[1040px] flex-col gap-6">
     <div class="flex flex-wrap items-center gap-3"><h1 class="m-0 w-full flex-auto font-display text-[32px] font-bold leading-tight sm:w-auto">Your races</h1>
-      <button id="dlB" class="flex-auto sm:flex-none">Download a race…</button><button id="newB" class="on flex-auto sm:flex-none">New race</button></div>
+      <button id="dlB" class="flex-auto sm:flex-none">Download a race…</button><a href="#/new-race" class="btn on flex-auto justify-center sm:flex-none">New race</a></div>
     ${next ? nextCard(next) : ''}
-    ${list.length ? `<section aria-label="All your races" class="flex flex-col gap-3">
+    ${list.length || drafts.length ? `<section aria-label="All your races" class="flex flex-col gap-3">
       <div class="flex flex-wrap items-center justify-between gap-3"><div class="pickone" role="group" aria-label="Show"><button data-tab="up"></button><button data-tab="past"></button></div>
         <input id="findI" type="search" class="find" aria-label="Find a race" placeholder="Find a race" value="${esc(find)}" autocomplete="off"></div>
       <div id="raceRows" aria-live="polite"></div></section>`
     : `<p class="q">${shell.mode() === 'network' ? 'You\'re not on any races yet. Make one with New race, or open the officials\' link a race\'s lead sends you.' : 'No races yet. Make your first with New race.'}</p>`}
   </div>`, true);
-  $('newB').onclick = () => void newRace(list);
   $('dlB').onclick = download;
-  if (!list.length) return;
+  if (!list.length && !drafts.length) return;
   const draw = () => {
     const q = find.trim().toLowerCase();
     const hit = (l: RaceListItem[]) => l.filter((e) => `${e.name} ${e.venue} ${e.siteName ?? ''}`.toLowerCase().includes(q));
     // The next race has its card; a search looks at that one too.
-    const lists = { up: hit(q ? up : up.filter((e) => e !== next)), past: hit(past) };
+    const open = [
+      ...hit(q ? up : up.filter((e) => e !== next)).map((e) => ({ date: e.liveSetId ? '' : e.date ?? '9999', html: row(e) })),
+      ...drafts.filter((d) => `${d.answers.name || 'New race'} ${d.answers.venue}`.toLowerCase().includes(q)).map((d) => ({ date: d.answers.date || '9999', html: draftRow(d) })),
+    ].sort((a, b) => a.date.localeCompare(b.date));
+    const lists = { up: open.map((x) => x.html), past: hit(past).map(row) };
     for (const b of app().querySelectorAll<HTMLButtonElement>('[data-tab]')) {
       const k = b.dataset.tab as 'up' | 'past';
       b.textContent = `${k === 'up' ? 'Coming up' : 'Finished'} (${lists[k].length})`;
       b.setAttribute('aria-pressed', String(k === tab));
     }
     const shown = lists[tab];
-    $('raceRows').innerHTML = shown.length ? `<ul class="races">${shown.map(row).join('')}</ul>`
+    $('raceRows').innerHTML = shown.length ? `<ul class="races">${shown.join('')}</ul>`
       : `<p class="q panel">${q ? `No races match “${esc(find.trim())}”.` : tab === 'up' ? `No ${next ? 'other ' : ''}races coming up.` : 'No finished races yet.'}</p>`;
+  };
+  $('raceRows').onclick = (e) => {
+    const d = drafts.find((x) => x.id === (e.target as HTMLElement).closest<HTMLElement>('[data-discard]')?.dataset.discard);
+    if (!d) return;
+    shell.dialog(`Discard ${d.answers.name.trim() || 'this unfinished race'}?`, '<p>It hasn\'t been created, so only your answers so far are deleted.</p>', 'Discard', async () => {
+      try { await shell.api().removeRaceDraft(d.id); } catch (x) { if (!shell.signedOut(x)) shell.note(shell.errText(x), true); return false; }
+      void racesPage();
+    });
   };
   for (const b of app().querySelectorAll<HTMLButtonElement>('[data-tab]')) b.onclick = () => { tab = b.dataset.tab as 'up' | 'past'; draw(); };
   $<HTMLInputElement>('findI').oninput = (e) => { find = (e.target as HTMLInputElement).value; draw(); };
   draw();
-}
-
-/** A new race: its name and date, and where its timing comes from. */
-async function newRace(list: RaceListItem[]): Promise<void> {
-  const setups = (await shell.sites()).filter((s: ReadableSite) => s.configs.length);
-  shell.dialog('New race', `<div class="flex flex-wrap gap-3"><label class="f grow">Name<input name="name" required maxlength="80" placeholder="Mangahao club race"></label><label class="f">Date<input name="date" type="date"></label></div>
-    <label class="f">Timing<select name="from">
-      ${setups.map((s) => `<optgroup label="${esc(s.name)}">${s.configs.map((c) => `<option value="cfg|${s.id}|${c.id}">${esc(s.name)} · ${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}
-      ${list.length ? `<optgroup label="Like an earlier race">${list.map((e) => `<option value="ev|${e.id}">${esc(e.name)}${e.date ? ` · ${esc(day(e.date))}` : ''}</option>`).join('')}</optgroup>` : ''}
-      <option value="">Set up the timing by hand</option></select></label>
-    <p class="q">${setups.length ? 'A site\'s setup brings the start, splits and finish with their uploaders and channels, as saved under Sites. ' : ''}${list.length ? 'An earlier race brings its timing points, classes and runs with their courses, never start lists or times. ' : ''}${setups.length ? '' : 'Sites with a saved setup appear here (make them under Sites, or save one from a race\'s Setup), so you don\'t have to set the uploaders up each time.'}</p>`, 'Create', async (f) => {
-    const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
-    if (!v('name')) return false;
-    const [kind, a, b] = v('from').split('|');
-    try {
-      const d = await shell.api().createEvent({
-        name: v('name'), date: v('date') || undefined,
-        ...(kind === 'ev' ? { copyFrom: a } : {}), ...(kind === 'cfg' ? { fromConfig: { siteId: a!, configId: b! } } : {}),
-      });
-      location.hash = `#/events/${d.event.id}/setup`;
-    } catch (e) { if (!shell.signedOut(e)) shell.note(shell.errText(e), true); return false; }
-  });
 }
 
 /** A race with online entries, timed on this computer: its lead's download link brings it here. */

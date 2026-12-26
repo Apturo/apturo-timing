@@ -244,8 +244,49 @@ export const CreateEventRequest = z.object({
   copyFrom: z.uuid().optional(),
   /** Or take the timing points from a site's setup in the ledger (and the site's time zone). */
   fromConfig: ConfigRef.optional(),
+  venue: z.string().trim().max(120).optional(),
+  /**
+   * Its classes, by name: ready-made ones get their rules, and with copyFrom only the copied
+   * race's classes named here come across. Left out: the copied race's, or none.
+   */
+  classes: z.array(z.string().trim().min(1).max(24)).max(60).optional(),
+  /** How many runs to make (Run 1, Run 2…); with copyFrom, its first ones and then more like its last. */
+  runs: z.int().min(0).max(10).optional(),
+  /** Gates on each run's course; with copyFrom, left out keeps each run's own course. */
+  gates: z.int().min(0).max(40).optional(),
+  /** Paddlers enter online until the end of this day where it's held (from when the event page is published). */
+  entriesCloseDay: z.iso.date().optional(),
+  hideNames: z.boolean().optional(),
+  /** The unfinished New race this came from: deleted with it, and refused if it's gone (already made). */
+  draftId: z.uuid().optional(),
 }).refine((r) => !(r.copyFrom && r.fromConfig), { message: 'Copy another race or use a site\'s setup, not both', path: ['fromConfig'] });
 export type CreateEventRequest = z.input<typeof CreateEventRequest>;
+
+/** The New race wizard's answers so far. Nothing is checked until the race is made. */
+export const RaceAnswers = z.object({
+  name: z.string().max(80).default(''),
+  date: z.union([z.literal(''), z.iso.date()]).default(''),
+  venue: z.string().max(120).default(''),
+  /** A site's setup, an earlier race to copy, or later; null: not chosen yet. */
+  timing: z.union([
+    z.object({ kind: z.literal('site'), siteId: z.uuid(), configId: z.uuid() }),
+    z.object({ kind: z.literal('copy'), eventId: z.uuid().nullable() }),
+    z.object({ kind: z.literal('later') }),
+  ]).nullable().default(null),
+  /** Null: as suggested (the usual classes and runs, or the copied race's). */
+  classes: z.array(z.string().max(24)).max(60).nullable().default(null),
+  runs: z.int().min(1).max(10).nullable().default(null),
+  gates: z.int().min(1).max(40).nullable().default(null),
+  entries: z.enum(['online', 'lead']).default('online'),
+  /** Null: the suggested day. */
+  closeDay: z.union([z.literal(''), z.iso.date()]).nullable().default(null),
+  hideNames: z.boolean().default(false),
+});
+export type RaceAnswers = z.infer<typeof RaceAnswers>;
+export const RaceDraftRequest = z.object({ step: z.int().min(1).max(5), answers: RaceAnswers });
+export type RaceDraftRequest = z.input<typeof RaceDraftRequest>;
+export const RaceDraft = z.object({ id: z.string(), step: z.int(), answers: RaceAnswers, updatedAt: z.string() });
+export type RaceDraft = z.infer<typeof RaceDraft>;
 
 /** Change one cell: which field, the new value, and the version you saw. */
 export const CellChange = z.object({ field: z.string().min(1).max(20), value: z.unknown(), version: Version });
