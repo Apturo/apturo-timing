@@ -396,3 +396,35 @@ export const DownloadResult = z.object({
   added: z.int(), withdrawn: z.int(), startList: z.boolean(),
 });
 export type DownloadResult = z.infer<typeof DownloadResult>;
+
+const BoardClassView = z.object({
+  classId: z.string().nullable(),
+  boats: z.array(z.object({
+    runId: z.string(), bib: z.string(), /** Null when the event hides names. */ name: z.string().nullable(), club: z.string(), sched: z.string(),
+    state: z.enum(['wait', 'course', 'time', 'DNF', 'DSQ', 'DNS']),
+    /** When they started, on the app's clock (ms), for the running time; null if it isn't known. */
+    startedAt: z.number().nullable(),
+    elapsed: z.string().nullable(), total: z.string().nullable(), pen: z.int(),
+    marks: z.array(z.object({ gate: z.int(), value: z.int() })), open: z.array(z.int()),
+    splits: z.array(z.object({ time: z.string(), gap: z.string().nullable() }).nullable()),
+    toLead: z.string().nullable(), leads: z.boolean(),
+  })),
+  rows: z.array(z.object({
+    runId: z.string(), bib: z.string(), name: z.string().nullable(), club: z.string(),
+    rank: z.int().nullable(), result: z.string().nullable(), state: ResultState, behind: z.string().nullable(), pen: z.int(),
+  })),
+});
+/** What the live board's stream sends: everything at first, then only the classes that changed. */
+export const PublicBoard = z.object({
+  /** The app's clock, ms. */
+  now: z.number(),
+  /** Timed on a laptop: there's nothing live here. */
+  laptop: z.boolean(),
+  run: z.object({ id: z.string(), name: z.string(), live: z.boolean() }).nullable(),
+  how: z.enum(['run', 'best', 'sum', 'staged']), gates: z.int(), splits: z.array(z.string()),
+  /** Every class in the run, in order; `classes` has those that changed. */
+  order: z.array(z.string().nullable()),
+  classes: z.array(BoardClassView),
+});
+export type PublicBoard = z.infer<typeof PublicBoard>;
+export type BoardClassView = z.infer<typeof BoardClassView>;

@@ -145,3 +145,4 @@ export * from './racetypes.js';
 export * from './results.js';
 export * from './promotion.js';
 export * from './startlist.js';
+export * from './board.js';

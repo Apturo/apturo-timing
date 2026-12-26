@@ -8,6 +8,7 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/bricolage-grotesque";
 @import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource-variable/sofia-sans-extra-condensed";
 @source "./";
 @source "../../../packages/uploader-pages/src";
 @source "../index.html";
@@ -609,3 +610,43 @@ ol.entered li { break-inside: avoid; }
 .thlist li { display: grid; grid-template-columns: 68px 36px minmax(0, 1fr) auto; gap: 8px; padding: 8px 0; border-top: 1px solid var(--ap-line-100); font-size: 14px; }
 @media (max-width: 960px) { .thru { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 560px) { .thcard li { grid-template-columns: 24px minmax(0, 1fr) auto 84px; } .thcard li .bib { display: none; } }
+
+/*
+ * The live board: its own look, the same in light and dark, for phones in the sun and big screens.
+ * A river-dark ground, pale slabs for places, and yellow for whoever leads. The stripes are a gate pole's.
+ */
+.lb { --river: #062b36; --deep: #041e27; --pool: #0c3d4a; --foam: #f3faf8; --mist: #a5cbcc; --sun: #ffcf33; --red: #e8392f; --green: #23b26b;
+  min-height: 100vh; background: var(--river); color: var(--foam); font: 400 15px/1.45 var(--font-sans); }
+.lb .lbd { font-family: "Sofia Sans Extra Condensed Variable", "Arial Narrow", sans-serif; font-weight: 800; font-variant-numeric: tabular-nums; line-height: .92; }
+.lb .lbmain { max-width: 1320px; box-sizing: border-box; margin: 0 auto; padding: 20px clamp(14px, 3vw, 36px) 40px; display: flex; flex-direction: column; gap: 20px; }
+.lbhead { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; } .lbhead h1 { margin: 0; font-size: clamp(40px, 5vw, 60px); overflow-wrap: anywhere; }
+.lb p { margin: 0; } .lb .lbsub { color: var(--mist); } .lbhead .lbsub { margin-top: 6px; } .lbsay { font-size: 18px; font-weight: 600; max-width: 44ch; }
+.lblive { margin-left: 12px; padding: 2px 8px; border-radius: 4px; background: var(--red); color: #fff; font-weight: 700; font-size: 13px; }
+.lbtabs { display: flex; gap: 8px; max-width: 100%; overflow-x: auto; padding: 3px; margin: -3px; }
+.lb .lbtabs button { flex: none; min-height: 48px; padding: 0 18px; border: 0; border-radius: 6px; background: var(--pool); color: var(--foam); font: 600 15px var(--font-sans); white-space: nowrap; gap: 5px; }
+.lb .lbtabs button span { font-weight: 400; } .lb .lbtabs button[aria-pressed=true] { background: var(--foam); color: var(--river); } .lb .lbtabs .lbfollow { background: transparent; box-shadow: inset 0 0 0 2px var(--sun); }
+.lb button:focus-visible, .lb a:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+.lbbody { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px; align-items: start; } .lbbody.one { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+#lbCourse { display: flex; flex-direction: column; gap: 12px; } #lbCourse:empty { display: none; }
+.lbhero { background: var(--deep); border-radius: 10px; padding: 24px; } .lbname { font-size: 44px; overflow-wrap: anywhere; } .lb .lbclock { font-size: 148px; }
+.lbtime { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 14px 0 12px; }
+.lbpen { text-align: right; color: var(--mist); padding-bottom: 8px; } .lbpen .lbd { display: block; font-size: 52px; } .lbpen.p2, .lbpen.p2 .lbd { color: var(--sun); } .lbpen.p50, .lbpen.p50 .lbd { color: #ff8a80; }
+.lbbar { height: 14px; border-radius: 3px; overflow: hidden; background: var(--pool); margin-bottom: 8px; } .lbbar > div { height: 100%; background: repeating-linear-gradient(90deg, var(--foam) 0 18px, var(--green) 18px 36px); } .lbbar > .late { background: repeating-linear-gradient(90deg, var(--foam) 0 18px, var(--red) 18px 36px); }
+.lbsplits { list-style: none; margin: 16px 0 0; padding: 0; } .lbsplits li { display: grid; grid-template-columns: minmax(0, 1fr) auto 104px; gap: 14px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--pool); } .lbsplits .lbd { font-size: 28px; }
+.lbgap { font-weight: 700; white-space: nowrap; color: var(--foam); } .lbsplits .lbgap { text-align: right; font-size: 17px; font-variant-numeric: tabular-nums; } .lbgap.fast { color: #5fe0a0; } .lbgap.slow { color: #ff9d94; }
+.lbgates { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 12px 14px; margin-top: 18px; text-align: center; font-size: 12px; color: var(--mist); }
+.lbpole { height: 28px; box-sizing: border-box; display: grid; place-items: center; border: solid #2d5f6b; border-width: 0 4px; font-weight: 700; font-size: 13px; } .lbpole.g0 { border-color: var(--foam); } .lbpole.g2 { border-color: var(--sun); color: var(--sun); } .lbpole.g50 { border-color: var(--red); color: #ff8a80; }
+.lbdone { background: var(--foam); color: var(--river); } .lbdone.first { background: var(--sun); } .lb .lbdone .lbclock { margin: 10px 0 6px; }
+.lbsmall { padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; } .lbsmall .lbsub { font-size: 13px; } .lbright { flex: none; display: flex; align-items: baseline; gap: 14px; } .lbright .lbpen { font-size: 26px; padding: 0; } .lbclock2 { font-size: 44px; }
+.lbnm { display: block; font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lbsoon { padding: clamp(24px, 5vw, 56px); } .lbsoon > .lbd { font-size: clamp(72px, 13vw, 168px); } .lbstripe { height: 14px; border-radius: 3px; margin: 22px 0 18px; background: repeating-linear-gradient(90deg, var(--foam) 0 18px, var(--green) 18px 36px); }
+.lbrows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lbrows li { min-height: 72px; box-sizing: border-box; display: grid; grid-template-columns: 56px minmax(0, 1fr) 62px 128px 84px; gap: 12px; align-items: center; padding: 6px 18px; border-radius: 6px; background: var(--foam); color: var(--river); }
+.lbrows li.first { background: var(--sun); } .lbrows li.new { box-shadow: inset 0 0 0 4px var(--green); }
+.lbrows small { font-size: 13px; color: #48656b; } .lbrows li.first small { color: #4a4318; } .lbrows .pn small { display: block; } .lbrows .rk { font-size: 50px; } .lbrows .tt { font-size: 36px; text-align: right; } .lbrows .pn, .lbrows .gp { text-align: right; } .lbrows .sm { display: none; }
+.lbnext h2 { margin: 18px 0 8px; font-size: 30px; } .lbnext ul { list-style: none; margin: 0; padding: 0; } .lbnext li { display: flex; gap: 16px; padding: 11px 0; border-top: 1px solid var(--pool); } .lbnext li .lbd { width: 58px; font-size: 24px; color: var(--mist); } .lbnext li span span { color: var(--mist); }
+.lb .lbfoot a { color: var(--mist) !important; display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; }
+@media (max-width: 860px) {
+  .lbbody { grid-template-columns: minmax(0, 1fr); gap: 22px; } .lbhero { padding: 18px; } .lb .lbclock { font-size: 112px; } .lbname { font-size: 36px; }
+  .lbrows li { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; padding: 6px 14px; } .lbrows .pn, .lbrows .gp { display: none; } .lbrows .sm { display: inline; } .lbrows .rk { font-size: 44px; } .lbrows .tt { font-size: 34px; }
+}

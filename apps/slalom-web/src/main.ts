@@ -24,6 +24,7 @@ import { racesPage } from './races.js';
 import { leavePublicResults, leaveResults, resultsPage } from './results.js';
 import { returnToPlace, signInHere } from './place.js';
 import { leavePromote, promotePage } from './promote.js';
+import { leaveLive, livePage } from './live.js';
 import { closeMenu, countHtml, navHtml, publicFrame } from './nav.js';
 import { initUploaders } from './uploaders.js';
 import { askDelete, day, shell, type RaceTab } from './shell.js';
@@ -193,6 +194,7 @@ function route() {
   es?.close(); es = null;
   leaveResults();
   leavePromote();
+  leaveLive();
   leavePublicResults();
   // Nothing of a race is open unless the page below opens it (Undo and its keys follow ev).
   ev = null; evId = '';
@@ -205,6 +207,8 @@ function route() {
     else location.replace(`#/e/${enter[1]}`);
     return;
   }
+  const lv = /^#\/e\/([A-Za-z0-9-]{1,80})\/live$/.exec(h);
+  if (lv) { void livePage(lv[1]!); return; }
   const pub = /^#\/e\/([A-Za-z0-9-]{1,80})$/.exec(h);
   if (pub) { void eventPage(pub[1]!.toLowerCase()); return; }
   if (h === '#/privacy') { void privacyPage(publicPage); return; }
