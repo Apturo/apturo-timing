@@ -7,7 +7,7 @@
  */
 import { assistantsPage } from './assistants.js';
 import './style.css';
-import { checkClocks, clockSecs, clockWords, type FiredResponse, type ReadableSite, type ReadableUploader, type UploaderChannels } from '@apturo-timing/ledger-client';
+import { checkClocks, clockSecs, clockWords, looksMistyped, typedChannel, type FiredResponse, type ReadableSite, type ReadableUploader, type UploaderChannels } from '@apturo-timing/ledger-client';
 import { comesLater, fitSections, MAX_SECTIONS, moveGate, sectionOf, sectionRanges, splitCourse } from '@apturo-timing/slalom-rules';
 import {
   type EventDetail, type EventPeople, type EventSummary, type GateResult, type Me, type Marker, type PenaltyMark, type PenaltyValue, type RecoverList, type Run,
@@ -308,10 +308,24 @@ function setupGaps(d: EventDetail): TimingProblem[] {
     return [{ key: `none:${none}`, bad, setup: true, short: none.length === 2 ? 'Timing not set up' : `No ${none[0]} set up`,
       html: `<b>${none.length === 2 ? 'Timing isn\'t set up for this race.' : `This race has no ${none[0]} set up.`}</b> ${none.length === 2 ? 'It needs a start and a finish' : `It needs a ${none[0]}`} before any run can be timed.` }];
   }
+  const typo = d.points.flatMap((p) => p.channels.filter((c) => looksMistyped(c.channel)).map((c) => ({ p, c })))[0];
+  if (typo) {
+    const right = typedChannel(typo.c.channel);
+    return [{ key: `typo:${typo.p.id}`, bad, setup: true, short: `Check ${typo.p.name}'s channel`,
+      html: `<b>${esc(typo.p.name)}'s channel has a letter O in it.</b> It's probably meant to be ${esc(right)}, with a zero. Edit ${esc(typo.p.name)}, take it off and choose ${esc(right)}.` }];
+  }
   const bare = d.points.filter((p) => p.role !== 'split' && !p.channels.length).map((p) => p.name);
   if (!bare.length) return [];
   return [{ key: `bare:${bare}`, bad, setup: true, short: `${bare.join(' and ')} not connected`,
     html: `<b>${esc(bare.join(' and '))} ${bare.length === 1 ? 'has' : 'have'} no uploader.</b> Times there have to be keyed in until ${bare.length === 1 ? 'it has' : 'they have'} one.` }];
+}
+
+/** Whether the race is being timed: a run is live, or it's race day where it's held. Until then its uploaders can be off. */
+function racing(d: EventDetail): boolean {
+  if (d.event.liveSetId) return true;
+  if (!d.event.date) return false;
+  const today = new Date().toLocaleDateString('en-CA', d.event.timeZone ? { timeZone: d.event.timeZone } : {});
+  return today >= d.event.date && today <= (d.page?.endDate ?? d.event.date);
 }
 
 /** What's wrong with the race's timing, worst first: not set up, the ledger out of reach, uploaders it uses offline or without their device, clocks that disagree. */
@@ -322,13 +336,13 @@ function timingProblems(d: EventDetail): TimingProblem[] {
   const ups = raceUploaders(d) ?? [];
   const out: TimingProblem[] = gaps;
   const names = (l: ReadableUploader[]) => l.map((u) => u.name).join(', ');
-  const off = ups.filter((u) => !u.online);
+  const off = racing(d) ? ups.filter((u) => !u.online) : [];
   if (off.length) {
     const one = off.length === 1;
     out.push({ key: `off:${names(off)}`, short: one ? `${off[0]!.name} offline` : `${off.length} uploaders offline`,
       html: `<b>${esc(names(off))} ${one ? 'is' : 'are'} offline.</b> New times from ${one ? 'it' : 'them'} won't show here until ${one ? 'it\'s' : 'they\'re'} back.` });
   }
-  for (const u of ups.filter((x) => x.online && x.deviceConnected === false)) {
+  for (const u of ups.filter((x) => racing(d) && x.online && x.deviceConnected === false)) {
     out.push({ key: `device:${u.id}`, short: `${u.name} can't reach its device`, html: `<b>${esc(u.name)} can't reach its device.</b> Check the device is on and connected.` });
   }
   const c = checkClocks(ups);
@@ -340,12 +354,14 @@ function timingProblems(d: EventDetail): TimingProblem[] {
 }
 
 /** The race bar's timing status: what's wrong, or that it's all working. */
-function timingState(d: EventDetail): { tone: 'ok' | 'warn' | 'bad'; text: string; title: string } | null {
+function timingState(d: EventDetail): { tone: 'ok' | 'idle' | 'warn' | 'bad'; text: string; title: string } | null {
   const led = info?.ledger;
   if (!led) return null;
   const p = timingProblems(d);
   if (p.length) return { tone: p[0]!.bad ? 'bad' : 'warn', text: p[0]!.short + (p.length > 1 ? ` (and ${p.length - 1} more)` : ''), title: p[0]!.bad && !p[0]!.setup ? led.problem ?? led.url : p.map((x) => x.short).join('; ') };
   const ups = raceUploaders(d);
+  const on = ups?.filter((u) => u.online).length ?? 0;
+  if (ups && on < ups.length) return { tone: 'idle', text: ups.length === 1 ? `${ups[0]!.name} is off` : `${on} of ${ups.length} uploaders on`, title: 'They need to be on by race day' };
   if (ups?.length) return { tone: 'ok', text: ups.length === 1 ? `${ups[0]!.name} online` : 'Uploaders online', title: `Ledger connected: ${led.url}` };
   return { tone: 'ok', text: 'Ledger connected', title: led.url };
 }
@@ -1307,13 +1323,13 @@ function startAdd(role: PointRole) {
 function arm() { armedUntil = Date.now() + LISTEN_MS; }
 const armed = () => !!td && Date.now() < armedUntil;
 
-/** The uploaders shown as cards (and listened to): this race's, yours, the site's, found ones; in local mode, any online. */
+/** The uploaders shown as cards (and listened to): this race's and found ones, then those that are on: yours, the site's, or in local mode any. The rest are under Find another uploader. */
 function cardUploaders(): ReadableUploader[] {
   const all = uploaders ?? [];
   const inRace = new Set((ev?.points ?? []).flatMap((p) => p.channels.map((c) => c.uploaderId)));
   for (const c of td?.channels ?? []) inRace.add(c.uploaderId);
   const siteId = ev?.event.siteId;
-  const show = all.filter((u) => u.kind !== 'manual' && (inRace.has(u.id) || u.yours || extraUps.has(u.id) || (siteId && u.siteIds.includes(siteId)) || (mode !== 'network' && u.online)));
+  const show = all.filter((u) => u.kind !== 'manual' && (inRace.has(u.id) || extraUps.has(u.id) || (u.online && (u.yours || mode !== 'network' || (siteId && u.siteIds.includes(siteId))))));
   const rank = (u: ReadableUploader) => (inRace.has(u.id) ? 0 : u.yours ? 1 : extraUps.has(u.id) ? 2 : 3);
   return show.sort((a, b) => rank(a) - rank(b) || natural(a.name, b.name));
 }
@@ -1520,7 +1536,7 @@ function cards(adding: boolean): string {
     return `<div class="panel flex flex-col gap-3"><div class="flex items-center justify-between gap-2"><b class="truncate" title="${esc(u.device ?? '')}">${esc(u.name)}</b><span class="flex items-center gap-2 text-sm ${u.online ? 'text-success' : 'text-subtle'}"><span class="dot" style="background:${u.online ? 'var(--ap-success)' : 'var(--ap-ink-subtle)'}"></span>${u.online ? 'Online' : 'Offline'}</span></div>
       ${u.online && u.deviceConnected === false ? '<p class="text-sm text-amber">Can\'t reach its device. Check it\'s on and connected.</p>' : u.online && u.clockOffsetMs !== null ? `<p class="q">Clock ${clockWords(u.clockOffsetMs)}</p>` : ''}
       ${chs.length ? '' : '<p class="q">No channels sent yet. Make it fire, or type one.</p>'}
-      <div class="grid grid-cols-3 gap-2">${chs.map((ch) => cell(u, ch)).join('')}${other}</div></div>`;
+      <div class="grid grid-cols-3 gap-2">${chs.map((ch) => cell(u, ch)).join('')}${other}</div>${!td && ev?.points.some((p) => p.channels.some((c) => c.uploaderId === u.id)) ? `<button type="button" class="w-full" data-td-drop="${u.id}">Remove from this race</button>` : ''}</div>`;
   };
   const f = findText.trim().toLowerCase();
   const shown = new Set(ups.map((u) => u.id));
@@ -1557,6 +1573,22 @@ async function saveDraft() {
     if (moveTo !== null) await c.changePoint(p.id, { field: 'position', value: moveTo, version: v });
   }, `${name} saved.`);
   if (ok) { td = null; armedUntil = 0; render(); }
+}
+
+/** Take an uploader off every timing point of the race. The race keeps its timing points and the times already on it. */
+function dropUploader(id: string) {
+  const used = (ev?.points ?? []).filter((p) => p.channels.some((c) => c.uploaderId === id));
+  if (!used.length) return;
+  const list = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
+  const bare = used.filter((p) => p.channels.every((c) => c.uploaderId === id)).map((p) => p.name);
+  const name = upName(id);
+  dialog(`Remove ${name} from this race?`, `<p>${esc(name)} is used for ${esc(list(used.map((p) => p.name)))}. New times from it won't go on this race's boats. Times already there stay.</p>
+    ${bare.length ? `<p><b>${esc(list(bare))} will have no uploader</b> until you choose another.</p>` : ''}`, 'Remove from this race', async () => {
+    const ok = await act([], async (c) => {
+      for (const p of used) await c.changePoint(p.id, { field: 'channels', value: p.channels.filter((x) => x.uploaderId !== id), version: p.version });
+    }, `${name} removed from this race.${bare.length ? ` Choose another uploader for ${list(bare)}.` : ''}`);
+    if (ok) { extraUps.delete(id); render(); }
+  });
 }
 
 /** Clicks in the timing section. True if it was one. */
@@ -1608,6 +1640,7 @@ function timingClick(btn: HTMLElement): boolean {
     const position = b ? (a.position + b.position) / 2 : a.position + Number(d.tdMove);
     void act([], (c) => c.changePoint(p.id, { field: 'position', value: position, version: p.version }), `${p.name} moved ${Number(d.tdMove) < 0 ? 'earlier' : 'later'}.`).then(() => renderTiming());
     return true;
+  } else if (d.tdDrop) { dropUploader(d.tdDrop); return true;
   } else if (btn.hasAttribute('data-td-remove')) {
     const p = td?.pointId ? ev?.points.find((x) => x.id === td!.pointId) : undefined;
     if (p) void act([], (c) => c.removePoint(p.id, p.version), `${p.name} removed.`).then((ok) => { if (ok) { td = null; render(); } });
@@ -1648,7 +1681,7 @@ function timingInput(t: HTMLInputElement): boolean {
 function timingSubmit(f: HTMLFormElement): boolean {
   if (f.id === 'tdF') { void saveDraft(); return true; }
   if (f.dataset.tdOther) {
-    const ch = ($('tdOther') as HTMLInputElement).value.trim().toUpperCase();
+    const ch = typedChannel(($('tdOther') as HTMLInputElement).value);
     const uploaderId = f.dataset.tdOther;
     otherFor = null;
     if (ch && /^[A-Z0-9_-]{1,8}$/.test(ch)) {

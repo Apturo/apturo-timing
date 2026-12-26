@@ -4,7 +4,7 @@
  * giving what differs in the context. The ledger calls a saved setup a configuration and its time
  * columns columns; the slalom app says setup and timing point, as everywhere else in it.
  */
-import type { LedgerClient, UploaderWithKeys } from '@apturo-timing/ledger-client';
+import { type LedgerClient, typedChannel, type UploaderWithKeys } from '@apturo-timing/ledger-client';
 import type { Column, ConfigContent, ConsoleClient, CreateConfigRequest, Role, SiteConfig, SiteDetail, SiteSummary } from '@apturo-timing/race-sheet';
 import { ago, likelyFirst, type LiveOn, plural, statusHtml } from './status.js';
 
@@ -322,8 +322,7 @@ export function initSitePages(ctx: SitePagesContext) {
       case 'chRm': d.columns[i]!.channels.splice(Number(t.dataset.j), 1); break;
       case 'chAdd': {
         const up = $<HTMLSelectElement>(`[data-ch-up="${i}"]`).value;
-        const raw = $<HTMLInputElement>(`[data-ch-name="${i}"]`).value.trim();
-        const ch = /^\d+$/.test(raw) ? `C${raw}` : raw.toUpperCase();
+        const ch = typedChannel($<HTMLInputElement>(`[data-ch-name="${i}"]`).value);
         if (!/^[A-Za-z0-9_-]{1,16}$/.test(ch)) { toast('A channel is letters and digits, e.g. C0'); return; }
         if (d.columns.some((c) => c.channels.some((h) => h.uploaderId === up && h.channel === ch))) { toast(`${upName(up)} ${ch} is already in a ${W.point}`); return; }
         d.columns[i]!.channels.push({ uploaderId: up, channel: ch });
