@@ -159,7 +159,7 @@ The image has the run sheet page in it (`SLALOM_WEB_DIR=/app/web`). Apturo's hos
 | `GET /health` | `{ ok: true }` when the database answers |
 | `GET /v1/info` | `{ app, mode, release, serverTime, ledger: { url, reachable, canRead, mode, release, problem }, activity }`. `problem` says in plain words what's wrong with the ledger link (can't reach it, needs a key, key revoked); a ledger that doesn't answer is asked to wake (Apturo's sleeps when idle). `activity` is the same as the ledger's (`upSeconds`, `sinceImpulseSeconds` for impulses this app's events use, `sincePersonSeconds`, `liveSets`), for hosting that stops the app when it's idle. Requests with `x-apturo-background: 1`, live streams and `/v1/info` don't count as a person |
 | `POST /v1/wake` | `{ awake: true }`. Hosting that stops the app when it's idle answers this address itself, and starts it |
-| `GET /v1/events` | Events, newest first |
+| `GET /v1/events` | Events, newest first, each with its venue, runs, boats and how its entries are |
 | `POST /v1/events` | `{ name, date?, timeZone?, copyFrom?, fromConfig?: { siteId, configId } }`. `copyFrom` copies another event's timing points, classes and sets (with courses), never runs. `fromConfig` takes the timing points from a site's setup in the ledger (each column but ignored ones, channels in the same order), and the site's time zone; the event remembers the site and the setup's version. Not both |
 | `POST /v1/events/:id/points/from-config` | `{ siteId, configId }`: the same, for a race that has no timing points yet (409 otherwise) |
 | `GET /v1/events/:id` | Everything for the run sheet: `{ event, points, classes, sets (with gates and sections), runs (each set in start order), historySeq }` |

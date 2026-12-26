@@ -18,6 +18,7 @@ import { paddlersPage } from './paddlers.js';
 import { startListPage } from './startlist.js';
 import { fixPrivacyLinks, privacyPage } from './privacy.js';
 import { eventPage, eventsList, previewPage } from './public.js';
+import { racesPage } from './races.js';
 import { returnToPlace, signInHere } from './place.js';
 import { closeMenu, countHtml, navHtml } from './nav.js';
 import { initUploaders } from './uploaders.js';
@@ -145,6 +146,7 @@ queueMicrotask(() => void start());
 async function start() {
   Object.assign(shell, {
     api, page, racePage, note, errText, signedOut, dialog, menu: menuAt, route, mode: () => mode, person: () => person,
+    sites: async () => { if (sites === null) await loadSites(false); return sites ?? []; },
   } satisfies typeof shell);
   await loadInfo();
   try {
@@ -211,7 +213,7 @@ function route() {
   if (sl) { void startListPage(sl[1]!); return; }
   if (race) { setupPart = part; void openEvent(race[1]!, race[4] ?? null, race[2] === 'setup'); }
   else if (/^#\/events\/[0-9a-f-]{36}/.test(h)) location.replace(`#/events/${h.slice(9, 45)}`);
-  else void eventsPage();
+  else void racesPage();
 }
 
 // ---------- the page frame: the app's nav at the side (as the ledger's), and a race's bar on top ----------
@@ -426,66 +428,6 @@ document.addEventListener('click', (e) => {
     signInHere();
   }
 });
-
-// ---------- the races list ----------
-
-async function eventsPage() {
-  const at = location.hash;
-  let list: EventSummary[] = [];
-  try { list = await api().events(); } catch (e) { if (signedOut(e)) return; note(errText(e), true); }
-  if (sites === null) await loadSites(false);
-  if (location.hash !== at) return; // Already gone on to another page.
-  const setups = (sites ?? []).filter((s) => s.configs.length);
-  app.innerHTML = page(`<h1 class="font-display text-3xl font-semibold">Your races</h1>
-    <div class="mt-6 flex flex-col gap-2">${list.length ? list.map((e) => `<a href="#/events/${e.id}" class="panel flex items-baseline gap-3 no-underline text-ink hover:border-line-strong"><span class="font-display text-lg font-semibold">${esc(e.name)}</span><span class="q">${esc(day(e.date))}</span>${e.myRole ? `<span class="q">${e.myRole}</span>` : ''}${e.liveSetId ? '<span class="ml-auto flex items-center gap-2 text-sm text-success"><span class="dot bg-success"></span>Racing</span>' : ''}</a>`).join('') : `<p class="q">${mode === 'network' ? 'You\'re not on any races yet. Make one below, or open the officials\' link a race\'s lead sends you.' : 'No races yet.'}</p>`}</div>
-    <form id="newF" class="panel mt-8 flex flex-col gap-3">
-      <h2 class="font-display text-xl font-semibold">New race</h2>
-      <div class="flex flex-wrap gap-3"><label class="f grow">Name<input id="nName" required maxlength="80" placeholder="Mangahao club race"></label><label class="f">Date<input id="nDate" type="date"></label></div>
-      <label class="f">Timing<select id="nFrom">
-        ${setups.map((s) => `<optgroup label="${esc(s.name)}">${s.configs.map((c) => `<option value="cfg|${s.id}|${c.id}">${esc(s.name)} · ${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}
-        ${list.length ? `<optgroup label="Like an earlier race">${list.map((e) => `<option value="ev|${e.id}">${esc(e.name)}${e.date ? ` · ${esc(day(e.date))}` : ''}</option>`).join('')}</optgroup>` : ''}
-        <option value="">Set up the timing by hand</option>
-      </select></label>
-      <p class="q">${setups.length ? 'A site\'s setup brings the start, splits and finish with their uploaders and channels, as saved under Sites. ' : ''}${list.length ? 'An earlier race brings its timing points, classes and runs with their courses, never start lists or times. ' : ''}${setups.length ? '' : 'Sites with a saved setup appear here (make them under Sites, or save one from a race\'s Setup), so you don\'t have to set the uploaders up each time.'}</p>
-      <div><button class="on">Create</button></div>
-    </form>
-    ${mode === 'network' ? '<details class="mt-4"><summary class="q cursor-pointer">Download a race from another slalom app…</summary>' : ''}
-    <form id="dlF" class="panel mt-4 flex flex-col gap-3">
-      <h2 class="font-display text-xl font-semibold">Download a race</h2>
-      <p class="q">For a race with online entries, timed here at the course. Its lead copies the download link from the race's Entries page on the hosted app (slalom.apturo.app). This brings its details, classes, entries and start list; never dates of birth or email addresses. Download it again before the race to get late entries.</p>
-      <div class="flex flex-wrap gap-3"><label class="f grow">Download link<input id="dlLink" required placeholder="https://slalom.apturo.app/v1/download/sd_…" autocomplete="off"></label></div>
-      <div><button>Download</button></div>
-    </form>${mode === 'network' ? '</details>' : ''}`);
-  $('dlF').onsubmit = async (e) => {
-    e.preventDefault();
-    const b = $('dlF').querySelector('button')!;
-    b.disabled = true;
-    try {
-      const r = await api().downloadEvent(($('dlLink') as HTMLInputElement).value.trim());
-      note(`Downloaded, with ${r.added} entries${r.startList ? ' and the start list' : ''}.`);
-      location.hash = `#/events/${r.eventId}/entries`;
-    } catch (x) {
-      if (signedOut(x)) return;
-      const id = x instanceof SlalomError && (x.body as { eventId?: string } | undefined)?.eventId;
-      note(errText(x), true);
-      if (id) location.hash = `#/events/${id}/entries`;
-    } finally { b.disabled = false; }
-  };
-  $('newF').onsubmit = async (e) => {
-    e.preventDefault();
-    const name = ($('nName') as HTMLInputElement).value.trim();
-    const date = ($('nDate') as HTMLInputElement).value || undefined;
-    const [kind, a, b] = (($('nFrom') as HTMLSelectElement | null)?.value ?? '').split('|');
-    try {
-      const d = await api().createEvent({
-        name, date,
-        ...(kind === 'ev' ? { copyFrom: a } : {}),
-        ...(kind === 'cfg' ? { fromConfig: { siteId: a!, configId: b! } } : {}),
-      });
-      location.hash = `#/events/${d.event.id}/setup`;
-    } catch (x) { note(errText(x), true); }
-  };
-}
 
 // ---------- the event ----------
 

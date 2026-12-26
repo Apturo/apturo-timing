@@ -1,6 +1,6 @@
 import {
   type AddRunsRequest, AddRunsResponse, type CellChange, ChangesResponse, type ConfigRef, type Course, type CreateClassRequest, type CreateEventRequest,
-  type CreatePointRequest, type CreateSetRequest, EventDetail, EventPeople, type EventRole, EventSummary, JoinResponse, Me, NewOfficialsLink, type Gate, type KeyInRequest, Marker, type MarkRequest, PenaltyMark, type MarkerRequest, RecoverList,
+  type CreatePointRequest, type CreateSetRequest, EventDetail, EventPeople, type EventRole, EventSummary, JoinResponse, Me, NewOfficialsLink, type Gate, type KeyInRequest, Marker, type MarkRequest, PenaltyMark, type MarkerRequest, RaceListItem, RecoverList,
   Run, RunSet, SlalomClass, type TimeCell, TimesResponse, TimingPoint, UndoResponse,
 } from './schemas.js';
 import type { z } from 'zod';
@@ -43,7 +43,7 @@ export class SlalomClient {
     return json;
   }
 
-  async events(): Promise<EventSummary[]> { return EventSummary.array().parse(await this.request('GET', '/v1/events')); }
+  async events(): Promise<RaceListItem[]> { return RaceListItem.array().parse(await this.request('GET', '/v1/events')); }
   async createEvent(req: CreateEventRequest): Promise<EventDetail> { return EventDetail.parse(await this.request('POST', '/v1/events', req)); }
   async event(id: string): Promise<EventDetail> { return EventDetail.parse(await this.request('GET', `/v1/events/${id}`)); }
   /** Delete a race and everything in it, for good (leads; not while a run is live). */

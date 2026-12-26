@@ -262,6 +262,26 @@ dialog h2 { margin: 0 0 10px; font: 600 20px var(--font-display); }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--ap-ink-muted); align-items: center; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 
+/* Your races: the next one on its own card, then a row each */
+.day { flex: none; width: 68px; text-align: center; font-size: 13px; line-height: 1.3; color: var(--ap-ink-muted); }
+.day b { display: block; font: 700 26px/1.05 var(--font-display); color: var(--ap-ink); }
+.day.big { width: 72px; } .day.big b { font-size: 36px; }
+.grow1 { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.nextrace { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 20px; padding: 20px; border-color: var(--ap-line-200); }
+input.find { width: 280px; max-width: 100%; min-height: 44px; }
+.races { margin: 0; padding: 0; list-style: none; border: 1px solid var(--ap-line-100); border-radius: 12px; overflow: clip; background: var(--ap-bg-100); }
+.race { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 16px 20px; border-top: 1px solid var(--ap-line-100); }
+.race:first-child { border-top: 0; }
+.race .st { flex: 0 1 210px; display: flex; flex-direction: column; gap: 4px; }
+.race .role { flex: 0 0 60px; }
+.race .btn { flex: 0 0 120px; justify-content: center; }
+@media (max-width: 640px) { input.find { width: 100%; } .grow1 { flex-basis: 180px; } .race .st { flex: 1 1 100%; } .race .btn { flex: 1 1 120px; } .race .role:empty, .race .st:empty { display: none; } }
+/* A few choices side by side, one pressed */
+.segs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--ap-bg-200); }
+.segs button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: var(--ap-ink-muted); }
+.segs button:hover { color: var(--ap-ink); }
+.segs button[aria-pressed="true"] { background: var(--ap-action); color: var(--ap-action-ink); font-weight: 600; }
+
 /* Lists in the run sheet's table style */
 .tb { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--ap-line-100); border-radius: 12px; overflow: clip; background: var(--ap-bg-100); }
 .tb th, .tb td { border-bottom: 1px solid var(--ap-line-100); padding: 0 12px; height: 44px; text-align: left; font-size: 14px; font-weight: 400; line-height: 1.3; white-space: nowrap; vertical-align: middle; }
