@@ -32,6 +32,7 @@ import { judgePage, leaveJudge } from './judge.js';
 import { judgingPanel } from './judging.js';
 import { judgingTab, leaveJudgingTab } from './judgingtab.js';
 import { allLocked, begun, LOCK, lockDialog, lockedBy, unlock } from './locks.js';
+import { deleteRace, overviewHtml, setRaceType, typeText } from './overview.js';
 import { askDelete, day, shell, type RaceTab } from './shell.js';
 
 // ---------- small helpers ----------
@@ -183,8 +184,8 @@ function route() {
   const dlg = $<HTMLDialogElement>('dlg');
   if (dlg.open) dlg.close();
   const h = location.hash;
-  const race = /^#\/events\/([0-9a-f-]{36})(?:\/(setup)(?:\/(points|course|start-list|penalties|officials))?)?(?:\/sets\/([0-9a-f-]{36}))?$/.exec(h);
-  const part = (race?.[3] ?? 'points') as SetupPart;
+  const race = /^#\/events\/([0-9a-f-]{36})(?:\/(setup)(?:\/(overview|points|course|start-list|penalties|officials))?)?(?:\/sets\/([0-9a-f-]{36}))?$/.exec(h);
+  const part = (race?.[3] ?? 'overview') as SetupPart;
   // The same race's run sheet and Setup: switch without fetching it again or dropping its live changes.
   if (race && ev && es && race[1] === evId && (mode === 'local' ? !!me : !!person)) {
     const wasSetup = showSetup;
@@ -277,7 +278,7 @@ function frame(bar: string, body: string, wide = false): string {
 /** The race whose timing status the bar shows (null: not on a race's page). */
 let statusFor: EventDetail | null = null;
 
-/** Who can open the event page's settings: its leads (and operators); anyone in local mode. */
+/** Who can open the public page's settings: its leads (and operators); anyone in local mode. */
 const leadOf = (d: EventDetail) => mode === 'local' || !!person?.operator || d.event.myRole === 'lead';
 
 /** A race's own row: its name and date, its tabs, how its timing is, and Undo where it works. */
@@ -291,7 +292,7 @@ function raceBar(d: EventDetail, tab: RaceTab, undo: boolean): string {
     ['results', 'Results', `#/events/${id}/results`],
     ['entries', 'Entries', `#/events/${id}/entries`],
     ['setup', 'Setup', `#/events/${id}/setup`],
-    ...(leadOf(d) ? [['page', 'Event page', `#/events/${id}/page`] as [RaceTab, string, string]] : []),
+    ...(leadOf(d) ? [['page', 'Public page', `#/events/${id}/page`] as [RaceTab, string, string]] : []),
   ];
   return `<div class="racebar"><h1>${esc(d.event.name)}</h1>${d.event.date ? `<span class="text-sm text-muted">${esc(day(d.event.date))}</span>` : ''}
     <nav class="racetabs" aria-label="This race">${tabs.map(([k, label, href]) => `<a href="${href}" class="rtab"${k === tab ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
@@ -785,7 +786,7 @@ function render() {
         ${runsRow(v)}
         ${lockBar(v)}
         ${timingWarning()}
-        ${v ? (isLocked(v) ? '' : strip(v) + selBar(v)) + table(v) + legend(v) : `<div class="panel flex flex-col gap-3"><p>${ev.sets.length ? 'Choose a run above.' : 'No runs yet.'} ${ev.points.length ? '' : 'Add the start and finish under Setup, then a run with its start list.'}</p><div><a class="btn on" href="#/events/${evId}/setup">Open Setup</a></div></div>`}
+        ${v ? (isLocked(v) ? '' : strip(v) + selBar(v)) + table(v) + legend(v) : `<div class="panel flex flex-col gap-3"><p>${ev.sets.length ? 'Choose a run above.' : 'No runs yet.'} ${ev.points.length ? '' : 'Add the start and finish under Setup, then a run with its start list.'}</p><div><a class="btn on" href="#/events/${evId}/setup/${ev.points.length ? 'course' : 'points'}">Open Setup</a></div></div>`}
       </main>`, true);
   putBack(typed);
   window.scrollTo(0, y);
@@ -964,9 +965,9 @@ function legend(v: View): string {
 
 // ---------- setup ----------
 
-type SetupPart = 'points' | 'course' | 'start-list' | 'penalties' | 'officials';
+type SetupPart = 'overview' | 'points' | 'course' | 'start-list' | 'penalties' | 'officials';
 /** Which part of Setup is open. */
-let setupPart: SetupPart = 'points';
+let setupPart: SetupPart = 'overview';
 
 /**
  * Setup, on its own page: a side menu (timing points, the run's course and start list, officials)
@@ -978,9 +979,10 @@ function setup(v: View | null): string {
   if (uploaders === null) void loadUploaders();
   if (sites === null) void loadSites();
   followFired();
-  if (setupPart === 'officials' && mode !== 'network') setupPart = 'points';
+  if (setupPart === 'officials' && mode !== 'network') setupPart = 'overview';
   const shut = isLocked(v) && (setupPart === 'course' || setupPart === 'start-list');
   const body = shut ? `<div class="flex flex-col gap-4">${runPicker()}<div class="lockbar">${LOCK}<span class="flex-[1_1_320px]"><b>${esc(v!.set.name)} is locked</b>, so its ${setupPart === 'course' ? `course${v!.set.gates.length ? ` of ${v!.set.gates.length} gates` : ''}` : `start list of ${v!.runs.length} boat${v!.runs.length === 1 ? '' : 's'}`} can't be changed.</span><a class="btn no-underline" href="#/events/${evId}/sets/${v!.set.id}">Open the run sheet</a></div></div>`
+    : setupPart === 'overview' ? overviewHtml(ev)
     : setupPart === 'course' ? courseHtml(v)
     : setupPart === 'start-list' ? startListHtml(v)
       : setupPart === 'officials' ? `<div class="flex max-w-3xl flex-col gap-4"><h2 class="part-title">Officials</h2>${peopleHtml()}</div>`
@@ -996,6 +998,7 @@ function setupNav(v: View | null): string {
   const set = v?.set;
   const sets = (k: SetupPart) => (k === 'course' || k === 'start-list') && viewSet ? `/sets/${viewSet}` : '';
   const items: [SetupPart, string, string, string][] = [
+    ['overview', 'Overview', typeText(ev), ev.event.raceType || ev.sets.length < 2 ? '' : 'attn'],
     ['points', 'Timing points', !ev.points.length ? 'None yet' : left ? `${left} channel${left === 1 ? '' : 's'} to check` : 'All channels checked', !ev.points.length || left ? 'attn' : 'ok'],
     ['course', 'Course', set ? courseText(set.gates.length, set.sections.length) : 'No runs yet', set && !set.gates.length ? 'attn' : ''],
     ['start-list', 'Start list', set ? `${v!.runs.length} boat${v!.runs.length === 1 ? '' : 's'} in ${set.name}` : 'No runs yet', ''],
@@ -1956,7 +1959,7 @@ function deleteSet() {
   const count = (list: { runId: string }[]) => new Set(list.filter((x) => ids.has(x.runId)).map((x) => x.runId)).size;
   const boats = v.runs.length, timed = count(ev.times.filter((t) => t.time)), judged = count(ev.gates);
   const having = [...(timed ? [`${timed} with times`] : []), ...(judged ? [`${judged} with penalties`] : [])].join(' and ');
-  askDelete(set.name, `<p>This deletes <b>${esc(set.name)}</b> for everyone on this race: its course and its start list of ${boats} boat${boats === 1 ? '' : 's'}${having ? `, <b>${having}</b>` : ''}. If its start list is on the event page, it comes off there too.</p>
+  askDelete(set.name, `<p>This deletes <b>${esc(set.name)}</b> for everyone on this race: its course and its start list of ${boats} boat${boats === 1 ? '' : 's'}${having ? `, <b>${having}</b>` : ''}. If its start list is on the public page, it comes off there too.</p>
     <p><b>It can't be undone.</b>${ev.sets.length > 1 ? ' The race\'s other runs stay as they are.' : ''}</p>`, async () => {
     const ok = await act([], (c) => c.removeSet(set.id, set.version), `${set.name} deleted.`);
     if (ok) location.hash = `#/events/${evId}`;
@@ -1975,7 +1978,8 @@ const runOf = (el: HTMLElement) => {
 
 app.addEventListener('change', (e) => {
   const el = e.target as HTMLInputElement | HTMLSelectElement;
-  if (el.id === 'courseToo') courseToo = (el as HTMLInputElement).checked;
+  if (el.dataset.raceType !== undefined && ev) void setRaceType(ev, el.value).then(() => load());
+  else if (el.id === 'courseToo') courseToo = (el as HTMLInputElement).checked;
   else if (el.name === 'judging') setJudging(el.value === 'crowd');
   else if (el.dataset.sections !== undefined) { chooseSections(Number(el.value)); app.querySelector<HTMLElement>('[data-sections]')?.focus(); }
 });
@@ -1991,6 +1995,7 @@ app.addEventListener('click', (e) => {
   if (btn?.id === 'addSet') { newSetDialog(); return; }
   if (btn?.id === 'nameSet') { renameSetDialog(); return; }
   if (btn?.id === 'delSet') { deleteSet(); return; }
+  if (btn?.id === 'delRace') { void deleteRace(evId); return; }
   if (btn?.id && ev && ['lockSet', 'lockRace', 'unlockSet', 'unlockRace'].includes(btn.id)) {
     closeAll();
     sel = null;

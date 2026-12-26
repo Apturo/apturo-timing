@@ -365,6 +365,10 @@ An event has a **level**: **Club** (the default), **Regional** or **ICF**, which
 
 How this fits the storage design: a run's status is **worked out** from its data and timestamps (complete, when its checklist was posted, any open enquiry, when the window ends), not a value people edit. An enquiry or a chief judge's decision is a record of its own. When official results are on, writes to an official run check the person's role as well as the cell's version.
 
+### Setup's Overview
+
+The race type (how its runs count), locking the race and deleting it are in **Setup › Overview**. Organisers' **Public page** tab is only what paddlers see: details, entries and classes. The race type isn't shown to paddlers in advance; results say how the runs count.
+
 ### Locking (built 26 December 2026)
 
 A race's leads **lock a run** once its results are settled, and **lock the race** when they all are.

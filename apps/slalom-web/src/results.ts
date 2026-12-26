@@ -102,10 +102,10 @@ export async function resultsPage(eventId: string, background: () => SlalomClien
     const type = raceType(d.event.raceType), lead = canLead(d) && !!d.page, next = roundWaiting(d, views);
     const counts = lead && d.sets.length > 1 && type?.group === 'Club race'
       ? `<div class="flex flex-wrap gap-2 noprint" role="group" aria-label="How the runs count">${([['best', 'Best run'], ['combined', 'Combined']] as const).map(([id, label]) => `<button type="button" class="tab${(type.id === 'combined') === (id === 'combined') ? ' soft' : ''}" data-how="${id}" aria-pressed="${(type.id === 'combined') === (id === 'combined')}">${label}</button>`).join('')}</div>` : '';
-    const under = (v: ResultView) => `${next ? `<div class="panel noprint" style="border-color:var(--ap-violet)"><div class="flex flex-wrap items-center justify-between gap-3"><b>${esc(next.from)} finished, and nobody is in ${esc(next.name)} yet.</b><a class="btn on" href="#/events/${eventId}/results/through/${next.id}">Choose who goes through</a></div></div>` : ''}${v.how === 'best' || v.how === 'sum' ? counts : ''}${!type && d.sets.length > 1 ? `<p class="q noprint">There's no overall result, as this race's type isn't set.${lead ? ` <a href="#/events/${eventId}/page">Choose it on the Event page</a>.` : ''}</p>` : ''}`;
+    const under = (v: ResultView) => `${next ? `<div class="panel noprint" style="border-color:var(--ap-violet)"><div class="flex flex-wrap items-center justify-between gap-3"><b>${esc(next.from)} finished, and nobody is in ${esc(next.name)} yet.</b><a class="btn on" href="#/events/${eventId}/results/through/${next.id}">Choose who goes through</a></div></div>` : ''}${v.how === 'best' || v.how === 'sum' ? counts : ''}${!type && d.sets.length > 1 ? `<p class="q noprint">There's no overall result, as this race's type isn't set.${lead ? ` <a href="#/events/${eventId}/setup">Choose it in Setup</a>.` : ''}</p>` : ''}`;
     const scroll = window.scrollY;
     app().innerHTML = shell.racePage(d, 'results', !any
-      ? `<div class="flex flex-col gap-2"><h2 class="part-title">Results</h2><p class="q">No results yet. They show here, and on the event page if it's published, as boats finish.</p></div>`
+      ? `<div class="flex flex-col gap-2"><h2 class="part-title">Results</h2><p class="q">No results yet. They show here, and on the public page if it's published, as boats finish.</p></div>`
       : resultsHtml({
         views, chosen, runNames: new Map(d.sets.map((s) => [s.id, s.name])), cls: (id) => ({ name: (id && cls.get(id)) || 'No class', title: '' }),
         final: (v) => v.runs.every((id) => !!d.sets.find((s) => s.id === id)?.lockedAt),
@@ -169,8 +169,6 @@ export function publicResults(slot: HTMLElement, slug: string, background: () =>
         const now = JSON.stringify(r);
         if (now !== shown) {
           shown = now;
-          // The results say how the runs count, as it is now.
-          document.getElementById('raceKind')?.toggleAttribute('hidden', r.views.length > 0);
           const draw = () => {
             const at = (document.activeElement as HTMLElement | null)?.dataset;
             const watchLive = r.live || (watch && r.views.length) ? `<a class="btn on self-start" href="#/e/${esc(slug)}/live">Watch live</a>` : '';
