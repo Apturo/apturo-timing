@@ -38,6 +38,8 @@ export interface Settings {
   certCloudFront: string;
   certRegional: string;
   mailFrom: string;
+  /** An email or web address for privacy questions, shown on both apps' privacy pages. */
+  privacyContact?: string;
   githubRepo: string;
   /**
    * Who gets alarm emails, the database server (for its memory alarm) and the monthly budget.
@@ -77,6 +79,7 @@ export function loadSettings(env: NodeJS.ProcessEnv = process.env): Settings {
     certCloudFront: need('APTURO_CERT_CLOUDFRONT'),
     certRegional: need('APTURO_CERT_REGIONAL'),
     mailFrom: need('APTURO_MAIL_FROM'),
+    privacyContact: env.APTURO_PRIVACY_CONTACT?.trim() || undefined,
     githubRepo: need('APTURO_GITHUB_REPO'),
     ...(env.APTURO_ALERT_EMAIL?.trim() ? { alertEmail: env.APTURO_ALERT_EMAIL.trim() } : {}),
     ...(env.APTURO_DB_INSTANCE?.trim() ? { dbInstance: env.APTURO_DB_INSTANCE.trim() } : {}),

@@ -51,6 +51,7 @@ jobs:
       APTURO_CERT_CLOUDFRONT: ${{ secrets.APTURO_CERT_CLOUDFRONT }}
       APTURO_CERT_REGIONAL: ${{ secrets.APTURO_CERT_REGIONAL }}
       APTURO_MAIL_FROM: ${{ vars.APTURO_MAIL_FROM }}
+      APTURO_PRIVACY_CONTACT: ${{ vars.APTURO_PRIVACY_CONTACT }}
       APTURO_GITHUB_REPO: ${{ vars.APTURO_GITHUB_REPO }}
       APP: ${{ inputs.app }}
       APP_URL: https://${{ inputs.app }}${{ inputs.environment != 'production' && '-staging' || '' }}.${{ vars.APTURO_ZONE_NAME }}

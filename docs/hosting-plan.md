@@ -118,7 +118,7 @@ Each deploy:
 3. Runs the **smoke test** (`deploy-check.mjs smoke`): wakes it, waits until `/v1/info` reports the new release (`LEDGER_RELEASE`, the image's commit), then checks `/health`, that the console loads and that `/metrics` can't be reached.
 4. Leaves it to the sleeper to put it back to sleep.
 
-Apturo's account details (account, VPC, security group, zone and certificates) are environment secrets, so the public logs show them as `***`; the region, zone name, private subnets' ranges and the email sender are environment variables. The account's role for each environment is `apturo-ledger-deploy-<environment>`.
+Apturo's account details (account, VPC, security group, zone and certificates) are environment secrets, so the public logs show them as `***`; the region, zone name, private subnets' ranges, the email sender and the privacy pages' contact are environment variables. The account's role for each environment is `apturo-ledger-deploy-<environment>`.
 
 Staging uses its own database (`apturo_ledger_staging`) on the same server, and shares the load balancer with production through host-name rules.
 

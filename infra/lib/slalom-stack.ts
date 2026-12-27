@@ -63,6 +63,7 @@ export class SlalomStack extends Stack {
         PROMOTION: 'apturo',
         MAIL_TRANSPORT: 'ses',
         MAIL_FROM: s.mailFrom,
+        ...(s.privacyContact ? { PRIVACY_CONTACT: s.privacyContact } : {}),
         AWS_SES_REGION: s.region,
       },
       secrets: {
