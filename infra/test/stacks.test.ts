@@ -61,6 +61,15 @@ describe('the hosted ledger', () => {
     expect(svc.Properties.DesiredCount).toBeUndefined();
   });
 
+  it('gives both apps the privacy contact, and leaves it out when there is none', () => {
+    const contact = (x: Template) => Object.values(x.findResources('AWS::ECS::TaskDefinition'))
+      .flatMap((d) => (d as { Properties: { ContainerDefinitions: { Environment?: { Name: string; Value: string }[] }[] } }).Properties.ContainerDefinitions)
+      .flatMap((c) => c.Environment ?? []).filter((e) => e.Name === 'PRIVACY_CONTACT').map((e) => e.Value);
+    const set = synth(loadSettings({ ...env, APTURO_PRIVACY_CONTACT: 'privacy@example.org' }));
+    for (const x of [set.staging, set.production, set.slalomStaging, set.slalomProduction]) expect(contact(x)).toEqual(['privacy@example.org']);
+    for (const x of [t.staging, t.slalomProduction]) expect(contact(x)).toEqual([]);
+  });
+
   it('runs the ledger in network mode at its own address, with the console served separately', () => {
     t.staging.hasResourceProperties('AWS::ECS::TaskDefinition', {
       RuntimePlatform: { CpuArchitecture: 'ARM64' },

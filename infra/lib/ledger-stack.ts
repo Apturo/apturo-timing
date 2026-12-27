@@ -71,6 +71,7 @@ export class LedgerStack extends Stack {
         PROMOTION: 'apturo',
         MAIL_TRANSPORT: 'ses',
         MAIL_FROM: s.mailFrom,
+        ...(s.privacyContact ? { PRIVACY_CONTACT: s.privacyContact } : {}),
         AWS_SES_REGION: s.region,
         // Apturo's hosted slalom app reads every uploader with the read token, and signs people in here.
         READ_TOKEN_APP_URL: `https://${e.slalom.host}`,
