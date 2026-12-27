@@ -8,7 +8,7 @@ import os
 /// The app's state: settings, the camera, the uploader and the list of times.
 @MainActor @Observable
 final class AppModel {
-  static let software = "apturo-camera 0.1.0"
+  static let software = "apturo-camera \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")"
 
   var settings = AppSettings.load() {
     didSet {
