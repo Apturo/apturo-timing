@@ -143,8 +143,9 @@ fun CameraScreen(model: AppModel) {
     Controls(model, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).width(ControlsWidth))
     LastTime(model, Modifier.align(Alignment.BottomStart).padding(start = 14.dp, bottom = 10.dp))
 
-    if (!model.recording) {
+    if (!model.recording || model.cameraFailed) {
       val message = when {
+        model.cameraFailed -> "The camera couldn't start. Tap still works while recording. Close any other app using the camera, then open this app again."
         s.notLandscape -> "Turn the phone on its side: the camera times in landscape."
         !model.camera.hasHeadFinder -> "This build has no head finder (its model wasn't downloaded). Tap still works."
         else -> "Drag the green line onto the finish line, and the dashed lines to the top and bottom of where competitors pass. Then Record."

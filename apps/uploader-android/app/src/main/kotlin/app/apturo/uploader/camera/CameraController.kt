@@ -239,7 +239,7 @@ class CameraController(private val context: Context) {
     } else {
       opts.setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, true)
     }
-    runCatching { Camera2CameraControl.from(cam.cameraControl).captureRequestOptions = opts.build() }
+    runCatching { Camera2CameraControl.from(cam.cameraControl).setCaptureRequestOptions(opts.build()) }
     analysisThread.execute { resetDetection() }
   }
 

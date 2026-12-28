@@ -1,6 +1,7 @@
 import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.security.MessageDigest
+import java.util.Properties
 import java.util.zip.GZIPInputStream
 
 plugins {
@@ -8,6 +9,15 @@ plugins {
   id("org.jetbrains.kotlin.android")
   id("org.jetbrains.kotlin.plugin.compose")
   id("org.jetbrains.kotlin.plugin.serialization")
+}
+
+/*
+ * The upload key for Google Play. Its details are in keystore.properties beside this project, which
+ * git ignores: storeFile, storePassword, keyAlias and keyPassword. Without that file (CI, or anyone
+ * else's computer) a release still builds, unsigned.
+ */
+val uploadKey = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { file ->
+  Properties().apply { file.inputStream().use { load(it) } }
 }
 
 android {
@@ -19,12 +29,25 @@ android {
     // Android 8.0 (2017) and later.
     minSdk = 26
     targetSdk = 36
+    // Google Play takes each versionCode once: add one here for every upload.
     versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
-    versionName = "0.1.0"
+    versionName = "1.0"
+  }
+
+  signingConfigs {
+    uploadKey?.let { key ->
+      create("upload") {
+        storeFile = file(key.getProperty("storeFile"))
+        storePassword = key.getProperty("storePassword")
+        keyAlias = key.getProperty("keyAlias")
+        keyPassword = key.getProperty("keyPassword")
+      }
+    }
   }
 
   buildTypes {
     release {
+      signingConfig = signingConfigs.findByName("upload")
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -60,10 +83,11 @@ dependencies {
   implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
   implementation("androidx.core:core-ktx:1.17.0")
 
-  implementation("androidx.camera:camera-core:1.5.1")
-  implementation("androidx.camera:camera-camera2:1.5.1")
-  implementation("androidx.camera:camera-lifecycle:1.5.1")
-  implementation("androidx.camera:camera-view:1.5.1")
+  // 1.5.2 or later: earlier ones crash on Android 17 phones whose camera has a newer HDR profile.
+  implementation("androidx.camera:camera-core:1.6.2")
+  implementation("androidx.camera:camera-camera2:1.6.2")
+  implementation("androidx.camera:camera-lifecycle:1.6.2")
+  implementation("androidx.camera:camera-view:1.6.2")
 
   // The on-device runtime for the pose model (formerly TensorFlow Lite). It sends nothing anywhere.
   implementation("com.google.ai.edge.litert:litert:1.4.2")
