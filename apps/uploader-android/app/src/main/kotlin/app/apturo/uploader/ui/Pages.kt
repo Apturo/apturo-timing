@@ -290,6 +290,7 @@ private fun SettingsPage(model: AppModel) {
       Section(null) {
         Item("Version", app.apturo.uploader.AppModel.software)
         Item("How it works", onClick = { openUrl(context, HOW_IT_WORKS) })
+        Item("Privacy", onClick = { openUrl(context, PRIVACY_LINK) })
       }
     }
   }

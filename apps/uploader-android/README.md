@@ -90,4 +90,6 @@ cd apps/uploader-android
 
 The first build downloads the pose model (about 9.6 MB) from Kaggle, checks its SHA-256 and keeps it in `app/src/main/assets/`, which git ignores.
 
+For Google Play, put the upload key's details in `keystore.properties` in this folder (git ignores it: `storeFile`, `storePassword`, `keyAlias`, `keyPassword`), add one to `versionCode` in `app/build.gradle.kts`, and run `./gradlew :app:bundleRelease`. The signed bundle is `app/build/outputs/bundle/release/app-release.aab`. Without that file the bundle is built unsigned.
+
 To run it on your phone, open `apps/uploader-android` in Android Studio, turn on USB debugging on the phone and press Run. Or `adb install app/build/outputs/apk/debug/app-debug.apk`. The emulator works for everything except finding heads: its camera shows a virtual room, and its `10.0.2.2` is your computer, so a ledger running on it is `10.0.2.2:3100`.

@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.PowerManager
+import android.util.Log
 import androidx.camera.core.Preview
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -29,13 +30,14 @@ import app.apturo.uploader.core.hostSeconds
 import app.apturo.uploader.core.isoTime
 import app.apturo.uploader.core.phoneWallSeconds
 import app.apturo.uploader.core.timeOfDay
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.UUID
 
 /** A screen shown over the main one, like the iPhone's sheets. */
 sealed interface Page {
@@ -71,6 +73,9 @@ class AppModel(private val app: Application) {
   var recording by mutableStateOf(false)
     private set
   var cameraRate by mutableStateOf(0)
+    private set
+  /** The camera couldn't start. Tap still works. */
+  var cameraFailed by mutableStateOf(false)
     private set
   var supportedRates by mutableStateOf(listOf(30, 60))
     private set
@@ -191,8 +196,18 @@ class AppModel(private val app: Application) {
     cameraWanted = true
     lastSurface = Triple(owner, surface, rotation)
     scope.launch {
-      cameraRate = camera.start(owner, surface, effectiveRate, rotation)
-      supportedRates = camera.supportedRates()
+      try {
+        cameraRate = camera.start(owner, surface, effectiveRate, rotation)
+        supportedRates = camera.supportedRates()
+        cameraFailed = cameraRate == 0
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        // Never close the app over it: Tap can still time the race.
+        Log.w("AppModel", "couldn't start the camera", e)
+        cameraRate = 0
+        cameraFailed = true
+      }
       if (!cameraWanted) {
         camera.stop()
         return@launch

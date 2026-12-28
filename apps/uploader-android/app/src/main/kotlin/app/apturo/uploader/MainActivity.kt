@@ -2,10 +2,12 @@ package app.apturo.uploader
 
 import android.app.Application
 import android.content.pm.ActivityInfo
+import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -15,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -41,7 +44,8 @@ class UploaderApp : Application() {
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    enableEdgeToEdge()
+    // The app is always dark, so the clock and battery are always light, whatever the phone's theme.
+    enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
     val model = (application as UploaderApp).model
     setContent { ApturoTheme { Root(model, this) } }
   }
@@ -79,7 +83,9 @@ private fun Root(model: AppModel, activity: ComponentActivity) {
   }
 
   // The camera gets the whole screen.
-  LaunchedEffect(cameraOn) {
+  // Again when the screen turns, which can bring the bars back.
+  val orientation = LocalConfiguration.current.orientation
+  LaunchedEffect(cameraOn, orientation) {
     val c = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
     if (cameraOn) {
       c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE

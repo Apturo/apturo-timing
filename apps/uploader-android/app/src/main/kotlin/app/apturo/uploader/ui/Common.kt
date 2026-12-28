@@ -101,6 +101,9 @@ fun ApturoTheme(content: @Composable () -> Unit) {
 
 /** apturo.app, tagged with where the link was (no trackers: the link only carries these tags). */
 const val APTURO_LINK = "https://apturo.app/?utm_source=apturo-timing&utm_medium=uploader&utm_content=android-opening"
+
+/** What the app and Apturo's ledger keep, and for how long. Google Play asks for it in the app. */
+const val PRIVACY_LINK = "https://ledger.apturo.app/#/privacy"
 const val HOW_IT_WORKS = "https://github.com/Apturo/apturo-timing/blob/main/apps/uploader-android/README.md"
 
 fun openUrl(context: Context, url: String) {

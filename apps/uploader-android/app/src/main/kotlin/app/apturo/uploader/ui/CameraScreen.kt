@@ -83,6 +83,7 @@ import app.apturo.uploader.core.Direction
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /** The column of buttons on the right; the status bar and hint stop short of it. */
 private val ControlsWidth = 130.dp
@@ -111,7 +112,14 @@ fun CameraScreen(model: AppModel) {
     if (allowed) model.startCamera(owner, previewView.surfaceProvider, rotation)
     onDispose { model.stopCamera() }
   }
-  LaunchedEffect(rotation) { model.camera.setRotation(rotation) }
+  var cameraRotation by remember { mutableIntStateOf(rotation) }
+  LaunchedEffect(rotation) {
+    // The screen often finishes turning to landscape just after the camera starts. A quarter turn
+    // needs the camera started again: the preview keeps its old shape otherwise.
+    val quarterTurn = (rotation - cameraRotation) % 2 != 0
+    cameraRotation = rotation
+    if (quarterTurn && allowed) model.startCamera(owner, previewView.surfaceProvider, rotation) else model.camera.setRotation(rotation)
+  }
   LevelSensor(model, context, rotation)
 
   var pairingHidden by remember { mutableStateOf(false) }
@@ -143,8 +151,9 @@ fun CameraScreen(model: AppModel) {
     Controls(model, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).width(ControlsWidth))
     LastTime(model, Modifier.align(Alignment.BottomStart).padding(start = 14.dp, bottom = 10.dp))
 
-    if (!model.recording) {
+    if (!model.recording || model.cameraFailed) {
       val message = when {
+        model.cameraFailed -> "The camera couldn't start. Tap still works while recording. Close any other app using the camera, then open this app again."
         s.notLandscape -> "Turn the phone on its side: the camera times in landscape."
         !model.camera.hasHeadFinder -> "This build has no head finder (its model wasn't downloaded). Tap still works."
         else -> "Drag the green line onto the finish line, and the dashed lines to the top and bottom of where competitors pass. Then Record."
@@ -317,7 +326,9 @@ private fun NoCamera(context: Context) {
 @Suppress("DEPRECATION")
 /**
  * The display's rotation, kept up to date. Turning the phone over from one landscape to the
- * other doesn't change the configuration, so this listens to the display itself.
+ * other doesn't change the configuration, so this listens to the display itself. The display can
+ * report a change before its rotation can be read, with nothing after it, so it's also read twice a
+ * second: a wrong one would leave the picture sideways and find no heads.
  */
 @Composable
 private fun rememberDisplayRotation(context: Context): Int {
@@ -335,6 +346,12 @@ private fun rememberDisplayRotation(context: Context): Int {
     dm.registerDisplayListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
     rotation = read()
     onDispose { dm.unregisterDisplayListener(listener) }
+  }
+  LaunchedEffect(dm) {
+    while (true) {
+      delay(500)
+      rotation = read()
+    }
   }
   return rotation
 }
