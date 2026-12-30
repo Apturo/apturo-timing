@@ -1,6 +1,6 @@
 # Canoe slalom timing system — design
 
-_The original design, from December 2026. Parts have moved on since: for how things are now, see [How Apturo Timing fits together](overview.md) and the plans in [docs](README.md). The race control, site agent and penalty entry sections, the roadmap and the hardware appendix are still current._
+_The original design, from December 2026. Parts have moved on since: for how things are now, see [How Apturo Timing fits together](overview.md) and the plans in [docs](README.md). Race control and penalty entry are built, as the slalom app: see [its plan](slalom-plan.md) and [README](../apps/slalom/README.md). The site agent section and the hardware appendix are still current._
 
 ## Overview
 
