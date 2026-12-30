@@ -3,7 +3,7 @@
 The impulse ledger: an append-only, sport-agnostic record of every impulse from every registered **uploader** (one per timing device, such as a Timy). NestJS, PostgreSQL and Drizzle.
 
 - Stores only impulses and the uploaders they come from. The device behind an uploader is just a note on it. Nothing knows about events, bibs, penalties or sports; those belong to the apps that read the ledger.
-- **Append-only:** database triggers reject `UPDATE`, `DELETE` and `TRUNCATE` on `ledger.impulses`. Corrections are made by the apps that read it.
+- **Append-only:** database triggers reject changes to `ledger.impulses`. The one exception is the purge, which removes impulses older than `IMPULSE_KEEP_DAYS` that no open event could use (see [the plan](../../docs/retention-plan.md)). Corrections are made by the apps that read it.
 - **Exact times:** each impulse keeps the device time exactly as reported (`deviceTime`) plus whole microseconds since midnight (`timeMicros`) and the number of decimals. Nothing is rounded.
 - **Safe retries:** the uploader picks each impulse's `id` (a UUID). Posting the same impulse again returns `duplicate` with the original sequence number; reusing an id for a different impulse returns `conflict`.
 - **Live:** a Postgres `NOTIFY` on every insert drives a server-sent event stream.
@@ -43,6 +43,7 @@ Migrations run at start-up unless `LEDGER_MIGRATE=false` (then run `pnpm --filte
 | `RATE_LIMITS` | `on` | `off` turns off rate limits (testing only) |
 | `RATE_LIMIT_STORE` | `postgres` | Where rate-limit counts live: `postgres` (shared by every ledger process on the database, kept across restarts) or `memory` (this process only) |
 | `AUDIT_KEEP_DAYS` | `400` | How long audit-log entries (emails, sign-in addresses) are kept; at least 30. An hourly clean-up removes older ones, along with ended sessions, spent links, old pairing codes and expired rate-limit counts |
+| `IMPULSE_KEEP_DAYS` | `90` | How long impulses are kept, at least 30. Older ones are removed once no open event could use them |
 | `PRIVACY_CONTACT` | | An email or web address for privacy questions, shown on the console's privacy and terms pages |
 | `TERMS_URL`, `PRIVACY_URL` | | Your own terms of use and privacy pages, linked instead of the built-in ones |
 | `METRICS_TOKEN` | | At least 24 characters. Turns on `GET /metrics` (Prometheus text) for scrapers sending it as a bearer token |

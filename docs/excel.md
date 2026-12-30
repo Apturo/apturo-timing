@@ -15,6 +15,8 @@ This guide is for race organisers and timekeepers. You don't need to be technica
 
 You can have the race sheet open on more than one computer. Everyone sees the same sheet, and changes appear everywhere straight away. If two people change the same time or boat at almost the same moment, the second change isn't made: that person is told who changed what (for example "Sam changed bib 12's Finish a moment ago"), their sheet catches up, and they can check it and try again. The same goes for copying: if a boat's times changed while you were copying them, you're told to copy again.
 
+**Running a canoe slalom race?** The [slalom app](../apps/slalom/README.md) does the penalties and results for you, without Excel. Set each race up in one place only.
+
 ## Before race day
 
 ### Choose where the ledger runs

@@ -1,6 +1,6 @@
 # Building a timing program for your sport
 
-The ledger stores impulses and nothing else (see [How Apturo Timing fits together](overview.md)). Everything that makes timing *about a sport* belongs in a **timing program** that reads the ledger. Canoe slalom race control will be the first. This page is for anyone who wants to write one, for any sport, and for anyone who wants to connect a new kind of timer.
+The ledger stores impulses and nothing else (see [How Apturo Timing fits together](overview.md)). Everything that makes timing *about a sport* belongs in a **timing program** that reads the ledger. The [slalom app](../apps/slalom) is the first. This page is for anyone who wants to write one, for any sport, and for anyone who wants to connect a new kind of timer.
 
 ## The pattern
 
@@ -17,7 +17,7 @@ your timing program
 A good timing program:
 
 1. **Never asks the ledger to change anything.** Corrections are decisions in your own database: void this impulse, move that one to another competitor, use the backup beam's time. The ledger can't change or delete an impulse anyway.
-2. **Can rebuild its results from scratch.** Keep decisions as a log, and work results out by replaying the log over the impulses. Then a correction is just another entry, history comes for free, and undo is easy. The [race sheet](../packages/race-sheet) works like this.
+2. **Can rebuild its results from scratch.** Keep decisions as a log, and work results out by replaying the log over the impulses. Then a correction is just another entry, history comes for free, and undo is easy. The [race sheet](../packages/race-sheet) works like this. It isn't the only way: the slalom app keeps ordinary tables with a version on every value, because up to nine people work on the same boat at once ([why](slalom-plan.md)). Either way, keep a history of who changed what.
 3. **Remembers how far it has read.** Every impulse has a sequence number (`seq`) that only goes up. Store the last one you handled and ask for everything after it when you reconnect.
 4. **Keeps full precision.** `deviceTime` is exactly what the timer reported, and `timeMicros` is the same time as whole microseconds since midnight. Don't round until your sport's rules say to, and do it in one place.
 5. **Treats the timer as the truth.** If your program and the Timy's printout disagree, the program is wrong.
@@ -87,16 +87,16 @@ async function follow(): Promise<never> {
 
 Any language with HTTP works the same way.
 
-**Access, today.** Reading raw impulses needs the ledger's admin token (`LEDGER_ADMIN_TOKEN`). That suits a timing program run by the same people as the ledger, such as a club with a course laptop or its own server. On a shared ledger, access for a timing program will be limited to the uploaders and events it's been given. That hasn't been designed yet, and ideas are welcome in an issue.
+**Access.** An operator of the ledger makes the read-only key, so on a ledger you run yourself you can make your own. A ledger in local mode needs no key. With an address on the key, your program can also use **Sign in with Apturo**, so people sign in with the account they already have on that ledger ([how](../apps/ledger/README.md#api)). To read Apturo's hosted ledger from your own program, open an issue.
 
 ## Where your sport's ideas live
 
 The ledger has no events, bibs or penalties, but the ledger console does have **events** and **sets of runs** for its race sheet. A timing program can:
 
-- **keep its own events and start lists**, reading impulses from the uploaders it's told to use (slalom race control will do this), or
+- **keep its own events and start lists**, reading impulses from the uploaders it's told to use (the slalom app does this), or
 - **work alongside the race sheet**, for example by reading results the same way [the MCP server](mcp.md) does.
 
-Put rules that never touch a screen in their own package with thorough tests against real results, as [`packages/slalom-rules`](../packages/slalom-rules) will be for canoe slalom: penalty totals, ranking, ties and promotion from heats to finals.
+Put rules that never touch a screen in their own package with thorough tests against real results, as [`packages/slalom-rules`](../packages/slalom-rules) does for canoe slalom: penalty totals, ranking, ties and who goes through from heats to finals.
 
 ## Connecting a new kind of timer
 

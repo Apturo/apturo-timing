@@ -4,7 +4,7 @@ Canoe slalom race control: events, classes, start lists, times, penalties from j
 
 It's its own app with its own database, and a plain client of the ledger's API: it reads impulses with a read-only key and stores everything else itself. The ledger can be Apturo's online one while this app runs on a laptop at the course, or both can run in the same place. See [the plan](../../docs/slalom-plan.md) and [the screen brief](../../docs/slalom-ui-brief.md).
 
-**Being built.** Phase 1 of the [build order](../../docs/slalom-plan.md#phase-1-build-order): step 3 (the app's skeleton and its link to the ledger), step 4 (events, timing points, classes, sets with gates and sections, and start lists) and step 5 (the placer and fixing times) step 6 (penalties, results and the timing shed's run sheet, in [`apps/slalom-web`](../slalom-web/README.md)) step 7 (Sign in with Apturo, and who is on each race), step 8 (hosting) and step 9 (setting up the timing from the ledger) are done. Apturo hosts it at `slalom.apturo.app` (see [the hosting plan](../../docs/hosting-plan.md#the-slalom-app-beside-it)).
+**Working**, and hosted by Apturo at [slalom.apturo.app](https://slalom.apturo.app) (see [the hosting plan](../../docs/hosting-plan.md#the-slalom-app-beside-it)). It covers a race from entries to final results, and its pages are in [`apps/slalom-web`](../slalom-web/README.md). Still to come: printed checklists, enquiries and protests, sending results back from a race timed on a laptop, team events, and the start clock and display boards.
 
 ### Times: the placer
 
@@ -27,20 +27,34 @@ People fix times with single-cell changes, each checked against the version they
 - **Pen** adds up the gates (unmarked gates count as 0 until marked); **Total** is Elapsed plus Pen, exact; **rank** is within each class, per run; DNS, DNF and DSQ have none.
 - **Outstanding gates:** once a boat has gone past a section (it has finished, or a later section has marked it), that section's unmarked gates are outstanding, and its total is provisional until they're marked.
 
+### Judges' phones
+
+Judges need nothing installed. A race's **judging code** (a link and QR code, made by a lead in Setup › Penalties) opens a page that only enters penalties, `#/judge/<code>`. The judge chooses a section, or the gates they can see, and taps 0, 2 or 50.
+
+- The code gives the phone a **pass** for that race's penalties and nothing else: the judge isn't one of the race's people, and can't open the run sheet, times or setup. A new code, or stopping judging, ends every pass; the penalties stay.
+- With crowd judging on, a name is enough. Otherwise judges sign in with Apturo first. On a laptop in local mode a name is always enough.
+- Each tap is kept on the phone, with its time, until the app has it, so a late one never replaces a newer entry. The page has to stay open while there's no signal.
+- The officials' **Judging** tab shows the gates that need someone (judges disagree, or a boat has gone past unmarked), takes an official's **ruling**, and shows who is judging each section now.
+- **Rest clear** on the run sheet gives 0 to every gate of a boat with nothing entered, for penalties read off paper.
+
+### Locking
+
+Once a run's results are settled a lead **locks the run**, and when they all are, **the race**. Nothing in it can change until a lead unlocks it: database triggers refuse the change whoever asks (409), so officials, phones, arriving times, Undo and assistants are all covered. A live run has to be stopped first. Penalties that arrive after the lock aren't counted, and the judge's phone lists them. See [the plan](../../docs/slalom-plan.md#locking-built-26-december-2026).
+
 ### Network mode: Sign in with Apturo
 
 In network mode people sign in with their **Apturo account**: their account on the ledger, with the same passkeys. The ledger is the sign-in provider (OpenID Connect), so the app keeps no passwords or passkeys of its own:
 
 - **Connecting the app** is the same step as letting it read impulses. In the ledger's console, under **Connected apps**, make a read-only key, give the app's address, and tick that it may look after uploaders for people. The key is `LEDGER_KEY`, and it's also the app's secret for signing people in, so there's nothing else to set. Apturo's own hosted app uses the ledger's `LEDGER_READ_TOKEN`, with the ledger's `READ_TOKEN_APP_URL` set to the app's address.
 - **Signing in:** *Sign in with Apturo* goes to the ledger, which signs the person in with a passkey if they aren't already, and sends them straight back. The app checks the answer (PKCE, a state tied to the browser, a nonce, and the ID token's signature) and keeps its own sign-in (a cookie; only a hash of it is stored) for `SESSION_DAYS`.
-- **Who is on a race:** whoever makes a race is its **lead**. A lead makes an **officials' link** (in Setup › People) and sends it to the timing shed and the judges, or shows it as a QR code at the course. Anyone signed in who opens it joins as an **official**. The link is only shown when it's made. A new one replaces it, and the old one stops working. People see only the races they're on. Officials run the race; leads also manage its people and details, and delete runs or the whole race. A race always has a lead. Apturo operators (the ledger's admin role) can open every race, for support.
+- **Who is on a race:** whoever makes a race is its **lead**. A lead makes an **officials' link** (in Setup › Officials) and sends it to the timing shed. Judges have a code of their own (see [Judges' phones](#judges-phones)). Anyone signed in who opens it joins as an **official**. The link is only shown when it's made. A new one replaces it, and the old one stops working. People see only the races they're on. Officials run the race; leads also manage its people and details, and delete runs or the whole race. A race always has a lead. Apturo operators (the ledger's admin role) can open every race, for support.
 - **Looking after uploaders and sites:** signing in also asks the ledger for permission to look after the person's uploaders and to change sites (its `uploaders` and `sites` scopes), so they can be added and changed from this app as that person. The app's own key stays read-only. The permission lasts 14 days at most, and the app gives it up when they sign out. It's stored encrypted with a key made from the browser's sign-in cookie, of which the app keeps only a hash, so a copy of the database can't use it. A ledger too old to know the permission still signs people in.
 - Each person is told apart by their account, not their name, so two officials called Sam each have their own gate marks and Undo.
 - Changes must come from the app's own pages (the `Origin` header), on top of SameSite cookies.
 
 ### The event page and the public events list
 
-Every race can have a **public page**, one link (and QR code) for its whole life: its details, then entries, the start list and results as they happen. Its leads write it under **Event page** (`#/events/<id>/page`):
+Every race can have a **public page**, one link (and QR code) for its whole life: its details, then entries, the start list and results as they happen. Its leads write it under **Public page** (`#/events/<id>/page`):
 
 - **Details:** name, first and last day, time zone, venue and map link, about, programme, fees and how to pay, and contact. They're saved together, under the event's version, so a lead's save never quietly overwrites another's: the second save is refused and shows what's there now.
 - **Entries:** whether paddlers enter online, and the day entries close (two weeks before by default, at the end of that day where the event is held). **Hide names** is for a junior race, say: the public page then shows how many have entered each class, and only bibs, clubs and classes on the start list and results.
@@ -194,6 +208,12 @@ The image has the run sheet page in it (`SLALOM_WEB_DIR=/app/web`). Apturo's hos
 | `POST /v1/times/key-in` | `{ runId, pointId, version, time: "10:14:05.31" }` or `{ …, runTime: "1:35.31" }` |
 | `POST /v1/events/:id/undo` | Take back your own last change in the event |
 | `POST /v1/marks` | `{ runId, gate, value: 0 \| 2 \| 50 \| null, version, device?: shed \| phone }`: a gate's penalty. The last entry counts, and null empties the gate. With crowd judging it's your own mark: null takes it back, and `version` is your mark's (0 if you haven't marked it) |
+| `POST /v1/runs/:id/rest-clear` | Rest clear: 0 for every gate of the run with nothing entered |
+| `POST /v1/rulings` | An official's ruling on a gate where crowd judges disagree |
+| `GET /v1/events/:id/judging`, `POST` / `DELETE …/judging/link` | The race's judging code and the phones judging; make a new code or stop it (leads) |
+| `GET /v1/judging/links/:token`, `POST /v1/judging/join` | A judge's phone: what the code is for, and getting a pass with it |
+| `GET /v1/judging/race`, `POST /v1/judging/marks` | With the pass (`x-judge-pass`): the boats and gates to judge, and the phone's penalties |
+| `POST /v1/sets/:id/lock`, `POST /v1/events/:id/lock`, and `…/unlock` | Lock or unlock a run or the race. Leads |
 | `GET /v1/info/uploaders` | The ledger's uploaders this app can read, for choosing a timing point's channels, with the sites each is used at; signed in, each also says whether it's `yours` (you keep it in the ledger) |
 | `GET /v1/info/uploaders/:id/channels` | The channels an uploader has sent on lately (from the ledger) |
 | `GET /v1/info/sites` | The ledger's sites and their saved setups, for making a race from one |

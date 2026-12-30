@@ -4,7 +4,7 @@ An iPhone app that times a race with the phone's camera, or as a push button you
 
 The phone is an uploader like any other. Its times go to a ledger, onto the race sheet, and into Excel, the same as a Timy's. Pictures never leave the phone. The plan, and the reasons behind it, are in [docs/camera-uploader-plan.md](../../docs/camera-uploader-plan.md).
 
-Status: phase 1 is built, but it **hasn't been tried at a real race yet**. It needs iOS 18 or later, so an iPhone XR or newer.
+**Get it on the [App Store](https://apps.apple.com/app/apturo-uploader/id6850446162)**, free. It needs iOS 18 or later, so an iPhone XR or newer. It's new, so try it at a training session first, and keep a backup at a race.
 
 ## Camera + Tap or Tap only
 

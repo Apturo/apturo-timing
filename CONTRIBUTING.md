@@ -43,7 +43,7 @@ See each folder's README for how to run that part. [How Apturo Timing fits toget
 
 These come from how timing works at real races. Changes that break them won't be merged.
 
-- **The timer is the truth.** Impulses are stored exactly as the device reported them and never changed or deleted. Corrections are decisions recorded elsewhere.
+- **The timer is the truth.** Impulses are stored exactly as the device reported them and never changed. Old ones are only removed once no open event can use them. Corrections are decisions recorded elsewhere.
 - **Never round.** Times keep the device's full precision everywhere. Rounding is for results rules and spreadsheets, on purpose.
 - **Nothing lost, nothing doubled.** Anything that moves impulses must survive crashes, restarts and dropped networks, and be safe to retry.
 - **The ledger knows no sport.** Bibs, penalties, classes and results belong in timing programs, not the ledger.
