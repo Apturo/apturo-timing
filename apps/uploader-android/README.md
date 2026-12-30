@@ -4,7 +4,7 @@ The Android version of [Apturo Uploader for iPhone](../uploader-ios/README.md). 
 
 The phone is an uploader like any other. Its times go to a ledger, onto the race sheet, and into Excel, the same as a Timy's. Pictures never leave the phone. The plan, and the reasons behind it, are in [docs/camera-uploader-plan.md](../../docs/camera-uploader-plan.md). An Android phone and an iPhone can time the same race: one at the start and one at the finish, say.
 
-Status: built and tried in the Android emulator against a local ledger, but it **hasn't been tried on a real phone or at a real race yet**. It needs Android 8.0 or later.
+Status: built, and tried in the Android emulator and on a Huawei phone. That phone was too slow to record any camera times, which is why the app now checks (see [Minimum phone](#minimum-phone)). It **hasn't timed a real race yet**. It needs Android 8.0 or later.
 
 ## Camera + Tap or Tap only
 
@@ -38,6 +38,20 @@ In the console, set up the site configuration with one column per phone, for exa
 Tapped times then show in the backup colour. The ready check shows whether both phones are online and whether their clocks agree. Fire to identify works by walking through a line.
 
 Keep the app open while timing: Android, like iOS, only lets the camera run in an app that's on screen. Bring a power bank. If the phone gets hot, it drops to 30 frames a second by itself and says so.
+
+## Minimum phone
+
+**Tap only** works on any phone with Android 8.0 or later. **Camera + Tap** needs a phone that can look for heads often enough, so the app measures it for a few seconds each time the camera starts:
+
+| Time between looks | What the app does |
+|---|---|
+| 100 ms or less | Ready to time |
+| 100 to 150 ms | Warns that it can miss fast or distant competitors, and to have someone tap as well |
+| More than 150 ms | Says the phone is too slow, doesn't record, and offers **Tap only** |
+
+It measures the phone and doesn't go by its model or age, because heat and battery saver matter too (**Check again** repeats it). It keeps measuring while it times: a phone that slows down shows a red **Too slow: tap each one**, and carries on so taps still count. Settings shows the figure.
+
+The limits come from how a crossing is worked out. The head has to be seen just before and just after the line, no more than 0.2 s apart, and a head that jumps too far between looks can't be followed. Slower than that and the yellow circle trails behind the person and nothing is ever recorded, however good the light or the frame rate. `HeadSpeed` has the limits, and its tests run the real tracker at each speed.
 
 ## Frame rates
 

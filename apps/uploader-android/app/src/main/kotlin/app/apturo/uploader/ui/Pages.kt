@@ -317,7 +317,8 @@ private fun CameraSections(model: AppModel) {
   Section(
     "Detection",
     "The time is when the centre of a head reaches the line. The beep plays as media: the media volume sets how loud it is. " +
-      "The camera films at ${model.cameraRate} frames a second now.",
+      "The camera films at ${model.cameraRate} frames a second now." +
+      (model.stats.betweenLooksMs?.let { " This phone looks for heads every %.0f ms (150 or less is needed, 100 or less is good).".format(it) } ?: ""),
   ) {
     Item("Frame rate", trailing = {
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

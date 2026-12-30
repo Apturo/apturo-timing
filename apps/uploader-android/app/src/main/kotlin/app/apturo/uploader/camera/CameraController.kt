@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Range
+import android.util.Log
 import android.util.Size
 import android.view.Surface
 import androidx.annotation.OptIn
@@ -36,6 +37,7 @@ import androidx.lifecycle.LifecycleOwner
 import app.apturo.uploader.core.CrossingDetector
 import app.apturo.uploader.core.DetectedCrossing
 import app.apturo.uploader.core.HeadPoint
+import app.apturo.uploader.core.HeadSpeed
 import app.apturo.uploader.core.LineSetup
 import app.apturo.uploader.core.MotionGate
 import app.apturo.uploader.core.frameHostSeconds
@@ -61,7 +63,10 @@ class CameraController(private val context: Context) {
     /** The picture's width and height in pixels. */
     val width: Int = 0,
     val height: Int = 0,
-    val visionMs: Double = 0.0,
+    /** Whether the phone finds heads often enough to time with. Null while that's being measured. */
+    val speed: HeadSpeed.Verdict? = null,
+    /** The usual time between looks for heads, once measured. */
+    val betweenLooksMs: Double? = null,
     val awake: Boolean = false,
     /** The frames aren't landscape (the screen hasn't turned yet, or a tablet kept it upright). */
     val notLandscape: Boolean = false,
@@ -85,7 +90,7 @@ class CameraController(private val context: Context) {
   private var camera: Camera? = null
   private var analysis: ImageAnalysis? = null
   private var preview: Preview? = null
-  private var rate = 0
+  @Volatile private var rate = 0
   private var locked = false
 
   // Analysis thread only.
@@ -96,12 +101,12 @@ class CameraController(private val context: Context) {
     headWait = 0.5
   }
   private val copier = FrameCopier()
+  private val speed = HeadSpeed()
   private val recent = ArrayDeque<Pair<Double, Bitmap>>()
   private var lastCopyAt = Double.NEGATIVE_INFINITY
   private val frameTimes = ArrayDeque<Double>()
   private var lastStatsAt = 0.0
   @Volatile private var visionBusy = false
-  @Volatile private var visionMs = 0.0
   @Volatile private var lastFrameHost = Double.NEGATIVE_INFINITY
   private var heads: HeadDetector? = null
   @Volatile private var headsTried = false
@@ -162,8 +167,17 @@ class CameraController(private val context: Context) {
 
     camera = p.bindToLifecycle(owner, selector, preview, a)
     locked = false
-    analysisThread.execute { resetDetection() }
+    analysisThread.execute {
+      resetDetection()
+      frameTimes.clear()
+      speed.reset()
+    }
     return got
+  }
+
+  /** Measure again how fast this phone finds heads. */
+  fun checkSpeed() {
+    analysisThread.execute { speed.reset() }
   }
 
   fun stop() {
@@ -280,8 +294,12 @@ class CameraController(private val context: Context) {
     val m = gate.process(t, y.buffer, image.width, image.height, y.rowStride, if (upsideDown) setup.upsideDown else setup)
     deliver(detector.feedMotion(if (upsideDown) m.copy(lineY = m.lineY?.let { 1 - it }) else m))
 
-    val awake = detector.isAwake(t)
+    // While the phone's speed is being checked, look all the time, whether or not anything moves.
+    val looks = setup.mode.usesHeads && hasHeadFinder
+    if (looks) speed.frame(t)
+    val awake = detector.isAwake(t) || (looks && speed.checking)
     if (awake && t - lastCopyAt >= 1.0 / 40) {
+      val began = hostSeconds()
       val copy = copier.copy(image, upsideDown)
       if (copy != null) {
         lastCopyAt = t
@@ -289,13 +307,13 @@ class CameraController(private val context: Context) {
         // About 0.7 s of copies: enough for the frames either side of a crossing reported up to
         // half a second late, without holding much memory.
         while (recent.isNotEmpty() && t - recent.first().first > 0.7) recent.removeFirst()
-        if (setup.mode.usesHeads && !visionBusy) look(copy, t, setup)
+        if (setup.mode.usesHeads && !visionBusy) look(copy, t, setup, began)
       }
     }
     stats(t, image, awake, notLandscape = false)
   }
 
-  private fun look(frame: Bitmap, time: Double, setup: LineSetup) {
+  private fun look(frame: Bitmap, time: Double, setup: LineSetup, began: Double) {
     visionBusy = true
     // The copy is from a ring that's only reused much later than this takes, but take our own to be safe.
     val mine = frame.copy(Bitmap.Config.ARGB_8888, false)
@@ -304,12 +322,11 @@ class CameraController(private val context: Context) {
         headsTried = true
         heads = HeadDetector.create(context)
       }
-      val started = hostSeconds()
-      val found = runCatching { heads?.detect(mine, setup) }.getOrNull() ?: emptyList()
-      val ms = (hostSeconds() - started) * 1000
+      val found = runCatching { heads?.detect(mine, setup) }.onFailure { Log.w("CameraController", "couldn't look for heads", it) }.getOrNull() ?: emptyList()
+      val busy = hostSeconds() - began
       analysisThread.execute {
         visionBusy = false
-        visionMs = ms
+        speed.look(busy, measuredFps())
         deliver(detector.feedHeads(time, found))
       }
       main.post { onHeads?.invoke(found) }
@@ -326,13 +343,24 @@ class CameraController(private val context: Context) {
     }
   }
 
+  /** Frames a second lately, or the rate asked for until there are enough to tell. */
+  private fun measuredFps(): Double {
+    val span = if (frameTimes.size >= 5) frameTimes.last() - frameTimes.first() else 0.0
+    return if (span > 0.2) (frameTimes.size - 1) / span else maxOf(1, rate).toDouble()
+  }
+
   private fun stats(t: Double, image: ImageProxy, awake: Boolean, notLandscape: Boolean) {
     frameTimes.addLast(t)
     while (frameTimes.isNotEmpty() && t - frameTimes.first() > 1) frameTimes.removeFirst()
     if (t - lastStatsAt <= 0.5) return
     lastStatsAt = t
     if (!awake) main.post { onHeads?.invoke(emptyList()) }
-    val s = Stats(frameTimes.size.toDouble(), image.width, image.height, visionMs, awake, notLandscape)
+    val s = Stats(
+      frameTimes.size.toDouble(), image.width, image.height,
+      // Without a head finder there's nothing to measure: the screen says so instead.
+      speed = if (hasHeadFinder) speed.verdict else null, betweenLooksMs = speed.betweenLooks?.let { it * 1000 },
+      awake = awake, notLandscape = notLandscape,
+    )
     main.post { onStats?.invoke(s) }
   }
 }

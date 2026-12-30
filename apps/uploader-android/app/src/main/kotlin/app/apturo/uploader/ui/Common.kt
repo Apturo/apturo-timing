@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Upload
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.apturo.uploader.AppModel
+import app.apturo.uploader.core.HeadSpeed
 import app.apturo.uploader.core.TimingMode
 import java.net.URI
 import kotlin.math.PI
@@ -177,6 +179,11 @@ fun StatusBar(model: AppModel, modifier: Modifier = Modifier) {
     if (model.mode == TimingMode.camera) {
       val fps = model.stats.fps.toInt()
       Chip("$fps fps" + if (model.stats.awake) " · looking" else "", Icons.Filled.Camera, if (model.cameraRate > 0 && fps < model.cameraRate / 2) Tone.Warn else Tone.Plain)
+      when (model.stats.speed) {
+        HeadSpeed.Verdict.tooSlow -> Chip("Too slow: tap each one", Icons.Filled.Speed, Tone.Bad)
+        HeadSpeed.Verdict.borderline -> Chip("Only just fast enough: tap too", Icons.Filled.Speed, Tone.Warn)
+        else -> {}
+      }
       if (model.hot) Chip("Hot: 30 fps", Icons.Filled.Thermostat, Tone.Warn)
       val t = model.tilt
       if (!model.recording && t != null) {

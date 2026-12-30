@@ -17,6 +17,7 @@ import app.apturo.uploader.core.Channels
 import app.apturo.uploader.core.DetectedCrossing
 import app.apturo.uploader.core.Flags
 import app.apturo.uploader.core.HeadPoint
+import app.apturo.uploader.core.HeadSpeed
 import app.apturo.uploader.core.ImpulseInput
 import app.apturo.uploader.core.LineSetup
 import app.apturo.uploader.core.PostStatus
@@ -219,6 +220,7 @@ class AppModel(private val app: Application) {
   fun stopCamera() {
     cameraWanted = false
     camera.stop()
+    stats = CameraController.Stats()
     undim()
   }
 
@@ -239,7 +241,20 @@ class AppModel(private val app: Application) {
     applyFrameRate()
   }
 
+  /** Below the minimum: this phone can't time with its camera, only by tapping. */
+  val tooSlow: Boolean get() = stats.speed == HeadSpeed.Verdict.tooSlow
+  /** Still measuring how fast it finds heads (a few seconds after the camera starts). */
+  val checkingSpeed: Boolean get() = stats.fps > 0 && !stats.notLandscape && stats.speed == null && camera.hasHeadFinder
+
+  /** Measure the phone's speed again, for example once it has cooled down. */
+  fun checkSpeed() {
+    stats = stats.copy(speed = null, betweenLooksMs = null)
+    camera.checkSpeed()
+  }
+
+  /** Record, unless the camera couldn't time anyone. Stop always works, and a phone that slows down while recording carries on: Tap still counts. */
   fun changeRecording(on: Boolean) {
+    if (on && (tooSlow || checkingSpeed)) return
     recording = on
     if (on) camera.lock() else {
       camera.unlock()
