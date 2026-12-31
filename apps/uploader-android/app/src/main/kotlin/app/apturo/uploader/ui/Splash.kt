@@ -53,8 +53,9 @@ fun SplashScreen(model: AppModel) {
     ) {
       if (wide) {
         Row(horizontalArrangement = Arrangement.spacedBy(44.dp), verticalAlignment = Alignment.CenterVertically) {
-          Brand(wide = true)
-          Choices(model)
+          // Half each, so the choices aren't squeezed on a small phone.
+          Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { Brand(wide = true) }
+          Box(Modifier.weight(1f)) { Choices(model) }
         }
       } else {
         Column(verticalArrangement = Arrangement.spacedBy(36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
