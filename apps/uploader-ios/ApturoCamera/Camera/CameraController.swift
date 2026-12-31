@@ -22,6 +22,10 @@ final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDele
     var height = 0
     var visionMs: Double = 0
     var awake = false
+    /// Whether the phone finds heads often enough to time with its camera; nil while checking.
+    var speed: HeadSpeed.Verdict?
+    /// The usual time between looks for heads.
+    var betweenLooksMs: Double?
   }
 
   let session = AVCaptureSession()
@@ -42,6 +46,8 @@ final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDele
   private var lastStatsAt = 0.0
   private var visionBusy = false
   private var visionMs = 0.0
+  private var speed = HeadSpeed()
+  private static let copyEvery = 1.0 / 40
 
   private let shared = OSAllocatedUnfairLock(initialState: LineSetup())
 
@@ -114,9 +120,12 @@ final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDele
     } catch {
       return 0
     }
-    captureQueue.async { self.gate.reset(); self.detector.reset() }
+    captureQueue.async { self.gate.reset(); self.detector.reset(); self.speed.reset() }
     return Int(rate)
   }
+
+  /// Measure how often the phone finds heads, from the start.
+  func checkSpeed() { captureQueue.async { self.speed.reset() } }
 
   /// The smallest picture at least 1280 wide that films at the rate asked for, else the fastest there is.
   static func bestFormat(_ device: AVCaptureDevice, frameRate: Double) -> (AVCaptureDevice.Format?, Double) {
@@ -211,8 +220,10 @@ final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDele
     CVPixelBufferUnlockBaseAddress(pb, .readOnly)
     if let m { deliver(detector.feedMotion(m)) }
 
-    let awake = detector.isAwake(at: t)
-    if awake, t - lastCopyAt >= 1.0 / 40, let copy = copier.copy(pb) {
+    if setup.mode.usesHeads { speed.frame(t) }
+    // While the phone's speed is being checked, look all the time, whether or not anything moves.
+    let awake = detector.isAwake(at: t) || (setup.mode.usesHeads && speed.checking)
+    if awake, t - lastCopyAt >= Self.copyEvery, let copy = copier.copy(pb) {
       lastCopyAt = t
       recent.append((t, copy))
       keepRecent(t)
@@ -235,13 +246,15 @@ final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDele
 
   private func look(at buffer: CVPixelBuffer, time: Double, setup: LineSetup) {
     visionBusy = true
+    let started = hostSeconds()
     visionQueue.async {
-      let started = hostSeconds()
-      let found = self.heads.detect(in: buffer, setup: setup)
-      let ms = (hostSeconds() - started) * 1000
+      let (found, wasted) = self.heads.detect(in: buffer, setup: setup)
       self.captureQueue.async {
         self.visionBusy = false
-        self.visionMs = ms
+        let busy = hostSeconds() - started - wasted
+        self.visionMs = busy * 1000
+        // The next look starts with the next copied frame.
+        self.speed.look(busy: busy, wait: max(Self.copyEvery, 1 / Double(max(1, self.frameTimes.count))))
         self.deliver(self.detector.feedHeads(time: time, heads: found))
       }
       DispatchQueue.main.async { self.onHeads?(found) }
@@ -273,7 +286,8 @@ final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDele
     let s = Stats(
       fps: Double(frameTimes.count),
       width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb),
-      visionMs: visionMs, awake: awake)
+      visionMs: visionMs, awake: awake,
+      speed: speed.verdict, betweenLooksMs: speed.betweenLooks.map { $0 * 1000 })
     DispatchQueue.main.async { self.onStats?(s) }
   }
 

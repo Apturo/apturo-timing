@@ -69,6 +69,9 @@ struct ModeCard: View {
   let title: String
   let text: String
 
+  /// The camera check failed last time. It can still be opened, which checks again.
+  private var tooSlow: Bool { mode == .camera && model.settings.cameraTooSlow == true }
+
   var body: some View {
     Button { model.choose(mode) } label: {
       HStack(alignment: .center, spacing: 16) {
@@ -78,11 +81,13 @@ struct ModeCard: View {
           .background(Color.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 14))
           .foregroundStyle(Color.accentColor)
         VStack(alignment: .leading, spacing: 4) {
-          if model.settings.lastMode == mode {
+          if tooSlow {
+            Text("TOO SLOW ON THIS PHONE").font(.caption2.weight(.bold)).foregroundStyle(.yellow)
+          } else if model.settings.lastMode == mode {
             Text("LAST TIME").font(.caption2.weight(.bold)).foregroundStyle(Color.accentColor)
           }
           Text(title).font(.title3.bold()).foregroundStyle(.primary)
-          Text(text).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+          Text(tooSlow ? "It couldn't find heads often enough when it was last checked. Open it to check again, or use Tap only." : text).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
         }
         Spacer(minLength: 0)

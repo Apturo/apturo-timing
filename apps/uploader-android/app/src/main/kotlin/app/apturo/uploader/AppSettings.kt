@@ -36,6 +36,8 @@ data class AppSettings(
   val feedback: Boolean = true,
   /** The mode chosen last time, marked on the opening screen. */
   val lastMode: TimingMode? = null,
+  /** The camera check failed last time, said on the opening screen; null until it has run. */
+  val cameraTooSlow: Boolean? = null,
   /** The simulator's buttons; null until changed. */
   val simulator: List<SimButton>? = null,
 ) {

@@ -108,7 +108,11 @@ class AppModel(private val app: Application) {
     camera.setup = settings.setup
     camera.onCrossing = { c, frames -> recordCrossing(c, frames) }
     camera.onHeads = { h -> if (settings.showDetections) heads = h }
-    camera.onStats = { s -> stats = s }
+    camera.onStats = { s ->
+      stats = s
+      // Remembered for the opening screen. Not while recording: a phone that got hot may be fine next time.
+      if (s.speed != null && !recording) update { it.copy(cameraTooSlow = s.speed == HeadSpeed.Verdict.tooSlow) }
+    }
     if (Build.VERSION.SDK_INT >= 29) {
       val pm = app.getSystemService(Context.POWER_SERVICE) as PowerManager
       pm.addThermalStatusListener(app.mainExecutor) { s -> thermalChanged(s >= PowerManager.THERMAL_STATUS_SEVERE) }

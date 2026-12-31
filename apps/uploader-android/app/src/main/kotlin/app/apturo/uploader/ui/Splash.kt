@@ -109,6 +109,8 @@ private fun Choices(model: AppModel) {
 @Composable
 private fun ModeCard(model: AppModel, mode: TimingMode, icon: ImageVector, title: String, text: String) {
   val last = model.settings.lastMode == mode
+  // The camera check failed last time. It can still be opened, which checks again.
+  val tooSlow = mode == TimingMode.camera && model.settings.cameraTooSlow == true
   val shape = RoundedCornerShape(18.dp)
   Row(
     Modifier.fillMaxWidth()
@@ -123,9 +125,13 @@ private fun ModeCard(model: AppModel, mode: TimingMode, icon: ImageVector, title
       Icon(icon, null, Modifier.size(32.dp), tint = Palette.green)
     }
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      if (last) Text("LAST TIME", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Palette.green)
+      if (tooSlow) Text("TOO SLOW ON THIS PHONE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Palette.warn)
+      else if (last) Text("LAST TIME", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Palette.green)
       Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-      Text(text, fontSize = 13.sp, color = Palette.muted)
+      Text(
+        if (tooSlow) "It couldn't find heads often enough when it was last checked. Open it to check again, or use Tap only." else text,
+        fontSize = 13.sp, color = Palette.muted,
+      )
     }
     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Palette.muted)
   }

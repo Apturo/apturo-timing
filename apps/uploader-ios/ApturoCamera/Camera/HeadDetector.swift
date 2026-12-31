@@ -10,26 +10,31 @@ final class HeadDetector {
   /// How far either side of the line to search, as a fraction of the picture's width.
   var searchHalfWidth = 0.3
 
-  func detect(in buffer: CVPixelBuffer, setup: LineSetup) -> [HeadPoint] {
+  /// The heads, and the seconds spent looking a second way that found nobody. An empty scene always
+  /// costs that, but a competitor in view usually doesn't, so it isn't counted in the phone's speed.
+  func detect(in buffer: CVPixelBuffer, setup: LineSetup) -> (heads: [HeadPoint], wasted: Double) {
     // Vision's coordinates start at the bottom left; ours at the top left.
     let x0 = max(0, setup.lineX - searchHalfWidth), x1 = min(1, setup.lineX + searchHalfWidth)
     let top = max(0, setup.zoneTop - 0.1), bottom = min(1, setup.zoneBottom + 0.05)
     let roi = CGRect(x: x0, y: 1 - bottom, width: x1 - x0, height: bottom - top)
-    guard roi.width > 0.05, roi.height > 0.05 else { return [] }
+    guard roi.width > 0.05, roi.height > 0.05 else { return ([], 0) }
 
     let handler = VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up)
     let pose = VNDetectHumanBodyPoseRequest()
     pose.regionOfInterest = roi
     try? handler.perform([pose])
     var found = (pose.results ?? []).compactMap { head(from: $0, roi: roi) }
+    var wasted = 0.0
     if found.isEmpty {
+      let started = hostSeconds()
       let bodies = VNDetectHumanRectanglesRequest()
       bodies.upperBodyOnly = true
       bodies.regionOfInterest = roi
       try? handler.perform([bodies])
       found = (bodies.results ?? []).map { head(from: $0, roi: roi) }
+      if found.isEmpty { wasted = hostSeconds() - started }
     }
-    return found
+    return (found, wasted)
   }
 
   /// A point in the region of interest's coordinates, to the whole picture's (top-left origin).
