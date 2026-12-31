@@ -30,8 +30,8 @@ android {
     minSdk = 26
     targetSdk = 36
     // Google Play takes each versionCode once: add one here for every upload.
-    versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 1
-    versionName = "1.0"
+    versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 2
+    versionName = "1.1"
   }
 
   signingConfigs {
@@ -46,6 +46,11 @@ android {
   }
 
   buildTypes {
+    // Its own name and id, so a test build sits beside the Google Play app instead of replacing it.
+    debug {
+      applicationIdSuffix = ".debug"
+      versionNameSuffix = "-debug"
+    }
     release {
       signingConfig = signingConfigs.findByName("upload")
       isMinifyEnabled = true

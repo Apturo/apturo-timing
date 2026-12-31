@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Settings
@@ -70,8 +71,7 @@ fun TapScreen(model: AppModel) {
   val code = model.status.pairingCode
   LaunchedEffect(code) { if (code != null) pairingHidden = false }
 
-  BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-    val buttonSize = min(maxWidth.value - 40, maxHeight.value * 0.48f).dp
+  Box(Modifier.fillMaxSize().safeDrawingPadding()) {
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(Icons.Filled.TouchApp, null, Modifier.size(20.dp))
@@ -84,10 +84,11 @@ fun TapScreen(model: AppModel) {
         FilledTonalIconButton(onClick = { model.open(Page.Settings) }) { Icon(Icons.Filled.Settings, "Settings") }
       }
       StatusBar(model, Modifier.fillMaxWidth())
-      Spacer(Modifier.weight(1f))
       LastTime(model)
-      Spacer(Modifier.weight(1f))
-      TapButton(model, buttonSize, enabled = true)
+      // The button takes whatever height the text leaves, so nothing overlaps on a small phone.
+      BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+        TapButton(model, min(maxWidth.value, maxHeight.value).dp, enabled = true)
+      }
       Text(
         "Tap the moment each competitor crosses the line. Times go to the ledger on channel ${Channels.TAP} as manual times.",
         fontSize = 13.sp, color = Palette.muted, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 12.dp),
@@ -107,13 +108,22 @@ private fun LastTime(model: AppModel) {
   val last = model.crossings.firstOrNull()
   Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.semantics(mergeDescendants = true) {}) {
     if (last != null) {
-      Text(last.deviceTime, fontSize = 44.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, maxLines = 1)
+      BigTime(last.deviceTime, Color.Unspecified)
       Text(last.headline + if (model.isDelivered(last)) " · ledger has it ✓" else " · waiting to send", fontSize = 15.sp, color = Palette.muted)
     } else {
-      Text("--:--:--.---", fontSize = 44.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, color = Palette.line)
+      BigTime("--:--:--.---", Palette.line)
       Text("No times yet", fontSize = 15.sp, color = Palette.muted)
     }
   }
+}
+
+/** A time on one line, always shown in full: smaller on a narrow phone or with large text. */
+@Composable
+private fun BigTime(time: String, color: Color) {
+  Text(
+    time, color = color, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, letterSpacing = 0.sp,
+    maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(minFontSize = 20.sp, maxFontSize = 44.sp, stepSize = 1.sp),
+  )
 }
 
 /** The few times before the last, so a missed or double tap is easy to spot. */

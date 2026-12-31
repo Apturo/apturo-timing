@@ -69,7 +69,7 @@ All the documentation is listed in [docs](docs/README.md).
 | [Slalom app](apps/slalom) and its [web pages](apps/slalom-web) | Working, hosted at [slalom.apturo.app](https://slalom.apturo.app) |
 | [Ledger](apps/ledger) and [ledger console](apps/ledger-console) | Working, hosted at [ledger.apturo.app](https://ledger.apturo.app) |
 | [Apturo Uploader for iPhone](apps/uploader-ios) | Working, on the [App Store](https://apps.apple.com/app/apturo-uploader/id6850446162) (iOS 18 or later) |
-| [Apturo Uploader for Android](apps/uploader-android) | Built, tried only in the emulator so far. Not on Google Play yet |
+| [Apturo Uploader for Android](apps/uploader-android) | Built, not yet proven on a real phone: it needs a [fast enough one](apps/uploader-android/README.md#minimum-phone) for camera timing. Not on Google Play yet |
 | [Apturo Uploader for Mac and Windows](apps/uploader-desktop) | Working on a Mac, not yet tried on Windows. No download yet: [build the installer](apps/uploader-desktop/README.md#installers), which isn't signed |
 | [Command-line uploader](apps/uploader) for Raspberry Pi and servers | Working |
 | [Timy simulator](tools/simulators), for working without hardware | Working |

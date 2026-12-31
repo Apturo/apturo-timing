@@ -10,8 +10,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Upload
@@ -55,6 +57,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.apturo.uploader.AppModel
+import app.apturo.uploader.core.HeadSpeed
 import app.apturo.uploader.core.TimingMode
 import java.net.URI
 import kotlin.math.PI
@@ -177,6 +180,11 @@ fun StatusBar(model: AppModel, modifier: Modifier = Modifier) {
     if (model.mode == TimingMode.camera) {
       val fps = model.stats.fps.toInt()
       Chip("$fps fps" + if (model.stats.awake) " · looking" else "", Icons.Filled.Camera, if (model.cameraRate > 0 && fps < model.cameraRate / 2) Tone.Warn else Tone.Plain)
+      when (model.stats.speed) {
+        HeadSpeed.Verdict.tooSlow -> Chip("Too slow: tap each one", Icons.Filled.Speed, Tone.Bad)
+        HeadSpeed.Verdict.borderline -> Chip("Only just fast enough: tap too", Icons.Filled.Speed, Tone.Warn)
+        else -> {}
+      }
       if (model.hot) Chip("Hot: 30 fps", Icons.Filled.Thermostat, Tone.Warn)
       val t = model.tilt
       if (!model.recording && t != null) {
@@ -200,10 +208,11 @@ fun PairingCard(model: AppModel, code: String, context: Context, onHide: () -> U
     SelectionContainer(Modifier.fillMaxWidth()) {
       Text(code, Modifier.fillMaxWidth(), fontSize = 50.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-      OutlinedButton(onClick = { copyText(context, "Pairing code", code) }) { Text("Copy code") }
-      OutlinedButton(onClick = { shareText(context, model.settings.ledgerUrl + "/#/pair/" + code) }) { Text("Send link") }
-      Spacer(Modifier.weight(1f))
+    // Wraps whole buttons, not their words, when the phone is narrow.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+      val padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+      OutlinedButton(onClick = { copyText(context, "Pairing code", code) }, contentPadding = padding) { Text("Copy code") }
+      OutlinedButton(onClick = { shareText(context, model.settings.ledgerUrl + "/#/pair/" + code) }, contentPadding = padding) { Text("Send link") }
       TextButton(onClick = onHide) { Text("Hide") }
     }
     Text(

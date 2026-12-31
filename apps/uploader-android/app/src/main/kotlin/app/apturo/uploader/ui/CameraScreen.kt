@@ -49,6 +49,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -80,6 +81,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.apturo.uploader.AppModel
 import app.apturo.uploader.Page
 import app.apturo.uploader.core.Direction
+import app.apturo.uploader.core.HeadSpeed
+import app.apturo.uploader.core.TimingMode
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.roundToInt
@@ -156,6 +159,8 @@ fun CameraScreen(model: AppModel) {
         model.cameraFailed -> "The camera couldn't start. Tap still works while recording. Close any other app using the camera, then open this app again."
         s.notLandscape -> "Turn the phone on its side: the camera times in landscape."
         !model.camera.hasHeadFinder -> "This build has no head finder (its model wasn't downloaded). Tap still works."
+        model.checkingSpeed -> "Checking that this phone is fast enough to time with its camera…"
+        s.speed == HeadSpeed.Verdict.borderline -> "This phone is only just fast enough. It can miss fast or distant competitors, so have someone tap for each one too."
         else -> "Drag the green line onto the finish line, and the dashed lines to the top and bottom of where competitors pass. Then Record."
       }
       Text(
@@ -168,6 +173,7 @@ fun CameraScreen(model: AppModel) {
     if (code != null && !pairingHidden) {
       Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { PairingCard(model, code, context) { pairingHidden = true } }
     }
+    if (model.tooSlow && !model.recording) TooSlow(model)
     if (!allowed && asked) NoCamera(context)
   }
 }
@@ -188,6 +194,7 @@ private fun Controls(model: AppModel, modifier: Modifier) {
     Button(
       onClick = { model.changeRecording(!model.recording) },
       Modifier.width(118.dp),
+      enabled = model.recording || !(model.tooSlow || model.checkingSpeed),
       colors = ButtonDefaults.buttonColors(containerColor = if (model.recording) Color.Gray else Palette.bad, contentColor = Color.White),
     ) {
       Icon(if (model.recording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord, null, Modifier.size(18.dp))
@@ -302,6 +309,32 @@ private fun LineOverlay(model: AppModel, rect: androidx.compose.ui.geometry.Rect
           if (s.direction == Direction.LEFT_TO_RIGHT) "Competitors go left to right" else "Competitors go right to left",
         )
       }
+    }
+  }
+}
+
+/** Below the minimum: say so plainly, and offer what does work. */
+@Composable
+private fun TooSlow(model: AppModel) {
+  Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable(remember { MutableInteractionSource() }, null) {}, contentAlignment = Alignment.Center) {
+    Column(
+      Modifier.widthIn(max = 460.dp).background(Palette.panel, RoundedCornerShape(18.dp)).padding(24.dp),
+      horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Text("This phone is too slow for camera timing", fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+      val ms = model.stats.betweenLooksMs
+      Text(
+        "It would miss most competitors, or all of them. " +
+          (if (ms != null) "It looks for heads every ${ms.roundToInt()} ms, and needs to manage ${(HeadSpeed.MINIMUM * 1000).roundToInt()} ms or less. " else "") +
+          "Tap only works well on any phone.",
+        color = Palette.muted, textAlign = TextAlign.Center,
+      )
+      Button(onClick = { model.choose(TimingMode.tap) }) { Text("Use Tap only", fontWeight = FontWeight.SemiBold) }
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = { model.checkSpeed() }) { Text("Check again") }
+        TextButton(onClick = { model.choose(null) }) { Text("Back") }
+      }
+      Text("If it's hot or saving battery, let it cool or turn battery saver off, then check again.", fontSize = 13.sp, color = Palette.muted, textAlign = TextAlign.Center)
     }
   }
 }
