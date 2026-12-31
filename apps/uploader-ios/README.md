@@ -10,7 +10,7 @@ The phone is an uploader like any other. Its times go to a ledger, onto the race
 
 The app opens on a screen with Apturo's mark that asks how the phone will time, every time it starts:
 
-- **Camera + Tap**, in landscape: the camera records a time when a head crosses the line, and you tap for any it misses (below).
+- **Camera + Tap**, in landscape (either way up): the camera records a time when a head crosses the line, and you tap for any it misses (below).
 - **Tap only**, in portrait: no camera, just a big **Tap** button pressed the moment each competitor crosses, like a push button wired to a timer. It's good as a backup beside a camera or another device, or where there's nowhere to stand a phone. Every tap counts (there's no Record), on channel `C1` with the `manual` flag. The screen stays on, and the last few times show under the button with ✓ once the ledger has them.
 
 Either way the time is taken when the finger **touches** the button, from the touch's own timestamp, not when it lifts. A second touch within 0.2 s of a tap (a palm and a finger) is ignored. **Settings → Change mode…** goes back to the opening screen; the opening screen marks the mode used last time.
@@ -24,7 +24,8 @@ Either way the time is taken when the finger **touches** the button, from the to
    - Drag the two dashed lines to the top and bottom of where competitors pass (the water, the track), so people on the bank don't count.
    - Tap the arrow to set the direction of travel.
    - Yellow circles show the heads the phone can see.
-4. **Record.** The phone focuses on the line, fixes the exposure with a fast shutter (1/1000 s) and fixes the white balance. From now on, every head crossing the line is a time. Nothing is recorded until you press Record, and **Stop** ends it so you can line up again. **Dim screen** saves the battery while the camera keeps running.
+   - Turn the phone over if its camera sits better at the other end. Line it up again afterwards: the camera has moved. If the screen doesn't follow, turn off the iPhone's rotation lock in Control Centre.
+4. **Record.** The phone focuses on the line, fixes the exposure with a fast shutter (1/1000 s) and fixes the white balance. From now on, every head crossing the line is a time. Nothing is recorded until you press Record, and **Stop** ends it so you can line up again. The screen stays the way up it was until then, so a knock can't move the line. **Dim screen** saves the battery while the camera keeps running.
 5. **Tap** records a time by hand while recording, for a crossing the camera missed.
 6. **The list** (the button under the gear) shows each time, with ✓ once the ledger has it, and the pictures from just before and just after the crossing. A time marked **estimated** was worked out from how the head was moving, because it was out of sight at the line. Below the times, **Lost near the line** lists anyone the camera saw coming and lost without being sure they crossed. Nothing is sent for those; if one was a competitor, key the time in on the race sheet.
 

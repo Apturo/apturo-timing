@@ -57,11 +57,12 @@ private fun Root(model: AppModel, activity: ComponentActivity) {
   val connected = model.settings.connected
   val cameraOn = mode == TimingMode.camera && connected
 
-  // The camera works in landscape only (its picture and line are laid out that way); Tap only is
+  // The camera works in landscape only (its picture and line are laid out that way), either way up
+  // until it records: then the screen stays put, or a knock could move the line. Tap only is
   // portrait, one-handed; the opening screen and set-up take either.
-  LaunchedEffect(mode) {
+  LaunchedEffect(mode, model.recording) {
     activity.requestedOrientation = when (mode) {
-      TimingMode.camera -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+      TimingMode.camera -> if (model.recording) ActivityInfo.SCREEN_ORIENTATION_LOCKED else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
       TimingMode.tap -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
       null -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }

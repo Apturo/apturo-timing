@@ -24,17 +24,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
   }
 }
 
-/// The camera works in landscape only (its picture and line are laid out that way); Tap only is
+/// The camera works in landscape only (its picture and line are laid out that way), either way up
+/// until it records: then the screen stays put, or a knock could move the line. Tap only is
 /// portrait, one-handed; the opening screen and set-up take either.
 @MainActor
 enum Orientation {
-  static var allowed: UIInterfaceOrientationMask = [.portrait, .landscapeRight]
+  static var allowed: UIInterfaceOrientationMask = [.portrait, .landscape]
 
   static func mask(for mode: TimingMode?) -> UIInterfaceOrientationMask {
     switch mode {
-    case .camera: .landscapeRight
+    case .camera: .landscape
     case .tap: .portrait
-    case nil: [.portrait, .landscapeRight]
+    case nil: [.portrait, .landscape]
     }
   }
 

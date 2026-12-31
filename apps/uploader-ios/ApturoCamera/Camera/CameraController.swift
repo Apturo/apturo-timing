@@ -11,9 +11,11 @@ import os
 /// back to the capture queue for the detector. Each frame keeps the timestamp
 /// the camera gave it, so however long Vision takes, the times are exact.
 ///
-/// The interface is landscape-right only, which is the back camera's own
-/// orientation, so frames are used as the sensor gives them (no rotation) and
-/// the preview, the overlay and the detection all share one set of coordinates.
+/// The interface is landscape, either way up. Landscape-right is the back camera's
+/// own orientation; in the other one its frames are upside down. They aren't turned
+/// over (at 120 a second that costs time): the motion check reads them with the line
+/// turned over instead, and Vision is told which way up they are. Everything that
+/// comes out is as seen on the screen, like the preview and the overlay.
 final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
   struct Stats: Equatable {
     var fps: Double = 0
@@ -50,6 +52,7 @@ final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDele
   private static let copyEvery = 1.0 / 40
 
   private let shared = OSAllocatedUnfairLock(initialState: LineSetup())
+  private let turned = OSAllocatedUnfairLock(initialState: false)
 
   override init() {
     super.init()
@@ -71,6 +74,15 @@ final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDele
   var setup: LineSetup {
     get { shared.withLock { $0 } }
     set { shared.withLock { $0 = newValue } }
+  }
+
+  /// The phone is in the landscape where the camera's frames are upside down. Safe from any thread.
+  var upsideDown: Bool {
+    get { turned.withLock { $0 } }
+    set {
+      let changed = turned.withLock { old in defer { old = newValue }; return old != newValue }
+      if changed { captureQueue.async { self.recent.removeAll(); self.gate.reset(); self.detector.reset() } }
+    }
   }
 
   // MARK: - Starting
@@ -157,7 +169,9 @@ final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDele
     configQueue.async {
       guard let d = self.device, (try? d.lockForConfiguration()) != nil else { return }
       let s = self.setup
-      let point = CGPoint(x: s.lineX, y: (s.zoneTop + s.zoneBottom) / 2)
+      // Points of interest are in the camera's own coordinates.
+      let seen = self.upsideDown ? s.upsideDown : s
+      let point = CGPoint(x: seen.lineX, y: (seen.zoneTop + seen.zoneBottom) / 2)
       if d.isFocusPointOfInterestSupported, d.isFocusModeSupported(.autoFocus) {
         d.focusPointOfInterest = point
         d.focusMode = .autoFocus
@@ -207,17 +221,18 @@ final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDele
     let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
     let host = CMClockGetHostTimeClock()
     let t = CMSyncConvertTime(pts, from: session.synchronizationClock ?? host, to: host).seconds
-    let setup = self.setup
+    let setup = self.setup, upsideDown = self.upsideDown
     if detector.setup != setup { detector.setup = setup }
 
     CVPixelBufferLockBaseAddress(pb, .readOnly)
-    let m: MotionSample? = CVPixelBufferGetBaseAddressOfPlane(pb, 0).map { base in
+    var m: MotionSample? = CVPixelBufferGetBaseAddressOfPlane(pb, 0).map { base in
       gate.process(
         time: t, luma: base.assumingMemoryBound(to: UInt8.self),
         width: CVPixelBufferGetWidthOfPlane(pb, 0), height: CVPixelBufferGetHeightOfPlane(pb, 0),
-        bytesPerRow: CVPixelBufferGetBytesPerRowOfPlane(pb, 0), setup: setup)
+        bytesPerRow: CVPixelBufferGetBytesPerRowOfPlane(pb, 0), setup: upsideDown ? setup.upsideDown : setup)
     }
     CVPixelBufferUnlockBaseAddress(pb, .readOnly)
+    if upsideDown, let y = m?.lineY { m?.lineY = 1 - y }
     if let m { deliver(detector.feedMotion(m)) }
 
     if setup.mode.usesHeads { speed.frame(t) }
@@ -227,7 +242,7 @@ final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDele
       lastCopyAt = t
       recent.append((t, copy))
       keepRecent(t)
-      if setup.mode.usesHeads && !visionBusy { look(at: copy, time: t, setup: setup) }
+      if setup.mode.usesHeads && !visionBusy { look(at: copy, time: t, setup: setup, upsideDown: upsideDown) }
     }
     stats(t, pb, awake: awake)
   }
@@ -244,17 +259,18 @@ final class CameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDele
     }
   }
 
-  private func look(at buffer: CVPixelBuffer, time: Double, setup: LineSetup) {
+  private func look(at buffer: CVPixelBuffer, time: Double, setup: LineSetup, upsideDown: Bool) {
     visionBusy = true
     let started = hostSeconds()
     visionQueue.async {
-      let (found, wasted) = self.heads.detect(in: buffer, setup: setup)
+      let (found, wasted) = self.heads.detect(in: buffer, setup: setup, upsideDown: upsideDown)
       self.captureQueue.async {
         self.visionBusy = false
         let busy = hostSeconds() - started - wasted
         self.visionMs = busy * 1000
         // The next look starts with the next copied frame.
         self.speed.look(busy: busy, wait: max(Self.copyEvery, 1 / Double(max(1, self.frameTimes.count))))
+        guard upsideDown == self.upsideDown else { return }  // turned over since
         self.deliver(self.detector.feedHeads(time: time, heads: found))
       }
       DispatchQueue.main.async { self.onHeads?(found) }
@@ -343,11 +359,11 @@ enum FrameWriter {
   private static let context = CIContext()
   private static let queue = DispatchQueue(label: "camera.frames", qos: .utility)
 
-  static func save(_ frames: [(offsetMs: Double, buffer: CVPixelBuffer)], id: String, done: @escaping ([CrossingRecord.Frame]) -> Void) {
+  static func save(_ frames: [(offsetMs: Double, buffer: CVPixelBuffer)], id: String, upsideDown: Bool, done: @escaping ([CrossingRecord.Frame]) -> Void) {
     queue.async {
       var out: [CrossingRecord.Frame] = []
       for (i, f) in frames.enumerated() {
-        let image = CIImage(cvPixelBuffer: f.buffer).transformed(by: CGAffineTransform(scaleX: 0.5, y: 0.5))
+        let image = CIImage(cvPixelBuffer: f.buffer).oriented(upsideDown ? .down : .up).transformed(by: CGAffineTransform(scaleX: 0.5, y: 0.5))
         let name = "\(id)-\(i + 1).jpg"
         guard let data = context.jpegRepresentation(
           of: image, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!,

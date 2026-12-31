@@ -20,7 +20,7 @@ struct CameraScreen: View {
       let rect = fitted(aspect: aspect, in: geo.size)
       ZStack(alignment: .topLeading) {
         Color.black.ignoresSafeArea()
-        PreviewView(session: model.camera.session)
+        PreviewView(session: model.camera.session) { model.camera.upsideDown = $0 }
           .frame(width: rect.width, height: rect.height)
           .position(x: rect.midX, y: rect.midY)
         LineOverlay(rect: rect)
@@ -194,19 +194,40 @@ func fitted(aspect: CGFloat, in size: CGSize) -> CGRect {
 /// The camera picture, as the sensor sees it in landscape: no cropping, so the overlay lines up exactly.
 struct PreviewView: UIViewRepresentable {
   let session: AVCaptureSession
+  /// Whether the screen is in the landscape where the camera's frames are upside down.
+  let onTurn: (Bool) -> Void
 
   final class LayerView: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
     var preview: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
     private var observer: NSObjectProtocol?
+    private var turning: NSKeyValueObservation?
+    var onTurn: ((Bool) -> Void)?
+    private var angle: CGFloat = 0
 
-    /// The preview shows the sensor's own landscape picture, the same as the frames the
-    /// phone analyses, so the overlay lines up. The layer's connection only exists once
+    /// Turning the phone over to the other landscape changes no sizes, so nothing is laid out
+    /// again: watch the scene itself.
+    override func didMoveToWindow() {
+      super.didMoveToWindow()
+      turning = window?.windowScene?.observe(\.effectiveGeometry, options: [.initial]) { [weak self] scene, _ in
+        MainActor.assumeIsolated { self?.turned(scene.effectiveGeometry.interfaceOrientation) }
+      }
+    }
+
+    private func turned(_ o: UIInterfaceOrientation) {
+      guard o.isLandscape else { return }  // still on its way round from portrait
+      angle = o == .landscapeLeft ? 180 : 0
+      keepLandscape()
+      onTurn?(o == .landscapeLeft)
+    }
+
+    /// The preview shows the sensor's landscape picture, turned over when the screen is, so it's
+    /// upright and the overlay lines up. The layer's connection only exists once
     /// the session has its camera, so this is applied again whenever the session starts
     /// and on every layout, not just when the view is made.
     func keepLandscape() {
-      if let c = preview.connection, c.isVideoRotationAngleSupported(0), c.videoRotationAngle != 0 {
-        c.videoRotationAngle = 0
+      if let c = preview.connection, c.isVideoRotationAngleSupported(angle), c.videoRotationAngle != angle {
+        c.videoRotationAngle = angle
       }
     }
 
@@ -228,6 +249,7 @@ struct PreviewView: UIViewRepresentable {
 
   func makeUIView(context: Context) -> LayerView {
     let v = LayerView()
+    v.onTurn = onTurn
     v.preview.session = session
     v.preview.videoGravity = .resizeAspect
     v.backgroundColor = .black
