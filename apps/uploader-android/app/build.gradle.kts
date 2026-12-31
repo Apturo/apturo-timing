@@ -46,6 +46,11 @@ android {
   }
 
   buildTypes {
+    // Its own name and id, so a test build sits beside the Google Play app instead of replacing it.
+    debug {
+      applicationIdSuffix = ".debug"
+      versionNameSuffix = "-debug"
+    }
     release {
       signingConfig = signingConfigs.findByName("upload")
       isMinifyEnabled = true

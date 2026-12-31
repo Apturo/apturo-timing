@@ -10,8 +10,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -207,10 +208,11 @@ fun PairingCard(model: AppModel, code: String, context: Context, onHide: () -> U
     SelectionContainer(Modifier.fillMaxWidth()) {
       Text(code, Modifier.fillMaxWidth(), fontSize = 50.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-      OutlinedButton(onClick = { copyText(context, "Pairing code", code) }) { Text("Copy code") }
-      OutlinedButton(onClick = { shareText(context, model.settings.ledgerUrl + "/#/pair/" + code) }) { Text("Send link") }
-      Spacer(Modifier.weight(1f))
+    // Wraps whole buttons, not their words, when the phone is narrow.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+      val padding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+      OutlinedButton(onClick = { copyText(context, "Pairing code", code) }, contentPadding = padding) { Text("Copy code") }
+      OutlinedButton(onClick = { shareText(context, model.settings.ledgerUrl + "/#/pair/" + code) }, contentPadding = padding) { Text("Send link") }
       TextButton(onClick = onHide) { Text("Hide") }
     }
     Text(
