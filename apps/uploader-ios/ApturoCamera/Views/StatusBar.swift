@@ -15,6 +15,13 @@ struct StatusBar: View {
           Chip(text: model.thermal == .critical ? "Too hot" : "Hot: 60 fps", icon: "thermometer.high", tone: .warn)
         }
       }
+      if model.mode == .camera {
+        switch model.stats.speed {
+        case .tooSlow: Chip(text: "Too slow: tap each one", icon: "speedometer", tone: .bad)
+        case .borderline: Chip(text: "Only just fast enough: tap too", icon: "speedometer", tone: .warn)
+        default: EmptyView()
+        }
+      }
       if model.mode == .camera, !model.recording, let t = model.tilt {
         let off = abs(t)
         Chip(text: off < 1 ? "Level" : String(format: "Tilted %.0f°", off), icon: "level", tone: off < 1 ? .good : off < 3 ? .plain : .warn)

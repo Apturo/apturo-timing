@@ -106,6 +106,7 @@ struct SettingsView: View {
       Stepper(value: $model.settings.setup.refractory, in: 0.3...10, step: 0.1) {
         LabeledContent("Ignore after a time", value: String(format: "%.1f s", model.settings.setup.refractory))
       }
+      LabeledContent("Looks for heads", value: model.stats.betweenLooksMs.map { String(format: "every %.0f ms", $0) } ?? "Not measured yet")
       Toggle("Show the heads it sees", isOn: $model.settings.showDetections)
       Toggle("Beep and buzz for each time", isOn: $model.settings.feedback)
     } header: {

@@ -20,6 +20,8 @@ struct AppSettings: Codable, Equatable {
   var feedback = true
   /// The mode chosen last time, marked on the opening screen; nil in settings saved by older versions.
   var lastMode: TimingMode?
+  /// The camera check failed last time, said on the opening screen; nil until it has run.
+  var cameraTooSlow: Bool?
   /// The simulator's buttons; nil until changed (and in settings saved by older versions).
   var simulator: [SimButton]?
 

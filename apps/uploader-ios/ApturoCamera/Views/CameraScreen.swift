@@ -56,6 +56,7 @@ struct CameraScreen: View {
           PairingCard(code: code) { pairingHidden = true }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        if model.tooSlow && !model.recording { tooSlow }
         if model.cameraAllowed == false { noCamera }
       }
     }
@@ -100,6 +101,7 @@ struct CameraScreen: View {
       }
       .buttonStyle(.borderedProminent)
       .tint(model.recording ? .gray : .red)
+      .disabled(!model.recording && (model.tooSlow || model.checkingSpeed))
 
       if model.recording && !model.dimmed {
         Button("Dim screen", systemImage: "moon.fill") { model.dim() }
@@ -123,14 +125,47 @@ struct CameraScreen: View {
     .allowsHitTesting(false) // The zone handles can sit underneath.
   }
 
+  private var hintText: String {
+    if model.checkingSpeed { return "Checking that this phone is fast enough to time with its camera…" }
+    if model.stats.speed == .borderline {
+      return "This phone is only just fast enough. It can miss people or only estimate their times, so have someone tap for each one too."
+    }
+    return "Drag the green line onto the finish line, and the dashed lines to the top and bottom of where competitors pass. Then Record."
+  }
+
   private var hint: some View {
-    Text("Drag the green line onto the finish line, and the dashed lines to the top and bottom of where competitors pass. Then Record.")
+    Text(hintText)
       .font(.callout)
       .multilineTextAlignment(.center)
       .frame(maxWidth: 460)
       .padding(10)
       .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
       .allowsHitTesting(false)
+  }
+
+  /// Below the minimum: say so plainly, and offer what does work.
+  private var tooSlow: some View {
+    VStack(spacing: 12) {
+      Text("This phone is too slow for camera timing").font(.title2.bold())
+      Text("It would miss people, and only estimate the times of others. "
+        + (model.stats.betweenLooksMs.map { String(format: "It looks for heads every %.0f ms, and needs to manage %.0f ms or less. ", $0, HeadSpeed.minimum * 1000) } ?? "")
+        + "Tap only works well on any phone.")
+        .foregroundStyle(.secondary)
+      Button("Use Tap only") { model.choose(.tap) }
+        .buttonStyle(.borderedProminent)
+      HStack(spacing: 24) {
+        Button("Check again") { model.checkSpeed() }
+        Button("Back") { model.choose(nil) }
+      }
+      Text("If it's hot, let it cool. If it's in Low Power Mode, turn that off. Then check again.")
+        .font(.footnote).foregroundStyle(.secondary)
+    }
+    .multilineTextAlignment(.center)
+    .frame(maxWidth: 440)
+    .padding(24)
+    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(.black.opacity(0.6))
   }
 
   private var noCamera: some View {

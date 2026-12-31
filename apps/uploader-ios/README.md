@@ -39,6 +39,20 @@ Tapped times then show in the backup colour. The ready check shows whether both 
 
 Keep the app open while timing: iOS only lets the camera run in an app that's on screen. Bring a power bank. If the phone gets hot, it drops to 60 frames a second by itself and says so.
 
+## Minimum phone
+
+**Tap only** works on any iPhone the app installs on. **Camera + Tap** needs a phone that can look for heads often enough, so the app measures it for a few seconds each time the camera starts:
+
+| Time between looks | What the app does |
+|---|---|
+| 100 ms or less | Ready to time |
+| 100 to 200 ms | Warns that it can miss people or only estimate their times, and to have someone tap as well |
+| More than 200 ms | Says the phone is too slow, doesn't record, and offers **Tap only** |
+
+It measures the phone and doesn't go by its model, because heat and Low Power Mode matter too (**Check again** repeats it). The opening screen says so if the last check failed. It keeps measuring while it times: a phone that slows down shows a red **Too slow: tap each one**, and carries on so taps still count. Settings shows the figure.
+
+The limits come from running the real tracker at each speed (`HeadSpeedTests`). Up to 200 ms apart, looks either side of the line give a proper time. Past that every time is an estimate and fast competitors start being missed, and past 500 ms nobody is recorded. They haven't been checked against real phones yet: if yours is refused but times people well, please open an issue with the figure from Settings.
+
 ## What it sends
 
 | Field | Value |

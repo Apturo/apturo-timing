@@ -59,7 +59,12 @@ final class AppModel {
       guard let self, self.settings.showDetections else { return }
       self.heads = h
     }
-    camera.onStats = { [weak self] s in self?.stats = s }
+    camera.onStats = { [weak self] s in
+      guard let self else { return }
+      self.stats = s
+      // Remembered for the opening screen. Not while recording: a phone that got hot may be fine next time.
+      if let v = s.speed, !self.recording, self.settings.cameraTooSlow != (v == .tooSlow) { self.settings.cameraTooSlow = v == .tooSlow }
+    }
     NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
       MainActor.assumeIsolated { self?.thermalChanged() }
     }
@@ -136,6 +141,7 @@ final class AppModel {
   func startCamera() async {
     if cameraAllowed == nil { cameraAllowed = await CameraController.requestAccess() }
     guard cameraAllowed == true else { return }
+    stats.speed = nil
     cameraRate = await camera.configure(frameRate: effectiveRate)
     supportedRates = camera.supportedRates()
     guard mode == .camera else { return }   // changed mode while the camera was getting ready
@@ -168,7 +174,22 @@ final class AppModel {
     if hot(was) != hot(thermal) { applyFrameRate() }
   }
 
+  /// Below the minimum: this phone can't time with its camera, only by tapping.
+  var tooSlow: Bool { stats.speed == .tooSlow }
+  /// Still measuring how fast it finds heads (a second or two after the camera starts).
+  var checkingSpeed: Bool { stats.fps > 0 && stats.speed == nil }
+
+  /// Measure the phone's speed again, for example once it has cooled down.
+  func checkSpeed() {
+    stats.speed = nil
+    stats.betweenLooksMs = nil
+    camera.checkSpeed()
+  }
+
+  /// Record, unless the camera couldn't time anyone. Stop always works, and a phone that slows down
+  /// while recording carries on: Tap still counts.
   func setRecording(_ on: Bool) {
+    if on && (tooSlow || checkingSpeed) { return }
     recording = on
     if on { camera.lock() } else { camera.unlock(); undim() }
   }
