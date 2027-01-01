@@ -51,11 +51,21 @@
 /* The finish being followed, in the line's colour. */
 .ledger .this td { font-weight: 600; } .ledger .this td:first-child { box-shadow: inset 4px 0 var(--line); }
 
-/* A still that opens YouTube, not an embedded player, which would bring its trackers with it. */
+/* A drawing of its opening that opens YouTube, not an embedded player, which would bring its trackers with it. */
 .film { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; gap: 24px 48px; padding-top: 88px; }
 .film > a { position: relative; display: block; overflow: hidden; border-radius: 10px; }
-.film svg { position: absolute; inset: 0; margin: auto; } .film circle { fill: #0b0f14; } .film path { fill: #fff; }
-.film > a:hover circle { fill: #15803d; }
+.film .play { position: absolute; left: 16px; bottom: 16px; } .play circle { fill: #0b0f14; } .play path { fill: #fff; }
+.film > a:hover .play circle { fill: #15803d; }
+.film button { min-height: 32px; padding: 0; border: 0; background: none; color: var(--muted-foreground); font-weight: 400; text-decoration: underline; }
+/* The river's colours are the film's, the same in light and dark. */
+.river { display: block; width: 100%; height: auto; }
+.river .flow { fill: none; stroke: #f3faf8; stroke-width: 4; stroke-linecap: round; }
+.river .edge, .river .foam { fill: none; stroke: #f3faf8; stroke-width: 7; stroke-linecap: round; opacity: .4; }
+.river .start { stroke: #23b26b; stroke-width: 10; }
+.river .trail { fill: none; stroke: #ffcf33; stroke-width: 9; stroke-linejoin: round; opacity: .85; }
+.river .bar { stroke: #23b26b; stroke-width: 9; stroke-dasharray: 16 16; }
+.river text { fill: #f3faf8; font: 800 46px "Sofia Sans Extra Condensed Variable", sans-serif; text-anchor: middle; }
+.river .clock { fill: #ffcf33; font-size: 108px; font-variant-numeric: tabular-nums; }
 .film > div { display: flex; flex-direction: column; gap: 12px; }
 
 .parts { padding-top: 88px; }
