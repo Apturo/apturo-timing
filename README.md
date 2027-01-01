@@ -6,6 +6,8 @@ Apturo Timing records the times from your timers, keeps them safe and exact, and
 
 For canoe slalom it runs the whole race: online entries, start lists, penalties from judges' phones, results, and a live board for spectators. For any other sport, it pairs starts with finishes and hands you elapsed times for Excel.
 
+**New here?** [How it works](https://slalom.apturo.app/timing.html) and [Get started](https://slalom.apturo.app/setup.html) are the short version, with pictures.
+
 Use it free at **[slalom.apturo.app](https://slalom.apturo.app)** (canoe slalom) and **[ledger.apturo.app](https://ledger.apturo.app)** (any sport), or run it yourself. It's inspired by Canoe123, a canoe slalom timing program that is now retired, and is released under the [MIT licence](LICENSE).
 
 > **Status: new.** Everything marked *Working* below is built, tested and in use on Apturo's hosting, but it hasn't been proven with real ALGE Timys yet, only simulated ones. Keep your usual timing running as a backup, and [tell us how it goes](https://github.com/apturo/apturo-timing/issues/new/choose).
@@ -53,7 +55,7 @@ Read [How Apturo Timing fits together](docs/overview.md) for the full picture.
 | --- | --- |
 | Run a canoe slalom race | [slalom.apturo.app](https://slalom.apturo.app), or [the slalom app](apps/slalom/README.md) on your own computer |
 | Time another sport, with results in Excel | [Timing a race with the race sheet and Excel](docs/excel.md) |
-| Time a race with phones | Apturo Uploader for [iPhone](apps/uploader-ios/README.md) ([App Store](https://apps.apple.com/app/apturo-uploader/id6850446162)) or [Android](apps/uploader-android/README.md) |
+| Time a race with phones | Apturo Uploader for [iPhone](apps/uploader-ios/README.md) ([App Store](https://apps.apple.com/app/apturo-uploader/id6850446162)) or [Android](apps/uploader-android/README.md) ([Google Play](https://play.google.com/store/apps/details?id=app.apturo.uploader)) |
 | Connect an ALGE Timy | [Apturo Uploader](apps/uploader-desktop/README.md) for Mac and Windows, or the [command-line uploader](apps/uploader/README.md) for a Raspberry Pi |
 | Use Claude or another AI assistant | [For slalom races](docs/slalom-assistants.md), or [for the race sheet](docs/mcp.md) |
 | Run your own ledger | [The ledger](apps/ledger/README.md), and [putting it on the internet](docs/deploy.md) |
@@ -69,7 +71,7 @@ All the documentation is listed in [docs](docs/README.md).
 | [Slalom app](apps/slalom) and its [web pages](apps/slalom-web) | Working, hosted at [slalom.apturo.app](https://slalom.apturo.app) |
 | [Ledger](apps/ledger) and [ledger console](apps/ledger-console) | Working, hosted at [ledger.apturo.app](https://ledger.apturo.app) |
 | [Apturo Uploader for iPhone](apps/uploader-ios) | Working, on the [App Store](https://apps.apple.com/app/apturo-uploader/id6850446162) (iOS 18 or later) |
-| [Apturo Uploader for Android](apps/uploader-android) | Built, not yet proven on a real phone: it needs a [fast enough one](apps/uploader-android/README.md#minimum-phone) for camera timing. Not on Google Play yet |
+| [Apturo Uploader for Android](apps/uploader-android) | Working, on [Google Play](https://play.google.com/store/apps/details?id=app.apturo.uploader) (Android 8 or later). Camera timing needs a [fast enough phone](apps/uploader-android/README.md#minimum-phone) |
 | [Apturo Uploader for Mac and Windows](apps/uploader-desktop) | Working on a Mac, not yet tried on Windows. No download yet: [build the installer](apps/uploader-desktop/README.md#installers), which isn't signed |
 | [Command-line uploader](apps/uploader) for Raspberry Pi and servers | Working |
 | [Timy simulator](tools/simulators), for working without hardware | Working |

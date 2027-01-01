@@ -2,7 +2,7 @@
 
 Apturo Timing records every time a timer captures, keeps it safe, and gets it to the people and programs that turn times into results. This page explains each part, how they connect, and why they're split up this way.
 
-If you just want to time a race, start with [Timing a race with the race sheet and Excel](excel.md). If you want to build something, read this page and then [Building a timing program for your sport](timing-programs.md).
+For a short version with pictures, see [How it works](https://slalom.apturo.app/timing.html) on the website. If you just want to time a race, start with [Timing a race with the race sheet and Excel](excel.md). If you want to build something, read this page and then [Building a timing program for your sport](timing-programs.md).
 
 ## The big picture
 
@@ -150,7 +150,7 @@ Running the race stays with people: an assistant never enters, moves or removes 
 | [`apps/uploader`](../apps/uploader) | Command-line uploader, and the library the desktop app uses | Working |
 | [`apps/uploader-desktop`](../apps/uploader-desktop) | Apturo Uploader for macOS and Windows (Electron) | Working, unsigned builds |
 | [`apps/uploader-ios`](../apps/uploader-ios) | Apturo Uploader for iPhone: an uploader that times crossings with the camera (Swift) | Working, on the App Store |
-| [`apps/uploader-android`](../apps/uploader-android) | Apturo Uploader for Android: the same app for Android phones (Kotlin) | Built, not yet proven on a real phone |
+| [`apps/uploader-android`](../apps/uploader-android) | Apturo Uploader for Android: the same app for Android phones (Kotlin) | Working, on Google Play |
 | [`apps/slalom`](../apps/slalom) | The slalom app: entries, start lists, times, penalties, results and its own MCP server | Working |
 | [`apps/slalom-web`](../apps/slalom-web) | The slalom app's web pages: run sheet, judges' phones, event pages, live board | Working |
 | [`apps/penalty-entry`](../apps/penalty-entry) | Only a pointer: the judges' phones are part of the slalom app | |
@@ -178,4 +178,4 @@ Being honest about the state of things:
 - **No real Timys yet.** The Timy side has been built and tested against a simulated one. Real Timys come next, then the start clock and GAZ boards. See [docs/hardware](hardware/README.md).
 - **Apturo's hosting** ([`ledger.apturo.app`](https://ledger.apturo.app) and [`slalom.apturo.app`](https://slalom.apturo.app)) is new (live since December 2026). Each app sleeps when nobody's using it, so the first visit of the day takes up to a minute while it starts; uploaders keep every time meanwhile.
 - **The Mac and Windows uploader has no download yet**, and the installers you build aren't signed, so macOS and Windows warn the first time you open the app. It hasn't been tried on Windows.
-- **The Android uploader** hasn't timed anyone by camera on a real phone yet. The one tried was too slow, so the app now [checks the phone first](../apps/uploader-android/README.md#minimum-phone). It isn't on Google Play yet.
+- **The Android uploader** hasn't timed a real race yet. One older phone was too slow, so the app [checks the phone first](../apps/uploader-android/README.md#minimum-phone). It's on [Google Play](https://play.google.com/store/apps/details?id=app.apturo.uploader).

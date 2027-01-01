@@ -4,7 +4,9 @@ The Android version of [Apturo Uploader for iPhone](../uploader-ios/README.md). 
 
 The phone is an uploader like any other. Its times go to a ledger, onto the race sheet, and into Excel, the same as a Timy's. Pictures never leave the phone. The plan, and the reasons behind it, are in [docs/camera-uploader-plan.md](../../docs/camera-uploader-plan.md). An Android phone and an iPhone can time the same race: one at the start and one at the finish, say.
 
-Status: built, and tried in the Android emulator and on a Huawei phone. That phone was too slow to record any camera times, which is why the app now checks (see [Minimum phone](#minimum-phone)). It **hasn't timed a real race yet**. It needs Android 8.0 or later.
+**Get it on [Google Play](https://play.google.com/store/apps/details?id=app.apturo.uploader)**, free.
+
+Status: tried in the Android emulator, on a modern phone, where it works well, and on an older Huawei. The Huawei was too slow to record any camera times, which is why the app now checks (see [Minimum phone](#minimum-phone)). It **hasn't timed a real race yet**. It needs Android 8.0 or later.
 
 ## Camera + Tap or Tap only
 

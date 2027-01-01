@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Get started with Apturo Timing</title>
+<meta name="description" content="How to run a race with Apturo Timing: on Apturo’s free hosting, on a laptop at the course with no internet, or on your club’s own server.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Get started with Apturo Timing">
+<meta property="og:description" content="How to run a race with Apturo Timing: on Apturo’s free hosting, on a laptop at the course with no internet, or on your club’s own server.">
+<meta property="og:url" content="https://slalom.apturo.app/setup.html">
+<meta property="og:image" content="https://slalom.apturo.app/timing-share.jpg">
+<link rel="canonical" href="https://slalom.apturo.app/setup.html">
+<link rel="icon" href="data:,">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/src/site/site.css">
+</head>
+<body class="site">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="sbar"><div class="sw">
+  <a class="sbrand" href="/timing.html"><svg viewBox="-110 -110 220 220" width="20" height="20" aria-hidden="true"><g fill="currentColor"><path d="M 0 -100 A 100 100 0 0 1 86.6 -50 L 32.9 -19 Z"/><path d="M 86.6 50 A 100 100 0 0 1 0 100 L 0 38 Z"/><path d="M 0 100 A 100 100 0 0 1 -86.6 50 L -32.9 19 Z"/><path d="M -86.6 50 A 100 100 0 0 1 -86.6 -50 L -32.9 -19 Z"/><path d="M -86.6 -50 A 100 100 0 0 1 0 -100 L 0 -38 Z"/><path d="M 86.6 -50 A 100 100 0 0 1 86.6 50 L 32.9 19 Z"/><circle r="15"/></g></svg><b>Apturo</b> Timing</a>
+  <nav aria-label="Apturo Timing"><a href="/timing.html">How it works</a><a href="/setup.html" aria-current="page">Get started</a><a href="/#/events">Events</a><a href="https://github.com/Apturo/apturo-timing">GitHub</a></nav>
+</div></header>
+<main id="main">
+<section class="sw hero short">
+  <h1>Get started</h1>
+  <div class="lead"><p>First choose where it runs. The race itself works the same way whichever you pick.</p></div>
+</section>
+
+<section class="sw choose" aria-label="Where it runs">
+  <table>
+    <thead><tr><td></td><th scope="col"><a href="#online">Apturo's hosting</a></th><th scope="col"><a href="#laptop">A laptop at the course</a></th><th scope="col"><a href="#server">Your own server</a></th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Best for</th><td>Most clubs</td><td>Courses with no internet</td><td>Clubs with someone technical</td></tr>
+      <tr><th scope="row">To install</th><td>Only an uploader for each timer</td><td>Node.js, pnpm and Docker on the laptop</td><td>A server with Postgres and HTTPS</td></tr>
+      <tr><th scope="row">Signing in</th><td>An account with a passkey</td><td>None: people type their name</td><td>Accounts with passkeys</td></tr>
+      <tr><th scope="row">Online entries</th><td>Yes</td><td>Take them online, then download the race</td><td>Yes</td></tr>
+      <tr><th scope="row">Cost</th><td>Free</td><td>Free</td><td>Your server</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="sw doc" id="online"><h2>Run a slalom race on Apturo's hosting</h2>
+<div>
+<ol class="steps">
+  <li><h3>Sign in</h3><p>Open <a href="https://slalom.apturo.app/#/events">the events list</a> and choose <b>Organisers sign in here</b> at the foot. If you're new, make an account there with your email address. You sign in with a passkey (your fingerprint, face or phone), so there's no password.</p></li>
+  <li><h3>Make the race</h3><p>Choose <b>New race</b> and answer a few questions: its name and date, its classes, and what kind of race it is. On its <b>Public page</b> tab, publish it to open entries and get a link and QR code to share.</p></li>
+  <li><h3>Connect your timers</h3><p>Each timer needs Apturo Uploader. For a phone, get it from the <a href="https://apps.apple.com/app/apturo-uploader/id6850446162">App Store</a> or <a href="https://play.google.com/store/apps/details?id=app.apturo.uploader">Google Play</a>. For an ALGE Timy, use <a href="https://github.com/Apturo/apturo-timing/tree/main/apps/uploader-desktop">the Mac and Windows app</a>. Name each one, such as <i>Start</i> and <i>Finish</i>, and choose Apturo as the ledger. It shows a pairing code. In Apturo Slalom, open <b>Uploaders</b>, choose <b>Add an uploader</b> and type it in.</p></li>
+  <li><h3>Say which timer is the start</h3><p>In the race's <b>Setup</b>, open <b>Timing points</b>. Add a start and a finish, and pick the uploader for each. Then open <b>Course</b> and type the number of gates.</p></li>
+  <li><h3>Invite the judges</h3><p>In <b>Setup</b>, open <b>Penalties</b> and make a judging code. Judges scan it, choose their gates, and tap 0, 2 or 50.</p></li>
+  <li><h3>Race</h3><p>Check that each timer is ready. A phone stands on the line, looking along it across the course, with <b>Record</b> pressed. On the run sheet, choose <b>Make live</b>. Times land by themselves from then on, and the race's page shows results as they happen.</p></li>
+</ol>
+<p>When nobody has used it for a while the site goes to sleep, and the first visit takes about a minute. Uploaders keep every time meanwhile.</p>
+<p><b>Timing another sport?</b> Sign in at <a href="https://ledger.apturo.app">ledger.apturo.app</a> with the same account, pair your uploaders there, and follow <a href="https://github.com/Apturo/apturo-timing/blob/main/docs/excel.md">the race sheet and Excel guide</a>.</p>
+</div></section>
+
+<section class="sw doc" id="try"><h2>Try it without a race</h2>
+<div><p>Every uploader app has a simulator, under <b>Settings</b>. Its buttons send real times, as if someone had crossed the line, so you can run a whole practice race from your sofa. Delete the practice race afterwards.</p></div></section>
+
+<section class="sw doc" id="laptop"><h2>Run it on a laptop at the course</h2>
+<div>
+<p>Set this up at home, where there's internet. On race day the laptop needs only a Wi&#8209;Fi router that everyone can join.</p>
+<h3>Install it once</h3>
+<p>You need <a href="https://nodejs.org">Node.js</a> 24 or later, <a href="https://pnpm.io/installation">pnpm</a>, <a href="https://git-scm.com">Git</a> and <a href="https://www.docker.com/products/docker-desktop/">Docker</a>. Then, in a terminal:</p>
+<pre tabindex="0"><code>git clone https://github.com/Apturo/apturo-timing.git
+cd apturo-timing
+pnpm install
+pnpm build
+pnpm db:up
+docker compose -f deploy/docker-compose.yml exec postgres \
+  createdb -U ledger slalom</code></pre>
+<p>If the last command says the database is starting up, wait a few seconds and run it again.</p>
+<h3>Start it each race day</h3>
+<p>Open Docker, go to the <code>apturo-timing</code> folder, and start the ledger:</p>
+<pre tabindex="0"><code>pnpm db:up
+DATABASE_URL=postgres://ledger:ledger@localhost:5433/ledger \
+  node apps/ledger/dist/main.js</code></pre>
+<p>For canoe slalom, start the slalom app in a second terminal:</p>
+<pre tabindex="0"><code>DATABASE_URL=postgres://ledger:ledger@localhost:5433/slalom \
+  LEDGER_URL=http://localhost:3100 \
+  node apps/slalom/dist/main.js</code></pre>
+<p>These commands are for a Mac or Linux. On Windows, run them in <a href="https://learn.microsoft.com/windows/wsl/install">WSL</a>.</p>
+<h3>Connect everyone</h3>
+<p>Each program prints its address on the network when it starts, such as <code>http://192.168.1.20:3200</code>. With everyone on the same Wi&#8209;Fi:</p>
+<ul>
+  <li>Officials and judges open the <b>slalom app</b>, at the address ending <code>:3200</code>. Use that address on the laptop too, because judges' QR codes don't work from <code>localhost</code>.</li>
+  <li>In Apturo Uploader, type the <b>ledger's</b> address, ending <code>:3100</code>. Uploaders connect straight away, with no pairing code.</li>
+  <li>If a phone can't reach the laptop, allow Node.js through the laptop's firewall.</li>
+</ul>
+<p>There's no sign-in, so anyone on that Wi&#8209;Fi can open and change the race. Put a password on it.</p>
+<h3>Bring an online race with you</h3>
+<p>You can take entries on slalom.apturo.app and time the race on the laptop. Online, open the race's <b>Entries</b> and make a download link under <b>Timing on a laptop</b>. On the laptop, choose <b>Download a race</b> and paste it, while you still have internet. Results can't be sent back online yet.</p>
+</div></section>
+
+<section class="sw doc" id="server"><h2>Run it on your own server</h2>
+<div><p>This puts your club's own copy on the internet, with accounts and your own address. You need a Linux server, a domain name, Postgres and a way to send email. The guides on GitHub go through it step by step:</p>
+<p class="links"><a href="https://github.com/Apturo/apturo-timing/blob/main/docs/deploy.md">Running a ledger on the internet</a><a href="https://github.com/Apturo/apturo-timing/blob/main/apps/slalom/README.md#running-it">Running the slalom app beside it</a></p></div></section>
+
+<section class="sw doc" id="help"><h2>Get help</h2>
+<div><p>If something goes wrong or is hard to follow, <a href="https://github.com/Apturo/apturo-timing/issues/new/choose">tell us on GitHub</a>. The forms ask simple questions, and you don't need to know about code. All the guides are in <a href="https://github.com/Apturo/apturo-timing/blob/main/docs/README.md">the documentation</a>.</p></div></section>
+</main>
+<footer class="sfoot"><div class="sw">
+  <p>Apturo Timing is free and open source under the MIT licence. It's made by <a href="https://apturo.app/?utm_source=apturo-timing&amp;utm_medium=website&amp;utm_content=footer">Apturo</a>, the coaching marketplace for every sport.</p>
+  <nav aria-label="More"><a href="/#/events">Events</a><a href="https://github.com/Apturo/apturo-timing">GitHub</a><a href="https://github.com/Apturo/apturo-timing/issues/new/choose">Report a problem</a><a href="/#/privacy">Privacy</a></nav>
+</div></footer>
+</body>
+</html>
