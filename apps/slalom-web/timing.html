@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apturo Timing: free race timing with your phones</title>
+<meta name="description" content="Free, open-source race timing. Phones record the start and finish, judges tap penalties, and everyone follows the results live. For canoe slalom and any timed sport.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Apturo Timing: free race timing with your phones">
+<meta property="og:description" content="Free, open-source race timing. Phones record the start and finish, judges tap penalties, and everyone follows the results live. For canoe slalom and any timed sport.">
+<meta property="og:url" content="https://slalom.apturo.app/timing.html">
+<meta property="og:image" content="https://slalom.apturo.app/timing-share.jpg">
+<link rel="canonical" href="https://slalom.apturo.app/timing.html">
+<link rel="icon" href="data:,">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/src/site/site.css">
+</head>
+<body class="site">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="sbar"><div class="sw">
+  <a class="sbrand" href="/timing.html"><svg viewBox="-110 -110 220 220" width="20" height="20" aria-hidden="true"><g fill="currentColor"><path d="M 0 -100 A 100 100 0 0 1 86.6 -50 L 32.9 -19 Z"/><path d="M 86.6 50 A 100 100 0 0 1 0 100 L 0 38 Z"/><path d="M 0 100 A 100 100 0 0 1 -86.6 50 L -32.9 19 Z"/><path d="M -86.6 50 A 100 100 0 0 1 -86.6 -50 L -32.9 -19 Z"/><path d="M -86.6 -50 A 100 100 0 0 1 0 -100 L 0 -38 Z"/><path d="M 86.6 -50 A 100 100 0 0 1 86.6 50 L 32.9 19 Z"/><circle r="15"/></g></svg><b>Apturo</b> Timing</a>
+  <nav aria-label="Apturo Timing"><a href="/timing.html" aria-current="page">How it works</a><a href="/setup.html">Get started</a><a href="/#/events">Events</a><a href="https://github.com/Apturo/apturo-timing">GitHub</a></nav>
+</div></header>
+<main id="main">
+<section class="sw hero">
+  <h1>Time a race with the phones in your pockets</h1>
+  <div class="lead">
+    <p>Apturo Timing is free, open-source race timing. Stand a phone at the start and another at the finish, and the times land beside each name while the race is still going.</p>
+    <p class="acts"><a class="btn on" href="/setup.html">Run a race</a><a class="btn" href="/#/events">Find a race to enter</a></p>
+  </div>
+</section>
+
+<section class="story" aria-labelledby="story">
+  <div class="phone"><img src="./src/site/phone.webp" width="1580" height="712" alt="The phone app at a finish line: a paddler's head, circled in yellow, at the green finish line. The phone shows 16:35:28.825, head crossed, ledger has it." fetchpriority="high"></div>
+  <div class="gap"><div><h2 id="story">One finish, followed through</h2><p>A paddler's head reaches the green line at 16:35:28.825. The phone records it and sends it on. With no signal, the phone keeps it and sends it later.</p></div></div>
+  <div class="stage ledger">
+    <dl><div><dt>Uploader</dt><dd>Finish phone</dd></div><div><dt>Channel</dt><dd>C0, camera</dd></div><div><dt>Time</dt><dd class="n">16:35:28.825</dd></div></dl>
+  </div>
+  <div class="gap"><div><h2>The ledger keeps it exactly</h2><p>The ledger stores every time as it was recorded, and never rounds or changes one. It doesn't know which sport it's timing, so any sport can use it.</p></div></div>
+  <div class="stage shot"><picture><source srcset="./src/site/runsheet-light.webp" media="(prefers-color-scheme: light)"><img src="./src/site/runsheet-dark.webp" width="2240" height="1124" alt="The run sheet of a slalom race: a row for each boat with its start, split and finish times, the penalty at each gate, total and rank. Bib 33, Sam Robinson, finished at 16:35:28.825." loading="lazy"></picture></div>
+  <div class="gap"><div><h2>The run sheet gives it to bib 33</h2><p>Sam Robinson started at 16:34:00.594, so the run took 88.231 seconds. Gate judges add penalties from their own phones. If a time lands on the wrong boat, drag it to the right one.</p></div></div>
+  <div class="stage shot board"><picture><source srcset="./src/site/board-light.webp" media="(prefers-color-scheme: light)"><img src="./src/site/board-dark.webp" width="2240" height="1419" alt="The live board: paddlers on the course with running clocks, and the places in their class." loading="lazy"></picture></div>
+  <div class="gap last"><div><h2>Everyone on the bank sees it</h2><p>The live board shows who's on the course, their split against the fastest, and the places as they change. It opens on any phone, with nothing to install.</p></div></div>
+</section>
+
+<section class="sw parts" aria-labelledby="parts">
+  <h2 id="parts">The parts</h2>
+  <p class="intro">Use them all for a slalom race, or only the ones you need.</p>
+
+  <article><div><h3>Apturo Uploader</h3><p>Records times, or collects them from a timer, and sends them to the ledger.</p></div>
+    <ul class="get">
+      <li><b>iPhone</b><span>Times with the camera, or a big button to tap. iOS 18 or later.</span><a class="btn" href="https://apps.apple.com/app/apturo-uploader/id6850446162">App Store</a></li>
+      <li><b>Android</b><span>The same app. Camera timing needs a reasonably fast phone, and the app checks yours. Android 8 or later.</span><a class="btn" href="https://play.google.com/store/apps/details?id=app.apturo.uploader">Google Play</a></li>
+      <li><b>Mac and Windows</b><span>Connects an ALGE Timy timer. There's no download yet: you build it from the source.</span><a class="btn" href="https://github.com/Apturo/apturo-timing/tree/main/apps/uploader-desktop">How to build it</a></li>
+      <li><b>Raspberry Pi</b><span>The same for a Timy in a box beside the course, from the command line.</span><a class="btn" href="https://github.com/Apturo/apturo-timing/tree/main/apps/uploader">Guide</a></li>
+    </ul></article>
+
+  <article><div><h3>Apturo Slalom</h3><p>Runs a whole canoe slalom race. It's the site you're on.</p></div>
+    <ul class="what">
+      <li><b>Online entries</b> Each race gets a page and a QR code. Paddlers and parents enter there, and the app suggests classes by age.</li>
+      <li><b>Timing</b> The run sheet can be open on several computers at once, and mistakes are quick to undo.</li>
+      <li><b>Judging</b> Judges scan a code and tap 0, 2 or 50 for each gate.</li>
+      <li><b>Results</b> Best of two runs, combined runs, or heats, semi-finals and finals.</li>
+    </ul>
+    <figure class="pair"><div><picture><source srcset="./src/site/event-light.webp" media="(prefers-color-scheme: light)"><img src="./src/site/event-dark.webp" width="780" height="1688" alt="A race’s public page on a phone, with its results as they happen." loading="lazy"></picture><figcaption>A race's public page</figcaption></div><div><picture><source srcset="./src/site/judge-light.webp" media="(prefers-color-scheme: light)"><img src="./src/site/judge-dark.webp" width="780" height="1688" alt="A judge’s phone: the boats on the course, with 0, 2 and 50 to tap for each gate." loading="lazy"></picture><figcaption>A gate judge's phone</figcaption></div></figure></article>
+
+  <article><div><h3>Apturo Ledger</h3><p>Keeps the times, and times any other sport where people start one at a time: a hill climb, a time trial, a ski race.</p></div>
+    <div class="any"><p>Paste a start list from Excel. The race sheet pairs each start with its finish, and you copy the elapsed times back into your own spreadsheet. It takes up to 1,000 competitors.</p>
+    <picture><source srcset="./src/site/sheet-light.webp" media="(prefers-color-scheme: light)"><img src="./src/site/sheet-dark.webp" width="2240" height="1124" alt="The race sheet for a hill climb: each rider’s start, finish and elapsed time." loading="lazy"></picture>
+    <p class="acts"><a class="btn" href="https://ledger.apturo.app">Open Apturo Ledger</a><a class="btn" href="https://github.com/Apturo/apturo-timing/blob/main/docs/excel.md">Race sheet and Excel guide</a></p></div></article>
+</section>
+
+<section class="band"><div class="sw two">
+  <div><h2>Where it runs</h2><p>On Apturo's hosting, which is free. On one laptop at the course, with no internet. Or on your club's own server. The screens are the same in all three.</p><p class="acts"><a class="btn on" href="/setup.html">Choose and get started</a></p></div>
+  <div><h2>Open source</h2><p>The code, the detailed guides and the plans are on GitHub. You can read how each part works, change it, or build timing for your own sport on the ledger.</p><p class="links"><a href="https://github.com/Apturo/apturo-timing">The code on GitHub</a><a href="https://github.com/Apturo/apturo-timing/blob/main/docs/overview.md">How the parts fit together, in detail</a><a href="https://github.com/Apturo/apturo-timing/blob/main/docs/timing-programs.md">Build timing for your sport</a></p></div>
+</div></section>
+
+<section class="sw new" aria-labelledby="new">
+  <h2 id="new">It's new, so bring a backup</h2>
+  <p>Apturo Timing went live in December 2026. Phone times are good to a few hundredths of a second, which suits club racing. It has been tested with a simulated ALGE Timy but not a real one yet. Try it at a training session first, and keep a stopwatch or your usual timing running on race day.</p>
+</section>
+</main>
+<footer class="sfoot"><div class="sw">
+  <p>Apturo Timing is free and open source under the MIT licence. It's made by <a href="https://apturo.app/?utm_source=apturo-timing&amp;utm_medium=website&amp;utm_content=footer">Apturo</a>, the coaching marketplace for every sport.</p>
+  <nav aria-label="More"><a href="/#/events">Events</a><a href="https://github.com/Apturo/apturo-timing">GitHub</a><a href="https://github.com/Apturo/apturo-timing/issues/new/choose">Report a problem</a><a href="/#/privacy">Privacy</a></nav>
+</div></footer>
+</body>
+</html>

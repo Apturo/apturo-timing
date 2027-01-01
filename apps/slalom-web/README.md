@@ -34,3 +34,9 @@ The slalom app's web pages: the timing shed's **run sheet**, setting up a race, 
 pnpm --filter @apturo-timing/slalom-web dev   # http://localhost:5174, API calls go to a slalom app on :3200 (SLALOM_URL)
 pnpm --filter @apturo-timing/slalom-web build # dist/, served by the slalom app
 ```
+
+## The website
+
+`timing.html` (How it works) and `setup.html` (Get started) are the public website for all of Apturo Timing: what the parts are, how they fit together, where to get them and how to run them. They're at [slalom.apturo.app/timing.html](https://slalom.apturo.app/timing.html), beside the public events and online entries, which link to them.
+
+They're plain HTML with no app code, so they open at once while the hosted app sleeps, and search engines can read them. Styles and pictures are in `src/site/`. The pictures are the real screens with a made-up club, in dark and light. `src/site/site.test.ts` checks the links and pictures.

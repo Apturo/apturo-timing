@@ -1,0 +1,107 @@
+/* The website's own pages (timing.html and setup.html): plain HTML that loads without the app,
+   in the app's colours and type. The green line is the phone app's finish line: on How it works
+   it runs on down the page, from the phone to the live board. */
+@import "../style.css";
+
+.site { margin: 0; background: var(--ap-bg-000); color: var(--ap-ink); font-size: 17px; line-height: 1.6; }
+.site :is(h1, h2, h3, p, ul, ol, dl, dd, figure) { margin: 0; }
+.site :is(h1, h2, h3) { font-family: var(--font-display); text-wrap: balance; }
+.site h1 { font-size: clamp(42px, 7vw, 84px); font-weight: 700; line-height: 1; letter-spacing: -.03em; }
+.site h2 { font-size: clamp(26px, 3vw, 34px); font-weight: 650; line-height: 1.15; letter-spacing: -.015em; }
+.site h3 { font-size: 22px; font-weight: 650; line-height: 1.25; }
+.site p { max-width: 64ch; }
+.site p a, .site li a { color: var(--ap-blue); text-decoration: underline; text-underline-offset: 3px; }
+.site :is(a, pre):focus-visible { outline: 2px solid var(--ap-focus); outline-offset: 3px; border-radius: 4px; }
+.site img { display: block; width: 100%; height: auto; }
+.site a.btn { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 44px; color: var(--ap-ink); font-size: 15px; text-decoration: none; }
+.site a.btn:hover { border-color: var(--ap-ink-subtle); }
+.site a.btn.on { color: var(--ap-action-ink); }
+.site .acts { display: flex; flex-wrap: wrap; gap: 10px; }
+.site .links { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.sw { box-sizing: border-box; width: 100%; max-width: 1176px; margin-inline: auto; padding-inline: 28px; }
+.skip { position: absolute; left: -999px; } .skip:focus { left: 12px; top: 12px; z-index: 9; padding: 10px; background: var(--ap-bg-200); color: var(--ap-ink); }
+
+.sbar .sw { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; min-height: 64px; }
+.sbar a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ap-ink-muted); font-size: 15px; text-decoration: none; }
+.sbar a:hover, .sbar a[aria-current] { color: var(--ap-ink); }
+.sbar nav { display: flex; gap: 24px; }
+.sbar .sbrand { gap: 7px; } .sbrand svg, .sbrand b { color: var(--ap-ink); } .sbrand b { font: 600 18px var(--font-display); }
+
+.hero { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: end; gap: 28px 56px; padding-block: 72px 56px; }
+.hero.short { padding-block: 64px 32px; }
+.hero .lead { display: flex; flex-direction: column; gap: 22px; font-size: 18px; }
+
+/* One finish followed through: the line runs behind each picture, and the words sit beside it. */
+.story { --line: #45d63c; position: relative; display: flex; flex-direction: column; align-items: center; padding-inline: 28px; }
+.light .story { --line: #1f9d2f; }
+.story::before { content: ""; position: absolute; top: 40px; bottom: 0; left: calc(50% - 1.5px); width: 3px; background: var(--line); }
+.story > * { position: relative; }
+.phone { box-sizing: border-box; width: 100%; max-width: 1040px; padding: 10px; border: 1px solid #3a4250; border-radius: 44px; background: #05070a; }
+.phone img { border-radius: 34px; }
+.gap { display: grid; grid-template-columns: 1fr 1fr; width: 100%; max-width: 1120px; }
+.gap > div { grid-column: 2; display: flex; flex-direction: column; gap: 10px; padding: 72px 0 72px 40px; }
+.gap:nth-of-type(4n) > div { grid-column: 1; padding: 72px 40px 72px 0; }
+.gap p { max-width: 46ch; color: var(--ap-ink-muted); }
+.stage { box-sizing: border-box; width: 100%; max-width: 1120px; overflow: hidden; border: 1px solid var(--ap-line-200); border-radius: 10px; background: var(--ap-bg-100); }
+.stage.board { max-width: 880px; }
+.stage.ledger { max-width: 680px; }
+.ledger dl { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 40px; padding: 20px 28px; }
+.ledger dt { color: var(--ap-ink-muted); font-size: 14px; } .ledger dd { font-weight: 600; }
+.ledger .n { font: 600 20px/1.35 var(--font-mono); }
+
+.parts { padding-top: 88px; }
+.parts .intro { margin-top: 8px; color: var(--ap-ink-muted); }
+.parts article { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 24px 56px; margin-top: 40px; padding-top: 32px; border-top: 1px solid var(--ap-line-200); }
+.parts article > div:first-child { display: flex; flex-direction: column; gap: 8px; } .parts article > div:first-child p { color: var(--ap-ink-muted); }
+.parts ul { padding: 0; list-style: none; }
+.get li { display: grid; grid-template-columns: 150px minmax(0, 1fr) 150px; align-items: center; gap: 4px 20px; padding-block: 12px; }
+.get li:first-child { padding-top: 0; }
+.get span { color: var(--ap-ink-muted); font-size: 16px; }
+.what { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 40px; } .what b { display: block; }
+.pair { grid-column: 2; display: flex; gap: 32px; }
+.pair > div { flex: 0 1 270px; } .pair img { box-sizing: border-box; border: 1px solid var(--ap-line-200); border-radius: 28px; }
+.pair figcaption { margin-top: 10px; color: var(--ap-ink-muted); font-size: 15px; text-align: center; }
+.any { display: flex; flex-direction: column; gap: 22px; } .any img { box-sizing: border-box; border: 1px solid var(--ap-line-200); border-radius: 10px; }
+
+.band { margin-top: 96px; padding-block: 64px; background: var(--ap-bg-100); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 56px; } .two > div { display: flex; flex-direction: column; gap: 14px; }
+.new { display: grid; gap: 12px; padding-block: 72px; }
+
+.choose { overflow-x: auto; }
+.choose table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 16px; }
+.choose :is(th, td) { padding: 12px 20px 12px 0; border-bottom: 1px solid var(--ap-line-100); text-align: left; vertical-align: top; }
+.choose thead th { font: 650 19px var(--font-display); } .choose thead a { color: var(--ap-blue); text-underline-offset: 3px; }
+.choose tbody th { width: 150px; color: var(--ap-ink-muted); font-weight: 500; }
+.doc { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 24px 56px; padding-top: 80px; scroll-margin-top: 0; }
+.doc > div { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.doc h3 { margin-top: 12px; } .doc > div > :first-child { margin-top: 0; }
+.doc ul { display: flex; flex-direction: column; gap: 8px; max-width: 64ch; padding-left: 20px; list-style: disc; }
+.steps { display: flex; flex-direction: column; gap: 24px; padding: 0; list-style: none; counter-reset: s; }
+.steps li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 4px 0; counter-increment: s; }
+.steps li::before { content: counter(s); grid-row: span 2; color: var(--ap-ink-muted); font: 650 22px/1.25 var(--font-display); }
+.steps h3 { margin: 0; }
+.doc pre { margin: 0; padding: 16px 18px; overflow-x: auto; border-radius: 8px; background: var(--ap-bg-200); font: 14px/1.7 var(--font-mono); }
+.doc code { font-family: var(--font-mono); font-variant-ligatures: none; font-size: .88em; overflow-wrap: anywhere; } .doc pre code { font-size: 1em; overflow-wrap: normal; }
+#help { padding-bottom: 88px; }
+
+.sfoot { padding-block: 32px 40px; border-top: 1px solid var(--ap-line-100); color: var(--ap-ink-muted); font-size: 15px; }
+.sfoot .sw { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 48px; } .sfoot p { max-width: 56ch; }
+.sfoot nav { display: flex; flex-wrap: wrap; gap: 8px 24px; } .sfoot nav a { color: var(--ap-ink-muted); text-underline-offset: 3px; }
+
+@media (max-width: 860px) {
+  .hero, .parts article, .two, .doc { grid-template-columns: minmax(0, 1fr); }
+  .hero { padding-block: 40px 36px; } .pair { grid-column: 1; }
+  .gap, .gap:nth-of-type(4n) { display: block; }
+  /* The line passes behind the words here, so they sit on the page's own background. */
+  .gap > div, .gap:nth-of-type(4n) > div { margin-block: 36px; padding: 10px 0; background: var(--ap-bg-000); }
+  .phone { padding: 5px; border-radius: 22px; } .phone img { border-radius: 17px; }
+}
+@media (max-width: 640px) {
+  .sw, .story { padding-inline: 16px; }
+  .site { font-size: 16px; }
+  .sbar .sw { padding-block: 6px; } .sbar nav { gap: 18px; width: 100%; } .sbar a { font-size: 14px; min-height: 40px; }
+  .get li { grid-template-columns: minmax(0, 1fr); gap: 6px; } .get .btn { justify-self: start; }
+  .what { grid-template-columns: minmax(0, 1fr); } .pair { gap: 12px; }
+  /* A run sheet squeezed onto a phone can't be read: show its names and finish times at a readable size. */
+  .stage.shot:not(.board) { overflow-x: auto; } .stage.shot:not(.board) img { width: 860px; max-width: none; }
+}

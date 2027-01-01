@@ -30,7 +30,7 @@ function card(e: PublicEventSummary): string {
 /** The organisers' way in, on the events list only: for people who don't have a link to Your races in the bar. */
 function organisersDoor(): string {
   if (isOrganiser()) return '';
-  return `<p class="q mt-10 border-t border-line pt-4">Running a race? ${shell.mode() === 'local' ? '<a href="#/">Open the organisers\' pages</a>' : '<button type="button" id="orgSignIn" class="linkb">Organisers sign in here</button>'}</p>`;
+  return `<p class="q mt-10 border-t border-line pt-4">Running a race? ${shell.mode() === 'local' ? '<a href="#/">Open the organisers\' pages</a>.' : '<button type="button" id="orgSignIn" class="linkb">Organisers sign in here</button>.'} New to it? <a href="/setup.html">How to get started</a>.</p>`;
 }
 
 export async function eventsList(): Promise<void> {
