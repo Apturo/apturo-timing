@@ -109,7 +109,7 @@ const val APTURO_LINK = "https://apturo.app/?utm_source=apturo-timing&utm_medium
 const val PRIVACY_LINK = "https://ledger.apturo.app/#/privacy"
 
 /** The website: how the phones, the ledger and the race fit together. */
-const val HOW_IT_WORKS = "https://slalom.apturo.app/timing.html"
+const val HOW_IT_WORKS = "https://timing.apturo.app/"
 
 fun openUrl(context: Context, url: String) {
   runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
