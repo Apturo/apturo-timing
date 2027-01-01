@@ -217,10 +217,12 @@ export function alarms(stack: Stack, p: {
 /**
  * The app's address: CloudFront with its pages from S3 (so they load, and can say "Starting",
  * while the app sleeps), POST /v1/wake to the waker, and the app's own paths to the load balancer.
+ * Without an app (the website) it's only the pages, and an address that isn't one gets the first
+ * page with a 404.
  */
 export function frontDoor(stack: Stack, p: {
-  shared: SharedStack; settings: Settings; host: string; comment: string; pagesDir: string; csp: string;
-  wakerUrl: lambda.FunctionUrl; appPaths: string[]; extraFiles?: s3deploy.ISource[]; headersComment: string;
+  settings: Settings; host: string; comment: string; pagesDir: string; csp: string;
+  app?: { shared: SharedStack; wakerUrl: lambda.FunctionUrl; paths: string[] }; extraFiles?: s3deploy.ISource[]; headersComment: string;
 }) {
   const bucket = new s3.Bucket(stack, 'Console', {
     blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL, encryption: s3.BucketEncryption.S3_MANAGED, enforceSSL: true,
@@ -243,18 +245,30 @@ export function frontDoor(stack: Stack, p: {
       ],
     },
   });
-  const appOrigin = origins.VpcOrigin.withVpcOrigin(p.shared.vpcOrigin, {
-    // The load balancer's certificate is for this name; the Host header says which app and environment.
-    domainName: p.host,
-    readTimeout: Duration.seconds(60),
-    keepaliveTimeout: Duration.seconds(60),
-  });
-  const toApp: cloudfront.BehaviorOptions = {
-    origin: appOrigin,
-    viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-    allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
-    cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
-    originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER,
+  const appBehaviors = (app: NonNullable<typeof p.app>): Record<string, cloudfront.BehaviorOptions> => {
+    const appOrigin = origins.VpcOrigin.withVpcOrigin(app.shared.vpcOrigin, {
+      // The load balancer's certificate is for this name; the Host header says which app and environment.
+      domainName: p.host,
+      readTimeout: Duration.seconds(60),
+      keepaliveTimeout: Duration.seconds(60),
+    });
+    const toApp: cloudfront.BehaviorOptions = {
+      origin: appOrigin,
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+      allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
+      cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+      originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER,
+    };
+    return {
+      '/v1/wake': {
+        origin: new origins.FunctionUrlOrigin(app.wakerUrl),
+        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+        allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
+        cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+        originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+      },
+      ...Object.fromEntries(app.paths.map((path) => [path, toApp])),
+    };
   };
   const distribution = new cloudfront.Distribution(stack, 'Site', {
     comment: p.comment,
@@ -269,16 +283,10 @@ export function frontDoor(stack: Stack, p: {
       cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
       responseHeadersPolicy: headers,
     },
-    additionalBehaviors: {
-      '/v1/wake': {
-        origin: new origins.FunctionUrlOrigin(p.wakerUrl),
-        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
-        allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
-        cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
-        originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
-      },
-      ...Object.fromEntries(p.appPaths.map((path) => [path, toApp])),
-    },
+    ...(p.app ? { additionalBehaviors: appBehaviors(p.app) } : {
+      // S3 answers 403 for a file that isn't there.
+      errorResponses: [{ httpStatus: 403, responseHttpStatus: 404, responsePagePath: '/index.html' }],
+    }),
   });
   new s3deploy.BucketDeployment(stack, 'ConsoleFiles', {
     sources: [s3deploy.Source.asset(p.pagesDir), ...(p.extraFiles ?? [])],

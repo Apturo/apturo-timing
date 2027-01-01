@@ -459,6 +459,21 @@ importers:
         specifier: ^1.66.1
         version: 1.66.1
 
+  apps/website:
+    devDependencies:
+      '@apturo-timing/slalom-web':
+        specifier: workspace:*
+        version: link:../slalom-web
+      '@tailwindcss/vite':
+        specifier: ^4.3.5
+        version: 4.3.5(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+      tailwindcss:
+        specifier: ^4.3.5
+        version: 4.3.5
+      vite:
+        specifier: ^8.4.2
+        version: 8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)
+
   infra:
     dependencies:
       aws-cdk-lib:

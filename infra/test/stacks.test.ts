@@ -8,6 +8,7 @@ import { LedgerStack } from '../lib/ledger-stack.js';
 import { SharedStack } from '../lib/shared-stack.js';
 import { SLALOM_CSP } from '../lib/slalom-headers.js';
 import { SlalomStack } from '../lib/slalom-stack.js';
+import { WebsiteStack } from '../lib/website-stack.js';
 
 const env = {
   APTURO_ACCOUNT: '123456789012', APTURO_REGION: 'us-west-2', APTURO_VPC_ID: 'vpc-12345',
@@ -39,7 +40,9 @@ function synth(s = settings) {
   const production = new LedgerStack(app, 'Production', { shared, ledger: s.envs[1]!, settings: s, imageTag: 'abc123' });
   const slalomStaging = new SlalomStack(app, 'SlalomStaging', { shared, environment: s.envs[0]!, settings: s, imageTag: 'abc123' });
   const slalomProduction = new SlalomStack(app, 'SlalomProduction', { shared, environment: s.envs[1]!, settings: s, imageTag: 'abc123' });
+  const website = new WebsiteStack(app, 'WebsiteProduction', { environment: s.envs[1]!, settings: s, release: 'abc123' });
   return {
+    website: Template.fromStack(website),
     shared: Template.fromStack(shared), staging: Template.fromStack(staging), production: Template.fromStack(production),
     slalomStaging: Template.fromStack(slalomStaging), slalomProduction: Template.fromStack(slalomProduction),
   };
@@ -256,5 +259,20 @@ describe('the hosted slalom app', () => {
     const src = readFileSync(new URL('../../apps/slalom/src/common/security-headers.ts', import.meta.url), 'utf8');
     const appCsp = [...src.matchAll(/^\s*"([^"]+)",?$/gm)].map((m) => m[1]).join('; ');
     expect(SLALOM_CSP).toBe(appCsp);
+  });
+});
+
+describe('the website', () => {
+  const t = synth().website;
+
+  it('is only files at timing.<zone>, with nothing to wake and a 404 for a page that is not there', () => {
+    t.hasResourceProperties('AWS::CloudFront::Distribution', {
+      DistributionConfig: Match.objectLike({
+        Aliases: ['timing.example.org'], CacheBehaviors: Match.absent(),
+        CustomErrorResponses: [{ ErrorCode: 403, ResponseCode: 404, ResponsePagePath: '/index.html' }],
+      }),
+    });
+    t.hasResourceProperties('AWS::Route53::RecordSet', { Name: 'timing.example.org.', Type: 'A' });
+    t.resourceCountIs('AWS::ECS::Service', 0);
   });
 });

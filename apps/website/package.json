@@ -1,0 +1,20 @@
+{
+  "name": "@apturo-timing/website",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "The public website for Apturo Timing, at timing.apturo.app.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@apturo-timing/slalom-web": "workspace:*",
+    "@tailwindcss/vite": "^4.3.5",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.2"
+  }
+}

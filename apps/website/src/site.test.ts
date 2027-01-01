@@ -2,9 +2,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const root = fileURLToPath(new URL('../../', import.meta.url));
-const repo = fileURLToPath(new URL('../../../../', import.meta.url));
-const pages = ['timing.html', 'setup.html'].map((name) => ({ name, html: readFileSync(root + name, 'utf8') }));
+const root = fileURLToPath(new URL('../', import.meta.url));
+const repo = fileURLToPath(new URL('../../../', import.meta.url));
+const pages = ['index.html', 'setup.html'].map((name) => ({ name, html: readFileSync(root + name, 'utf8') }));
 const attrs = (html: string, re: RegExp) => [...html.matchAll(re)].map((m) => m[1]!);
 
 describe.each(pages)('$name', ({ html }) => {

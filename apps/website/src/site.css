@@ -1,7 +1,6 @@
-/* The website's own pages (timing.html and setup.html): plain HTML that loads without the app,
-   in the app's colours and type. The green line is the phone app's finish line: on How it works
+/* The website's pages (index.html and setup.html): plain HTML, in the slalom app's colours and type. The green line is the phone app's finish line: on How it works
    it runs on down the page, from the phone to the live board. */
-@import "../style.css";
+@import "@apturo-timing/slalom-web/src/style.css";
 
 .site { margin: 0; background: var(--ap-bg-000); color: var(--ap-ink); font-size: 17px; line-height: 1.6; }
 .site :is(h1, h2, h3, p, ul, ol, dl, dd, figure) { margin: 0; }
@@ -36,8 +35,9 @@
 .light .story { --line: #1f9d2f; }
 .story::before { content: ""; position: absolute; top: 40px; bottom: 0; left: calc(50% - 1.5px); width: 3px; background: var(--line); }
 .story > * { position: relative; }
-.phone { box-sizing: border-box; width: 100%; max-width: 1040px; padding: 10px; border: 1px solid #3a4250; border-radius: 44px; background: #05070a; }
-.phone img { border-radius: 34px; }
+/* The kayak crosses the same line that runs on down the page. */
+.stage.finish { border: 0; }
+.finish button { position: absolute; left: 12px; bottom: 12px; min-height: 32px; padding: 0 12px; border: 0; background: #041e27; color: #f3faf8; font-size: 14px; }
 .gap { display: grid; grid-template-columns: 1fr 1fr; width: 100%; max-width: 1120px; }
 .gap > div { grid-column: 2; display: flex; flex-direction: column; gap: 10px; padding: 72px 0 72px 40px; }
 .gap:nth-of-type(4n) > div { grid-column: 1; padding: 72px 40px 72px 0; }
@@ -51,22 +51,17 @@
 /* The finish being followed, in the line's colour. */
 .ledger .this td { font-weight: 600; } .ledger .this td:first-child { box-shadow: inset 4px 0 var(--line); }
 
-/* A drawing of its opening that opens YouTube, not an embedded player, which would bring its trackers with it. */
-.film { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; gap: 24px 48px; padding-top: 88px; }
-.film > a { position: relative; display: block; overflow: hidden; border-radius: 10px; }
-.film .play { position: absolute; left: 16px; bottom: 16px; } .play circle { fill: #0b0f14; } .play path { fill: #fff; }
-.film > a:hover .play circle { fill: #15803d; }
-.film button { min-height: 32px; padding: 0; border: 0; background: none; color: var(--muted-foreground); font-weight: 400; text-decoration: underline; }
+.film { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px 48px; padding-top: 88px; }
+.film > div { display: flex; flex-direction: column; gap: 12px; }
 /* The river's colours are the film's, the same in light and dark. */
 .river { display: block; width: 100%; height: auto; }
 .river .flow { fill: none; stroke: #f3faf8; stroke-width: 4; stroke-linecap: round; }
 .river .edge, .river .foam { fill: none; stroke: #f3faf8; stroke-width: 7; stroke-linecap: round; opacity: .4; }
-.river .start { stroke: #23b26b; stroke-width: 10; }
+.river .line { stroke: #45d63c; stroke-width: 6; }
 .river .trail { fill: none; stroke: #ffcf33; stroke-width: 9; stroke-linejoin: round; opacity: .85; }
 .river .bar { stroke: #23b26b; stroke-width: 9; stroke-dasharray: 16 16; }
 .river text { fill: #f3faf8; font: 800 46px "Sofia Sans Extra Condensed Variable", sans-serif; text-anchor: middle; }
-.river .clock { fill: #ffcf33; font-size: 108px; font-variant-numeric: tabular-nums; }
-.film > div { display: flex; flex-direction: column; gap: 12px; }
+.river .clock { fill: #ffcf33; font-size: 72px; text-anchor: start; font-variant-numeric: tabular-nums; }
 
 .parts { padding-top: 88px; }
 .parts .intro { margin-top: 8px; color: var(--ap-ink-muted); }
@@ -108,12 +103,11 @@
 .sfoot nav { display: flex; flex-wrap: wrap; gap: 8px 24px; } .sfoot nav a { color: var(--ap-ink-muted); text-underline-offset: 3px; }
 
 @media (max-width: 860px) {
-  .hero, .film, .parts article, .two, .doc { grid-template-columns: minmax(0, 1fr); }
+  .hero, .parts article, .two, .doc { grid-template-columns: minmax(0, 1fr); }
   .hero { padding-block: 40px 36px; } .pair { grid-column: 1; }
   .gap, .gap:nth-of-type(4n) { display: block; }
   /* The line passes behind the words here, so they sit on the page's own background. */
   .gap > div, .gap:nth-of-type(4n) > div { margin-block: 36px; padding: 10px 0; background: var(--ap-bg-000); }
-  .phone { padding: 5px; border-radius: 22px; } .phone img { border-radius: 17px; }
 }
 @media (max-width: 640px) {
   .sw, .story { padding-inline: 16px; }

@@ -96,11 +96,10 @@ export class LedgerStack extends Stack {
 
     // ---------- the console and the front door ----------
     const { distribution } = frontDoor(this, {
-      shared, settings: s, host: e.host, comment: `Apturo ledger (${e.name})`, pagesDir: CONSOLE_DIR, csp: CONSOLE_CSP,
+      settings: s, host: e.host, comment: `Apturo ledger (${e.name})`, pagesDir: CONSOLE_DIR, csp: CONSOLE_CSP,
       headersComment: 'The same security headers the ledger sends with its own console',
-      wakerUrl,
       // Not /metrics: it stays inside AWS.
-      appPaths: ['/v1/*', '/mcp', '/mcp/*', '/health'],
+      app: { shared, wakerUrl, paths: ['/v1/*', '/mcp', '/mcp/*', '/health'] },
       // site.json: settings the console reads even while the ledger sleeps. Apturo's
       // hosting carries a quiet link to Apturo (ledger-client's promotion.ts).
       extraFiles: [s3deploy.Source.jsonData('site.json', { promotion: 'apturo' })],

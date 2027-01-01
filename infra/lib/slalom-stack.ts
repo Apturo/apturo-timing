@@ -86,10 +86,9 @@ export class SlalomStack extends Stack {
     alarms(this, { shared, prefix, envName: e.name, what: 'slalom app', namespace: 'ApturoSlalom', logGroupName, targetGroup, waker, sleeper });
 
     const { distribution } = frontDoor(this, {
-      shared, settings: s, host, comment: `Apturo slalom (${e.name})`, pagesDir: WEB_DIR, csp: SLALOM_CSP,
+      settings: s, host, comment: `Apturo slalom (${e.name})`, pagesDir: WEB_DIR, csp: SLALOM_CSP,
       headersComment: 'The same security headers the slalom app sends with its own pages',
-      wakerUrl,
-      appPaths: ['/v1/*', '/auth/*', '/mcp', '/health'],
+      app: { shared, wakerUrl, paths: ['/v1/*', '/auth/*', '/mcp', '/health'] },
     });
 
     new CfnOutput(this, 'Url', { value: `https://${host}` });

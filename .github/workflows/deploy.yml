@@ -1,6 +1,6 @@
 name: Deploy staging
 
-# Every merge to main goes to Apturo's staging ledger and slalom app (deploy-app.yml).
+# Every merge to main goes to Apturo's staging ledger, slalom app and website (deploy-app.yml).
 # Pull requests never get AWS access.
 
 on:
@@ -30,4 +30,10 @@ jobs:
     with:
       environment: staging
       app: slalom
+    secrets: inherit
+  website:
+    uses: ./.github/workflows/deploy-app.yml
+    with:
+      environment: staging
+      app: website
     secrets: inherit

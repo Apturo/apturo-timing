@@ -6,7 +6,7 @@ Apturo Timing records the times from your timers, keeps them safe and exact, and
 
 For canoe slalom it runs the whole race: online entries, start lists, penalties from judges' phones, results, and a live board for spectators. For any other sport, it pairs starts with finishes and hands you elapsed times for Excel.
 
-**New here?** [How it works](https://slalom.apturo.app/timing.html) and [Get started](https://slalom.apturo.app/setup.html) are the short version, with pictures.
+**New here?** [How it works](https://timing.apturo.app) and [Get started](https://timing.apturo.app/setup.html) are the short version, with pictures.
 
 Use it free at **[slalom.apturo.app](https://slalom.apturo.app)** (canoe slalom) and **[ledger.apturo.app](https://ledger.apturo.app)** (any sport), or run it yourself. It's inspired by Canoe123, a canoe slalom timing program that is now retired, and is released under the [MIT licence](LICENSE).
 

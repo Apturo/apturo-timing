@@ -13,6 +13,9 @@
  * Both work the same for the slalom app (https://slalom-staging.apturo.app), whose /v1/info
  * has the same activity; its smoke test also checks it can read its ledger.
  *
+ *   node infra/scripts/deploy-check.mjs smoke-website https://timing-staging.apturo.app <release>
+ *     Checks the website's files are the new release's and both pages load.
+ *
  * Plain JavaScript with no dependencies, so it runs before anything is installed.
  */
 import { pathToFileURL } from 'node:url';
@@ -92,14 +95,29 @@ export async function smoke(base, release, { f = fetch, log = console.log, pollM
   return problems.length === 0;
 }
 
+export async function smokeWebsite(base, release, { f = fetch, log = console.log, pollMs = 5000, maxMs = 6 * 60_000 } = {}) {
+  const text = (path) => f(`${base}${path}`, { signal: AbortSignal.timeout(15_000) }).then((r) => (r.ok ? r.text() : ''), () => '');
+  const problems = [];
+  // A new address can take a few minutes to be known everywhere.
+  const until = Date.now() + maxMs;
+  let seen = '';
+  while ((seen = (await text('/release.txt')).trim()) !== release && Date.now() < until) await sleep(pollMs);
+  if (seen !== release) problems.push(`release ${release} isn't there (last seen: ${seen.slice(0, 40) || 'no answer'})`);
+  for (const path of ['/', '/setup.html']) if (!(await text(path)).includes('Apturo')) problems.push(`${path} didn't load`);
+  for (const p of problems) log(`Problem: ${p}`);
+  if (!problems.length) log(`Release ${release} is there. Smoke test passed.`);
+  return problems.length === 0;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [cmd, base, release] = process.argv.slice(2);
   const url = (base ?? '').replace(/\/+$/, '');
   let ok;
   if (cmd === 'wait-quiet' && url) ok = await waitQuiet(url, { maxMs: Number(process.env.WAIT_MINUTES ?? 300) * 60_000 });
   else if (cmd === 'smoke' && url && release) ok = await smoke(url, release);
+  else if (cmd === 'smoke-website' && url && release) ok = await smokeWebsite(url, release);
   else {
-    console.error('Usage: deploy-check.mjs wait-quiet <url> | smoke <url> <release>');
+    console.error('Usage: deploy-check.mjs wait-quiet <url> | smoke <url> <release> | smoke-website <url> <release>');
     ok = false;
   }
   process.exit(ok ? 0 : 1);

@@ -25,6 +25,8 @@ export interface LedgerEnv {
   siteName: string;
   /** Apturo's hosted slalom app in this environment, which reads this ledger and signs people in with it. */
   slalom: { host: string; priority: number };
+  /** The public website, which is only files. */
+  website: { host: string };
 }
 
 export interface Settings {
@@ -86,8 +88,8 @@ export function loadSettings(env: NodeJS.ProcessEnv = process.env): Settings {
     budgetUsd: Number(env.APTURO_BUDGET_USD?.trim() || 50),
     envs: [
       // A wildcard certificate covers one level, hence ledger-staging rather than staging.ledger.
-      { name: 'staging', host: `ledger-staging.${zoneName}`, priority: 10, siteName: 'Apturo Timing (staging)', slalom: { host: `slalom-staging.${zoneName}`, priority: 30 } },
-      { name: 'production', host: `ledger.${zoneName}`, priority: 20, siteName: 'Apturo Timing', slalom: { host: `slalom.${zoneName}`, priority: 40 } },
+      { name: 'staging', host: `ledger-staging.${zoneName}`, priority: 10, siteName: 'Apturo Timing (staging)', slalom: { host: `slalom-staging.${zoneName}`, priority: 30 }, website: { host: `timing-staging.${zoneName}` } },
+      { name: 'production', host: `ledger.${zoneName}`, priority: 20, siteName: 'Apturo Timing', slalom: { host: `slalom.${zoneName}`, priority: 40 }, website: { host: `timing.${zoneName}` } },
     ],
   };
 }

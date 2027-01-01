@@ -2,7 +2,7 @@
 
 ## Using it
 
-- [How it works](https://slalom.apturo.app/timing.html) and [Get started](https://slalom.apturo.app/setup.html), on the website: the short version, with pictures
+- [How it works](https://timing.apturo.app) and [Get started](https://timing.apturo.app/setup.html), on the website: the short version, with pictures
 - [The slalom app](../apps/slalom/README.md): canoe slalom races, from entries to results
 - [Its pages](../apps/slalom-web/README.md): the run sheet, judges' phones, results and the live board
 - [Timing a race with the race sheet and Excel](excel.md): any sport, for organisers and timekeepers

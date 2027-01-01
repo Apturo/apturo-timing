@@ -37,6 +37,4 @@ pnpm --filter @apturo-timing/slalom-web build # dist/, served by the slalom app
 
 ## The website
 
-`timing.html` (How it works) and `setup.html` (Get started) are the public website for all of Apturo Timing: what the parts are, how they fit together, where to get them and how to run them. They're at [slalom.apturo.app/timing.html](https://slalom.apturo.app/timing.html), beside the public events and online entries, which link to them.
-
-They're plain HTML with no app code, so they open at once while the hosted app sleeps, and search engines can read them. Styles and pictures are in `src/site/`. The pictures are the real screens with a made-up club, in dark and light. `src/site/site.test.ts` checks the links and pictures.
+The public website is [`apps/website`](../website), at [timing.apturo.app](https://timing.apturo.app). `timing.html` and `setup.html` here are its old addresses, which the app stores have linked to: they only send people there.
