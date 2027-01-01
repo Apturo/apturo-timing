@@ -9,6 +9,9 @@ struct SplashView: View {
   /// apturo.app, tagged with where the link was (no trackers: the link only carries these tags).
   static let apturoLink = URL(string: "https://apturo.app/?utm_source=apturo-timing&utm_medium=uploader&utm_content=ios-opening")!
 
+  /// The website: how the phones, the ledger and the race fit together.
+  static let howItWorks = URL(string: "https://slalom.apturo.app/timing.html")!
+
   var body: some View {
     GeometryReader { geo in
       let wide = geo.size.width > geo.size.height
@@ -43,6 +46,11 @@ struct SplashView: View {
           .multilineTextAlignment(wide ? .leading : .center)
       }
       .foregroundStyle(.secondary)
+      Link(destination: Self.howItWorks) {
+        Text("How it works \(Image(systemName: "arrow.up.right"))").font(.callout.weight(.semibold))
+          .padding(.vertical, 8)
+          .contentShape(Rectangle())
+      }
     }
     .frame(maxWidth: 380, alignment: wide ? .leading : .center)
   }
