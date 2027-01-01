@@ -2,7 +2,7 @@
 
 Apturo Timing records every time a timer captures, keeps it safe, and gets it to the people and programs that turn times into results. This page explains each part, how they connect, and why they're split up this way.
 
-For a short version with pictures, see [How it works](https://slalom.apturo.app/timing.html) on the website. If you just want to time a race, start with [Timing a race with the race sheet and Excel](excel.md). If you want to build something, read this page and then [Building a timing program for your sport](timing-programs.md).
+For a short version with pictures, see [How it works](https://timing.apturo.app) on the website. If you just want to time a race, start with [Timing a race with the race sheet and Excel](excel.md). If you want to build something, read this page and then [Building a timing program for your sport](timing-programs.md).
 
 ## The big picture
 

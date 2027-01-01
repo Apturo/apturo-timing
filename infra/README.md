@@ -12,6 +12,8 @@ ApturoLedgerProduction   ledger.<zone>: the same
 ApturoSlalomStaging      slalom-staging.<zone>: CloudFront, S3 run sheet pages, Fargate service, waker,
                          sleeper, nightly backup, alarms; reads ledger-staging with the shared read token
 ApturoSlalomProduction   slalom.<zone>: the same, reading ledger.<zone>
+ApturoWebsiteStaging     timing-staging.<zone>: the public website (apps/website), only CloudFront and S3
+ApturoWebsiteProduction  timing.<zone>: the same
 ```
 
 The shared stack also holds the slalom app's image repository (`apturo-slalom`), its security group and its way into the database.
@@ -22,6 +24,7 @@ The shared stack also holds the slalom app's image repository (`apturo-slalom`),
 | `lib/shared-stack.ts` | What staging and production share |
 | `lib/ledger-stack.ts` | One environment of the ledger |
 | `lib/slalom-stack.ts` | One environment of the slalom app |
+| `lib/website-stack.ts` | One environment of the public website |
 | `lib/parts.ts` | What both are made of: the service, waking and sleeping, the backup, alarms, the front door |
 | `lambda/waker.mjs` | `POST /v1/wake`: sets the service to 1 if it's at 0 |
 | `lambda/sleeper.mjs`, `lambda/sleep-rules.mjs` | Every 5 minutes: sets it to 0 when the ledger has been idle long enough |
@@ -48,6 +51,8 @@ git tag ledger-v0.1.0 <a commit on main>   # usually the one staging is running
 git push origin ledger-v0.1.0
 git tag slalom-v0.1.0 <a commit on main>   # the slalom app, released on its own
 git push origin slalom-v0.1.0
+git tag website-v0.1.0 <a commit on main>  # the website
+git push origin website-v0.1.0
 ```
 
 It's the same image staging ran, so it isn't built again. The tag must be on `main`, and the deploy waits for any race running on production to finish, as staging's does.
@@ -57,7 +62,7 @@ It's the same image staging ran, so it isn't built again. The tag must be on `ma
 ### By hand
 
 ```sh
-pnpm --filter "@apturo-timing/ledger-console..." --filter "@apturo-timing/slalom-web..." --filter @apturo-timing/infra build
+pnpm --filter "@apturo-timing/ledger-console..." --filter "@apturo-timing/website..." --filter @apturo-timing/infra build
 cd infra
 # The first time: the shared stack, the image, the database, then the environment.
 pnpm exec cdk deploy ApturoLedgerShared

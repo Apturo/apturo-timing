@@ -86,7 +86,7 @@ export function navHtml(s: NavState, compact: boolean, hash = location.hash): st
 /**
  * The public side's frame: a bar with only what a paddler or parent needs (the events, their
  * paddlers, signing in or out). Organisers also get a way back to Your races. How it works is the
- * website's own page (timing.html), in the bar only for people who haven't signed in.
+ * website (timing.apturo.app), in the bar only for people who haven't signed in.
  */
 export function publicFrame(s: Pick<NavState, 'mode' | 'person'>, body: string, hash = location.hash): string {
   const link = (href: string, label: string) => `<a href="${href}"${hash === href ? ' aria-current="page"' : ''}>${label}</a>`;
@@ -94,11 +94,11 @@ export function publicFrame(s: Pick<NavState, 'mode' | 'person'>, body: string, 
   const canSignIn = s.mode === 'network' && !s.person && /^(#\/?|#\/events|#\/privacy|#\/e\/.*)?$/.test(hash);
   return `<div class="frame pub"><header class="pubbar"><div class="pubwrap">
       <a href="#/events" class="brand" aria-label="Apturo Slalom: all events"><b class="font-display">Apturo</b><span>Slalom</span></a>
-      <nav aria-label="Apturo Slalom">${s.person || s.mode === 'local' ? '' : '<a href="/timing.html">How it works</a>'}${isOrganiser() ? link('#/', 'Your races') : ''}${s.person ? link('#/paddlers', 'Your paddlers') : ''}</nav>
+      <nav aria-label="Apturo Slalom">${s.person || s.mode === 'local' ? '' : '<a href="https://timing.apturo.app/">How it works</a>'}${isOrganiser() ? link('#/', 'Your races') : ''}${s.person ? link('#/paddlers', 'Your paddlers') : ''}</nav>
       ${s.person ? `<span class="me" title="${esc(s.person.email ?? '')}">${esc(s.person.name)}</span><button type="button" id="signOutB" class="iconb" aria-label="Sign out" title="Sign out ${esc(s.person.name)}">${ICON.signout}</button>` : canSignIn ? '<button type="button" id="pubSignInB">Sign in</button>' : ''}
     </div></header>
     <main class="pubwrap py-8">${body}</main>
-    <footer class="pubwrap flex flex-wrap gap-x-6 gap-y-2"><a href="/timing.html">How the timing works</a>${privacyLink()}</footer></div>`;
+    <footer class="pubwrap flex flex-wrap gap-x-6 gap-y-2"><a href="https://timing.apturo.app/">How the timing works</a>${privacyLink()}</footer></div>`;
 }
 
 /** Open or close the drop-down (below 1024 px, and over the run sheet). */

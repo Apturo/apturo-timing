@@ -10,7 +10,7 @@ struct SplashView: View {
   static let apturoLink = URL(string: "https://apturo.app/?utm_source=apturo-timing&utm_medium=uploader&utm_content=ios-opening")!
 
   /// The website: how the phones, the ledger and the race fit together.
-  static let howItWorks = URL(string: "https://slalom.apturo.app/timing.html")!
+  static let howItWorks = URL(string: "https://timing.apturo.app/")!
 
   var body: some View {
     GeometryReader { geo in
