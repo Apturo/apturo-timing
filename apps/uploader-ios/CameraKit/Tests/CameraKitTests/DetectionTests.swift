@@ -129,6 +129,40 @@ struct SyntheticScene {
   }
 }
 
+@Suite struct UpsideDownTests {
+  @Test func turnedOverTwiceIsTheSame() {
+    var s = LineSetup()
+    s.lineX = 0.3
+    s.zoneTop = 0.25
+    let there = s.upsideDown
+    #expect(there.lineX == 0.7 && there.zoneBottom == 0.75 && there.direction == .rightToLeft)
+    #expect(abs(there.upsideDown.lineX - s.lineX) < 1e-12 && there.upsideDown.direction == s.direction)
+  }
+
+  /// The camera's frames don't turn with the phone, so the motion check reads them upside down.
+  @Test func motionReadsTheSameEitherWayUp() throws {
+    var scene = SyntheticScene()
+    var setup = LineSetup()
+    setup.lineX = 0.4
+    let up = MotionGate(), over = MotionGate()
+    var seen: [Int] = [], turnedSeen: [Int] = []
+    for k in 0..<120 {
+      let px = scene.frame(front: k < 40 ? nil : Double(k - 40) * 4)
+      let turned = [UInt8](px.reversed())
+      let t = Double(k) / 60
+      let a = px.withUnsafeBufferPointer { up.process(time: t, luma: $0.baseAddress!, width: scene.width, height: scene.height, bytesPerRow: scene.width, setup: setup) }
+      let b = turned.withUnsafeBufferPointer { over.process(time: t, luma: $0.baseAddress!, width: scene.width, height: scene.height, bytesPerRow: scene.width, setup: setup.upsideDown) }
+      if a.line > 0.3 { seen.append(k) }
+      if b.line > 0.3 { turnedSeen.append(k) }
+    }
+    // Pixels don't fall quite the same turned over, so the edges can be a frame out.
+    let first = try #require(seen.first), last = try #require(seen.last)
+    let turnedFirst = try #require(turnedSeen.first), turnedLast = try #require(turnedSeen.last)
+    #expect(abs(first - turnedFirst) <= 1 && abs(last - turnedLast) <= 1)
+    #expect(abs(seen.count - turnedSeen.count) <= 2)
+  }
+}
+
 @Suite struct MotionTests {
   func run(setup: LineSetup, frames: Int, fps: Double, front: (Double) -> Double?, direction: Direction = .leftToRight) -> [DetectedCrossing] {
     var scene = SyntheticScene()

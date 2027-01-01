@@ -12,14 +12,15 @@ final class HeadDetector {
 
   /// The heads, and the seconds spent looking a second way that found nobody. An empty scene always
   /// costs that, but a competitor in view usually doesn't, so it isn't counted in the phone's speed.
-  func detect(in buffer: CVPixelBuffer, setup: LineSetup) -> (heads: [HeadPoint], wasted: Double) {
+  func detect(in buffer: CVPixelBuffer, setup: LineSetup, upsideDown: Bool = false) -> (heads: [HeadPoint], wasted: Double) {
+    // Vision turns the frame the right way up itself, so everything here is as seen on the screen.
     // Vision's coordinates start at the bottom left; ours at the top left.
     let x0 = max(0, setup.lineX - searchHalfWidth), x1 = min(1, setup.lineX + searchHalfWidth)
     let top = max(0, setup.zoneTop - 0.1), bottom = min(1, setup.zoneBottom + 0.05)
     let roi = CGRect(x: x0, y: 1 - bottom, width: x1 - x0, height: bottom - top)
     guard roi.width > 0.05, roi.height > 0.05 else { return ([], 0) }
 
-    let handler = VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up)
+    let handler = VNImageRequestHandler(cvPixelBuffer: buffer, orientation: upsideDown ? .down : .up)
     let pose = VNDetectHumanBodyPoseRequest()
     pose.regionOfInterest = roi
     try? handler.perform([pose])

@@ -190,6 +190,10 @@ final class AppModel {
   /// while recording carries on: Tap still counts.
   func setRecording(_ on: Bool) {
     if on && (tooSlow || checkingSpeed) { return }
+    // The line is only right this way up, so the screen doesn't turn until Stop.
+    if on != recording, mode == .camera {
+      Orientation.allow(on ? (camera.upsideDown ? .landscapeLeft : .landscapeRight) : Orientation.mask(for: .camera))
+    }
     recording = on
     if on { camera.lock() } else { camera.unlock(); undim() }
   }
@@ -200,8 +204,12 @@ final class AppModel {
     motion.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
       guard let g = m?.gravity else { return }
       // Landscape with the camera on the left: level when gravity points along the phone's -x.
-      let deg = atan2(g.y, -g.x) * 180 / .pi
-      MainActor.assumeIsolated { self?.tilt = deg }
+      // Turned over, along its +x.
+      MainActor.assumeIsolated {
+        guard let self else { return }
+        let way: Double = self.camera.upsideDown ? -1 : 1
+        self.tilt = atan2(way * g.y, -way * g.x) * 180 / .pi
+      }
     }
   }
 
@@ -224,13 +232,14 @@ final class AppModel {
   private func recordCrossing(_ c: DetectedCrossing, frames: [(offsetMs: Double, buffer: CVPixelBuffer)]) {
     guard recording else { return }   // lining up: nothing counts yet
     let id = UUID().uuidString.lowercased()
+    let upsideDown = camera.upsideDown
     Task {
       await record(
         id: id, host: c.time, channel: CameraChannel.line, 
         flags: [CameraFlag.camera] + (c.estimate == nil ? [] : [CameraFlag.estimated]), raw: c.raw,
         kind: .head, lineX: settings.setup.lineX, estimated: c.estimate != nil)
       if !frames.isEmpty {
-        FrameWriter.save(frames, id: id) { saved in
+        FrameWriter.save(frames, id: id, upsideDown: upsideDown) { saved in
           guard let i = self.crossings.firstIndex(where: { $0.id == id }) else { return }
           self.crossings[i].frames = saved
           LocalFiles.saveCrossings(self.crossings)
@@ -243,6 +252,7 @@ final class AppModel {
   private func recordLost(_ l: LostHead, frames: [(offsetMs: Double, buffer: CVPixelBuffer)]) {
     guard recording else { return }
     let id = UUID().uuidString.lowercased(), lineX = settings.setup.lineX
+    let upsideDown = camera.upsideDown
     Task {
       let (seconds, synced) = await uploader?.ledgerSeconds(atHost: l.time) ?? (phoneWallSeconds(atHost: l.time), false)
       let raw = String(format: "lost %@ d=%.2f n=%d y=%.2f", l.reason.rawValue, l.distance, l.samples, l.y)
@@ -250,7 +260,7 @@ final class AppModel {
       lost = Array(lost.prefix(200))
       LocalFiles.saveCrossings(lost, to: LocalFiles.lostFile)
       if !frames.isEmpty {
-        FrameWriter.save(frames, id: id) { saved in
+        FrameWriter.save(frames, id: id, upsideDown: upsideDown) { saved in
           guard let i = self.lost.firstIndex(where: { $0.id == id }) else { return }
           self.lost[i].frames = saved
           LocalFiles.saveCrossings(self.lost, to: LocalFiles.lostFile)

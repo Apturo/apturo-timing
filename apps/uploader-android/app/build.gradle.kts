@@ -30,8 +30,8 @@ android {
     minSdk = 26
     targetSdk = 36
     // Google Play takes each versionCode once: add one here for every upload.
-    versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 2
-    versionName = "1.1"
+    versionCode = (findProperty("versionCode") as String?)?.toInt() ?: 3
+    versionName = "1.2"
   }
 
   signingConfigs {

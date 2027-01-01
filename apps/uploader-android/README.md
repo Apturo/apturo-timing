@@ -24,7 +24,8 @@ Either way the time is taken when the finger **touches** the button, from the to
    - Drag the two dashed lines to the top and bottom of where competitors pass (the water, the track), so people on the bank don't count.
    - Tap the arrow to set the direction of travel.
    - Yellow circles show the heads the phone can see.
-4. **Record.** The phone focuses on the line and fixes the white balance. Phones that allow it get a fixed fast shutter (1/1000 s, with the sensitivity raised to match); on the others the exposure is held where it was. From now on, every head crossing the line is a time. Nothing is recorded until you press Record, and **Stop** ends it so you can line up again. **Dim screen** saves the battery while the camera keeps running.
+   - Turn the phone over if its camera sits better at the other end. Line it up again afterwards: the camera has moved.
+4. **Record.** The phone focuses on the line and fixes the white balance. Phones that allow it get a fixed fast shutter (1/1000 s, with the sensitivity raised to match); on the others the exposure is held where it was. From now on, every head crossing the line is a time. Nothing is recorded until you press Record, and **Stop** ends it so you can line up again. The screen stays the way up it was until then, so a knock can't move the line. **Dim screen** saves the battery while the camera keeps running.
 5. **Tap** records a time by hand while recording, for a crossing the camera missed.
 6. **The list** (the button beside the gear) shows each time, with ✓ once the ledger has it, and the pictures from just before and just after the crossing. Pictures are deleted after a day, or straight away from Settings.
 

@@ -37,6 +37,16 @@ public struct LineSetup: Codable, Sendable, Equatable {
 
   public init() {}
 
+  /// The same place in frames that are the other way up: the phone turned over to its other landscape.
+  public var upsideDown: LineSetup {
+    var s = self
+    s.lineX = 1 - lineX
+    s.zoneTop = 1 - zoneBottom
+    s.zoneBottom = 1 - zoneTop
+    s.direction = direction == .leftToRight ? .rightToLeft : .leftToRight
+    return s
+  }
+
   public func inZone(y: Double) -> Bool { y >= zoneTop && y <= zoneBottom }
 }
 
