@@ -78,7 +78,7 @@ struct SettingsView: View {
 
         Section {
           LabeledContent("Version", value: AppModel.software)
-          Link("How it works", destination: URL(string: "https://github.com/Apturo/apturo-timing/blob/main/apps/uploader-ios/README.md")!)
+          Link("How it works", destination: SplashView.howItWorks)
         }
       }
       .navigationTitle("Settings")
