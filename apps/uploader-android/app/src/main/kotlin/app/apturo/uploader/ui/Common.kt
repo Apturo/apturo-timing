@@ -107,7 +107,9 @@ const val APTURO_LINK = "https://apturo.app/?utm_source=apturo-timing&utm_medium
 
 /** What the app and Apturo's ledger keep, and for how long. Google Play asks for it in the app. */
 const val PRIVACY_LINK = "https://ledger.apturo.app/#/privacy"
-const val HOW_IT_WORKS = "https://github.com/Apturo/apturo-timing/blob/main/apps/uploader-android/README.md"
+
+/** The website: how the phones, the ledger and the race fit together. */
+const val HOW_IT_WORKS = "https://slalom.apturo.app/timing.html"
 
 fun openUrl(context: Context, url: String) {
   runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

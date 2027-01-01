@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -87,6 +88,13 @@ private fun Brand(wide: Boolean) {
         modifier = Modifier.weight(1f, fill = false),
       )
       Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.padding(start = 4.dp).size(14.dp), tint = Palette.muted)
+    }
+    Row(
+      Modifier.clickable(role = Role.Button) { openUrl(context, HOW_IT_WORKS) }.heightIn(min = 48.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text("How it works", color = MaterialTheme.colorScheme.primary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+      Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.padding(start = 4.dp).size(14.dp), tint = MaterialTheme.colorScheme.primary)
     }
   }
 }
