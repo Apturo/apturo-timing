@@ -51,6 +51,13 @@
 /* The finish being followed, in the line's colour. */
 .ledger .this td { font-weight: 600; } .ledger .this td:first-child { box-shadow: inset 4px 0 var(--line); }
 
+/* A still that opens YouTube, not an embedded player, which would bring its trackers with it. */
+.film { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; gap: 24px 48px; padding-top: 88px; }
+.film > a { position: relative; display: block; overflow: hidden; border-radius: 10px; }
+.film svg { position: absolute; inset: 0; margin: auto; } .film circle { fill: #0b0f14; } .film path { fill: #fff; }
+.film > a:hover circle { fill: #15803d; }
+.film > div { display: flex; flex-direction: column; gap: 12px; }
+
 .parts { padding-top: 88px; }
 .parts .intro { margin-top: 8px; color: var(--ap-ink-muted); }
 .parts article { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 24px 56px; margin-top: 40px; padding-top: 32px; border-top: 1px solid var(--ap-line-200); }
@@ -91,7 +98,7 @@
 .sfoot nav { display: flex; flex-wrap: wrap; gap: 8px 24px; } .sfoot nav a { color: var(--ap-ink-muted); text-underline-offset: 3px; }
 
 @media (max-width: 860px) {
-  .hero, .parts article, .two, .doc { grid-template-columns: minmax(0, 1fr); }
+  .hero, .film, .parts article, .two, .doc { grid-template-columns: minmax(0, 1fr); }
   .hero { padding-block: 40px 36px; } .pair { grid-column: 1; }
   .gap, .gap:nth-of-type(4n) { display: block; }
   /* The line passes behind the words here, so they sit on the page's own background. */
