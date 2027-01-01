@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Apturo Timing: free race timing with your phones</title>
-<meta name="description" content="Free, open-source race timing. Phones record the start and finish, judges tap penalties, and everyone follows the results live. For canoe slalom and any timed sport.">
+<title>Apturo Timing: free race timing for the timers you have</title>
+<meta name="description" content="Free, open-source race timing that works with phones, timing beams and push buttons, together in one race. For canoe slalom and any timed sport.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Apturo Timing: free race timing with your phones">
-<meta property="og:description" content="Free, open-source race timing. Phones record the start and finish, judges tap penalties, and everyone follows the results live. For canoe slalom and any timed sport.">
+<meta property="og:title" content="Apturo Timing: free race timing for the timers you have">
+<meta property="og:description" content="Free, open-source race timing that works with phones, timing beams and push buttons, together in one race. For canoe slalom and any timed sport.">
 <meta property="og:url" content="https://slalom.apturo.app/timing.html">
 <meta property="og:image" content="https://slalom.apturo.app/timing-share.jpg">
 <link rel="canonical" href="https://slalom.apturo.app/timing.html">
@@ -23,20 +23,24 @@
 </div></header>
 <main id="main">
 <section class="sw hero">
-  <h1>Time a race with the phones in your pockets</h1>
+  <h1>Time a race with the timers you have</h1>
   <div class="lead">
-    <p>Apturo Timing is free, open-source race timing. Stand a phone at the start and another at the finish, and the times land beside each name while the race is still going.</p>
+    <p>Apturo Timing is free, open-source race timing. Phones, timing beams and push buttons can all send it times, and you can mix them in one race. Each time lands beside a name while the race is still going.</p>
     <p class="acts"><a class="btn on" href="/setup.html">Run a race</a><a class="btn" href="/#/events">Find a race to enter</a></p>
   </div>
 </section>
 
 <section class="story" aria-labelledby="story">
   <div class="phone"><img src="./src/site/phone.webp" width="1580" height="712" alt="The phone app at a finish line: a paddler's head, circled in yellow, at the green finish line. The phone shows 16:35:28.825, head crossed, ledger has it." fetchpriority="high"></div>
-  <div class="gap"><div><h2 id="story">One finish, followed through</h2><p>A paddler's head reaches the green line at 16:35:28.825. The phone records it and sends it on. With no signal, the phone keeps it and sends it later.</p></div></div>
+  <div class="gap"><div><h2 id="story">One finish, followed through</h2><p>This finish line has a phone on it. A paddler's head reaches the green line at 16:35:28.825, and the phone sends the time on. It could as easily be a beam or a push button. With no signal, times are kept and sent later.</p></div></div>
   <div class="stage ledger">
-    <dl><div><dt>Uploader</dt><dd>Finish phone</dd></div><div><dt>Channel</dt><dd>C0, camera</dd></div><div><dt>Time</dt><dd class="n">16:35:28.825</dd></div></dl>
+    <table><thead><tr><th scope="col">Uploader</th><th scope="col">Timer</th><th scope="col">Time</th></tr></thead><tbody>
+      <tr><td>Start</td><td>ALGE Timy, beam</td><td class="n">16:34:00.594</td></tr>
+      <tr><td>Split</td><td>iPhone, camera</td><td class="n">16:34:41.733</td></tr>
+      <tr class="this"><td>Finish</td><td>Android phone, camera</td><td class="n">16:35:28.825</td></tr>
+    </tbody></table>
   </div>
-  <div class="gap"><div><h2>The ledger keeps it exactly</h2><p>The ledger stores every time as it was recorded, and never rounds or changes one. It doesn't know which sport it's timing, so any sport can use it.</p></div></div>
+  <div class="gap"><div><h2>The ledger takes times from any timer</h2><p>Each timer has an uploader that sends its times here. This race has a different timer at each point. The ledger keeps every time exactly as it was recorded, for any sport.</p></div></div>
   <div class="stage shot"><picture><source srcset="./src/site/runsheet-light.webp" media="(prefers-color-scheme: light)"><img src="./src/site/runsheet-dark.webp" width="2240" height="1124" alt="The run sheet of a slalom race: a row for each boat with its start, split and finish times, the penalty at each gate, total and rank. Bib 33, Sam Robinson, finished at 16:35:28.825." loading="lazy"></picture></div>
   <div class="gap"><div><h2>The run sheet gives it to bib 33</h2><p>Sam Robinson started at 16:34:00.594, so the run took 88.231 seconds. Gate judges add penalties from their own phones. If a time lands on the wrong boat, drag it to the right one.</p></div></div>
   <div class="stage shot board"><picture><source srcset="./src/site/board-light.webp" media="(prefers-color-scheme: light)"><img src="./src/site/board-dark.webp" width="2240" height="1419" alt="The live board: paddlers on the course with running clocks, and the places in their class." loading="lazy"></picture></div>
@@ -47,12 +51,13 @@
   <h2 id="parts">The parts</h2>
   <p class="intro">Use them all for a slalom race, or only the ones you need.</p>
 
-  <article><div><h3>Apturo Uploader</h3><p>Records times, or collects them from a timer, and sends them to the ledger.</p></div>
+  <article><div><h3>Apturo Uploader</h3><p>Connects a timer to the ledger. Use one for each timer, and mix different kinds in the same race.</p></div>
     <ul class="get">
-      <li><b>iPhone</b><span>Times with the camera, or a big button to tap. iOS 18 or later.</span><a class="btn" href="https://apps.apple.com/app/apturo-uploader/id6850446162">App Store</a></li>
+      <li><b>iPhone</b><span>The phone is the timer, with its camera or a big button to tap. iOS 18 or later.</span><a class="btn" href="https://apps.apple.com/app/apturo-uploader/id6850446162">App Store</a></li>
       <li><b>Android</b><span>The same app. Camera timing needs a reasonably fast phone, and the app checks yours. Android 8 or later.</span><a class="btn" href="https://play.google.com/store/apps/details?id=app.apturo.uploader">Google Play</a></li>
-      <li><b>Mac and Windows</b><span>Connects an ALGE Timy timer. There's no download yet: you build it from the source.</span><a class="btn" href="https://github.com/Apturo/apturo-timing/tree/main/apps/uploader-desktop">How to build it</a></li>
-      <li><b>Raspberry Pi</b><span>The same for a Timy in a box beside the course, from the command line.</span><a class="btn" href="https://github.com/Apturo/apturo-timing/tree/main/apps/uploader">Guide</a></li>
+      <li><b>ALGE Timy</b><span>Beams and push buttons, through a Mac or Windows computer beside the Timy. Built and tested with a simulated Timy, and a real one is next. There's no download yet: you build it from the source.</span><a class="btn" href="https://github.com/Apturo/apturo-timing/tree/main/apps/uploader-desktop">How to build it</a></li>
+      <li><b>ALGE Timy with a Raspberry Pi</b><span>The same, from a small box beside the course.</span><a class="btn" href="https://github.com/Apturo/apturo-timing/tree/main/apps/uploader">Guide</a></li>
+      <li><b>Other timers</b><span>We want to support more makes. Any timer that can send its times to a computer can have an uploader, and anyone can write one.</span><a class="btn" href="https://github.com/Apturo/apturo-timing/issues/new/choose">Ask for yours</a></li>
     </ul></article>
 
   <article><div><h3>Apturo Slalom</h3><p>Runs a whole canoe slalom race. It's the site you're on.</p></div>
@@ -77,7 +82,7 @@
 
 <section class="sw new" aria-labelledby="new">
   <h2 id="new">It's new, so bring a backup</h2>
-  <p>Apturo Timing went live in December 2026. Phone times are good to a few hundredths of a second, which suits club racing. It has been tested with a simulated ALGE Timy but not a real one yet. Try it at a training session first, and keep a stopwatch or your usual timing running on race day.</p>
+  <p>Apturo Timing went live in December 2026. Phone times are good to a few hundredths of a second, which suits club racing. The ALGE Timy uploader has been tested with a simulated Timy, and we'll test it with a real one next. Try it at a training session first, and keep a stopwatch or your usual timing running on race day.</p>
 </section>
 </main>
 <footer class="sfoot"><div class="sw">

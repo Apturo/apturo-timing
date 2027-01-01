@@ -45,9 +45,11 @@
 .stage { box-sizing: border-box; width: 100%; max-width: 1120px; overflow: hidden; border: 1px solid var(--ap-line-200); border-radius: 10px; background: var(--ap-bg-100); }
 .stage.board { max-width: 880px; }
 .stage.ledger { max-width: 680px; }
-.ledger dl { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 40px; padding: 20px 28px; }
-.ledger dt { color: var(--ap-ink-muted); font-size: 14px; } .ledger dd { font-weight: 600; }
-.ledger .n { font: 600 20px/1.35 var(--font-mono); }
+.ledger table { width: 100%; border-collapse: collapse; }
+.ledger :is(th, td) { padding: 10px 24px; text-align: left; } .ledger th { padding-top: 16px; color: var(--ap-ink-muted); font-size: 14px; font-weight: 500; }
+.ledger td { border-top: 1px solid var(--ap-line-100); } .ledger .n { font-family: var(--font-mono); }
+/* The finish being followed, in the line's colour. */
+.ledger .this td { font-weight: 600; } .ledger .this td:first-child { box-shadow: inset 4px 0 var(--line); }
 
 .parts { padding-top: 88px; }
 .parts .intro { margin-top: 8px; color: var(--ap-ink-muted); }
@@ -101,6 +103,7 @@
   .site { font-size: 16px; }
   .sbar .sw { padding-block: 6px; } .sbar nav { gap: 18px; width: 100%; } .sbar a { font-size: 14px; min-height: 40px; }
   .get li { grid-template-columns: minmax(0, 1fr); gap: 6px; } .get .btn { justify-self: start; }
+  .ledger :is(th, td) { padding-inline: 12px; font-size: 14px; }
   .what { grid-template-columns: minmax(0, 1fr); } .pair { gap: 12px; }
   /* A run sheet squeezed onto a phone can't be read: show its names and finish times at a readable size. */
   .stage.shot:not(.board) { overflow-x: auto; } .stage.shot:not(.board) img { width: 860px; max-width: none; }

@@ -32,7 +32,7 @@
     <thead><tr><td></td><th scope="col"><a href="#online">Apturo's hosting</a></th><th scope="col"><a href="#laptop">A laptop at the course</a></th><th scope="col"><a href="#server">Your own server</a></th></tr></thead>
     <tbody>
       <tr><th scope="row">Best for</th><td>Most clubs</td><td>Courses with no internet</td><td>Clubs with someone technical</td></tr>
-      <tr><th scope="row">To install</th><td>Only the phone app</td><td>Node.js, pnpm and Docker on the laptop</td><td>A server with Postgres and HTTPS</td></tr>
+      <tr><th scope="row">To install</th><td>Only an uploader for each timer</td><td>Node.js, pnpm and Docker on the laptop</td><td>A server with Postgres and HTTPS</td></tr>
       <tr><th scope="row">Signing in</th><td>An account with a passkey</td><td>None: people type their name</td><td>Accounts with passkeys</td></tr>
       <tr><th scope="row">Online entries</th><td>Yes</td><td>Take them online, then download the race</td><td>Yes</td></tr>
       <tr><th scope="row">Cost</th><td>Free</td><td>Free</td><td>Your server</td></tr>
@@ -45,13 +45,13 @@
 <ol class="steps">
   <li><h3>Sign in</h3><p>Open <a href="https://slalom.apturo.app/#/events">the events list</a> and choose <b>Organisers sign in here</b> at the foot. If you're new, make an account there with your email address. You sign in with a passkey (your fingerprint, face or phone), so there's no password.</p></li>
   <li><h3>Make the race</h3><p>Choose <b>New race</b> and answer a few questions: its name and date, its classes, and what kind of race it is. On its <b>Public page</b> tab, publish it to open entries and get a link and QR code to share.</p></li>
-  <li><h3>Put Apturo Uploader on two phones</h3><p>Get it from the <a href="https://apps.apple.com/app/apturo-uploader/id6850446162">App Store</a> or <a href="https://play.google.com/store/apps/details?id=app.apturo.uploader">Google Play</a>. Name them, such as <i>Start phone</i> and <i>Finish phone</i>, and choose Apturo as the ledger. Each shows a pairing code. In Apturo Slalom, open <b>Uploaders</b>, choose <b>Add an uploader</b> and type it in.</p></li>
-  <li><h3>Say which phone is the start</h3><p>In the race's <b>Setup</b>, open <b>Timing points</b>. Add a start and a finish, and pick the phone for each. Then open <b>Course</b> and type the number of gates.</p></li>
+  <li><h3>Connect your timers</h3><p>Each timer needs Apturo Uploader. For a phone, get it from the <a href="https://apps.apple.com/app/apturo-uploader/id6850446162">App Store</a> or <a href="https://play.google.com/store/apps/details?id=app.apturo.uploader">Google Play</a>. For an ALGE Timy, use <a href="https://github.com/Apturo/apturo-timing/tree/main/apps/uploader-desktop">the Mac and Windows app</a>. Name each one, such as <i>Start</i> and <i>Finish</i>, and choose Apturo as the ledger. It shows a pairing code. In Apturo Slalom, open <b>Uploaders</b>, choose <b>Add an uploader</b> and type it in.</p></li>
+  <li><h3>Say which timer is the start</h3><p>In the race's <b>Setup</b>, open <b>Timing points</b>. Add a start and a finish, and pick the uploader for each. Then open <b>Course</b> and type the number of gates.</p></li>
   <li><h3>Invite the judges</h3><p>In <b>Setup</b>, open <b>Penalties</b> and make a judging code. Judges scan it, choose their gates, and tap 0, 2 or 50.</p></li>
-  <li><h3>Race</h3><p>Stand each phone on its line, looking along it across the course, and press <b>Record</b>. On the run sheet, choose <b>Make live</b>. Times land by themselves from then on, and the race's page shows results as they happen.</p></li>
+  <li><h3>Race</h3><p>Check that each timer is ready. A phone stands on the line, looking along it across the course, with <b>Record</b> pressed. On the run sheet, choose <b>Make live</b>. Times land by themselves from then on, and the race's page shows results as they happen.</p></li>
 </ol>
-<p>When nobody has used it for a while the site goes to sleep, and the first visit takes about a minute. Phones keep every time meanwhile.</p>
-<p><b>Timing another sport?</b> Sign in at <a href="https://ledger.apturo.app">ledger.apturo.app</a> with the same account, pair your phones there, and follow <a href="https://github.com/Apturo/apturo-timing/blob/main/docs/excel.md">the race sheet and Excel guide</a>.</p>
+<p>When nobody has used it for a while the site goes to sleep, and the first visit takes about a minute. Uploaders keep every time meanwhile.</p>
+<p><b>Timing another sport?</b> Sign in at <a href="https://ledger.apturo.app">ledger.apturo.app</a> with the same account, pair your uploaders there, and follow <a href="https://github.com/Apturo/apturo-timing/blob/main/docs/excel.md">the race sheet and Excel guide</a>.</p>
 </div></section>
 
 <section class="sw doc" id="try"><h2>Try it without a race</h2>
@@ -59,7 +59,7 @@
 
 <section class="sw doc" id="laptop"><h2>Run it on a laptop at the course</h2>
 <div>
-<p>Set this up at home, where there's internet. On race day the laptop needs only a Wi&#8209;Fi router that the phones can join.</p>
+<p>Set this up at home, where there's internet. On race day the laptop needs only a Wi&#8209;Fi router that everyone can join.</p>
 <h3>Install it once</h3>
 <p>You need <a href="https://nodejs.org">Node.js</a> 24 or later, <a href="https://pnpm.io/installation">pnpm</a>, <a href="https://git-scm.com">Git</a> and <a href="https://www.docker.com/products/docker-desktop/">Docker</a>. Then, in a terminal:</p>
 <pre tabindex="0"><code>git clone https://github.com/Apturo/apturo-timing.git
@@ -84,7 +84,7 @@ DATABASE_URL=postgres://ledger:ledger@localhost:5433/ledger \
 <p>Each program prints its address on the network when it starts, such as <code>http://192.168.1.20:3200</code>. With everyone on the same Wi&#8209;Fi:</p>
 <ul>
   <li>Officials and judges open the <b>slalom app</b>, at the address ending <code>:3200</code>. Use that address on the laptop too, because judges' QR codes don't work from <code>localhost</code>.</li>
-  <li>In Apturo Uploader, type the <b>ledger's</b> address, ending <code>:3100</code>. Phones connect straight away, with no pairing code.</li>
+  <li>In Apturo Uploader, type the <b>ledger's</b> address, ending <code>:3100</code>. Uploaders connect straight away, with no pairing code.</li>
   <li>If a phone can't reach the laptop, allow Node.js through the laptop's firewall.</li>
 </ul>
 <p>There's no sign-in, so anyone on that Wi&#8209;Fi can open and change the race. Put a password on it.</p>
