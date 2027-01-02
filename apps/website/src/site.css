@@ -1,4 +1,4 @@
-/* The website's pages (index.html and setup.html): plain HTML, in the slalom app's colours and type. */
+/* The website's pages (index.html, race-sheet.html, slalom.html and setup.html): plain HTML, in the slalom app's colours and type. */
 @import "@apturo-timing/slalom-web/src/style.css";
 
 .site { margin: 0; background: var(--ap-bg-000); color: var(--ap-ink); font-size: 17px; line-height: 1.6; }
@@ -23,6 +23,15 @@
 .sbar a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ap-ink-muted); font-size: 15px; text-decoration: none; }
 .sbar a:hover, .sbar a[aria-current] { color: var(--ap-ink); }
 .sbar nav { display: flex; gap: 24px; }
+.sbar button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ap-ink-muted); font: inherit; font-size: 15px; cursor: pointer; anchor-name: --programs; }
+.sbar button::after { content: ""; width: 6px; height: 6px; margin-top: -4px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
+.sbar button:hover, .sbar button.here { color: var(--ap-ink); } .sbar button:focus-visible { outline: 2px solid var(--ap-focus); outline-offset: 3px; border-radius: 4px; }
+/* The menu of timing programs: under its button, or at the top right in a browser that can't place it there. */
+.menu { box-sizing: border-box; width: min(320px, calc(100vw - 32px)); margin: 0; padding: 6px; inset: 60px 16px auto auto; border: 1px solid var(--ap-line-200); border-radius: 10px; background: var(--ap-bg-100); }
+@supports (position-area: bottom) { .menu { inset: auto; position-anchor: --programs; position-area: bottom span-right; position-try-fallbacks: --inside; } }
+@position-try --inside { position-area: none; inset: anchor(bottom) 16px auto auto; }
+.sbar .menu a { display: flex; flex-direction: column; align-items: flex-start; padding: 10px 12px; border-radius: 6px; line-height: 1.4; } .sbar .menu a:hover { background: var(--ap-bg-200); }
+.menu b { color: var(--ap-ink); font-weight: 600; }
 .sbar .sbrand { gap: 7px; } .sbrand svg, .sbrand b { color: var(--ap-ink); } .sbrand b { font: 600 18px var(--font-display); }
 
 .hero { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: end; gap: 28px 56px; padding-block: 72px 56px; }
@@ -69,13 +78,15 @@
 .parts ul { padding: 0; list-style: none; }
 .get li { display: grid; grid-template-columns: 150px minmax(0, 1fr) 150px; align-items: center; gap: 4px 20px; padding-block: 12px; }
 .get li:first-child { padding-top: 0; }
+.get span a { color: var(--ap-blue); }
 .get span { color: var(--ap-ink-muted); font-size: 16px; }
 .what { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 40px; } .what b { display: block; }
-.pair { display: flex; gap: 32px; }
-.pair > div { flex: 0 1 270px; } .pair img { box-sizing: border-box; border: 1px solid var(--ap-line-200); border-radius: 28px; }
-.pair figcaption { margin-top: 10px; color: var(--ap-ink-muted); font-size: 15px; text-align: center; }
+.wide img { box-sizing: border-box; border: 1px solid var(--ap-line-200); border-radius: 10px; }
+.detail { padding-top: 0; } .detail article > picture img { box-sizing: border-box; border: 1px solid var(--ap-line-200); border-radius: 10px; }
+.phone { max-width: 300px; } .phone img { box-sizing: border-box; border: 1px solid var(--ap-line-200); border-radius: 28px; }
 .sports { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 6px 40px; font-family: var(--font-display); font-size: 20px; font-weight: 600; }
 .any h3:not(:first-child) { margin-top: 32px; }
+.get li[id], .parts article[id], .how h2, .doc { scroll-margin-top: 24px; }
 .any { display: flex; flex-direction: column; gap: 22px; } .any img { box-sizing: border-box; border: 1px solid var(--ap-line-200); border-radius: 10px; }
 
 .band { margin-top: 96px; padding-block: 64px; background: var(--ap-bg-100); }
@@ -86,7 +97,7 @@
 .choose :is(th, td) { padding: 12px 20px 12px 0; border-bottom: 1px solid var(--ap-line-100); text-align: left; vertical-align: top; }
 .choose thead th { font: 650 19px var(--font-display); } .choose thead a { color: var(--ap-blue); text-underline-offset: 3px; }
 .choose tbody th { width: 150px; color: var(--ap-ink-muted); font-weight: 500; }
-.doc { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 24px 56px; padding-top: 80px; scroll-margin-top: 0; }
+.doc { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 24px 56px; padding-top: 80px; }
 .doc > div { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .doc h3 { margin-top: 12px; } .doc > div > :first-child { margin-top: 0; }
 .doc ul { display: flex; flex-direction: column; gap: 8px; max-width: 64ch; padding-left: 20px; list-style: disc; }
@@ -112,8 +123,10 @@
 @media (max-width: 640px) {
   .sw, .story { padding-inline: 16px; }
   .site { font-size: 16px; }
-  .sbar .sw { padding-block: 6px; } .sbar nav { gap: 18px; width: 100%; } .sbar a { font-size: 14px; min-height: 40px; }
+  .sbar .sw { padding-block: 6px; } .sbar nav { gap: 20px; width: 100%; white-space: nowrap; }
+  /* GitHub is at the foot of every page too. */
+  .sbar nav a:last-child { display: none; } .sbar :is(a, button) { font-size: 14px; min-height: 40px; }
   .get li { grid-template-columns: minmax(0, 1fr); gap: 6px; } .get .btn { justify-self: start; }
   .sports { grid-template-columns: repeat(2, auto); gap: 6px 24px; font-size: 18px; }
-  .what { grid-template-columns: minmax(0, 1fr); } .pair { gap: 12px; }
+  .what { grid-template-columns: minmax(0, 1fr); }
 }

@@ -1,6 +1,6 @@
 /**
  * The picture at the top of How it works: one finish line seen from above, and a different sport
- * crossing it each time round (a kayak, a skier, a mountain bike). The page has the kayak drawn on
+ * crossing it each time round (a skier, a mountain bike, a kayak). The page has the skier drawn on
  * the line, so it's complete without this; here it moves, unless it's stopped, off screen, or the
  * person asks their device for less motion.
  */
@@ -11,9 +11,9 @@ const flow = [...$<SVGGElement>('flow').children].map((e, i) => ({ e, from: Numb
 
 /** Each scene's class in the drawing, its name, its finish time, and how far its moving part (paddle, poles, handlebar) turns. */
 const SPORTS = [
-  { id: 'water', name: 'Canoe slalom', minute: '16:35:', second: 28.825, turn: 38, beat: 7, at: '' },
   { id: 'snow', name: 'Ski slalom', minute: '10:42:', second: 13.482, turn: 10, beat: 5, at: '' },
   { id: 'dirt', name: 'Mountain biking', minute: '14:07:', second: 51.306, turn: 9, beat: 6, at: 'translate(34 0) ' },
+  { id: 'water', name: 'Canoe slalom', minute: '16:35:', second: 28.825, turn: 38, beat: 7, at: '' },
 ] as const;
 
 /** Where the finish line is in the drawing, and how fast they go (drawing units a second). */
