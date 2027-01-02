@@ -1,5 +1,4 @@
-/* The website's pages (index.html and setup.html): plain HTML, in the slalom app's colours and type. The green line is the phone app's finish line: on How it works
-   it runs on down the page, from the phone to the live board. */
+/* The website's pages (index.html and setup.html): plain HTML, in the slalom app's colours and type. */
 @import "@apturo-timing/slalom-web/src/style.css";
 
 .site { margin: 0; background: var(--ap-bg-000); color: var(--ap-ink); font-size: 17px; line-height: 1.6; }
@@ -30,41 +29,41 @@
 .hero.short { padding-block: 64px 32px; }
 .hero .lead { display: flex; flex-direction: column; gap: 22px; font-size: 18px; }
 
-/* One finish followed through: the line runs behind each picture, and the words sit beside it. */
-.story { --line: #45d63c; position: relative; display: flex; flex-direction: column; align-items: center; padding-inline: 28px; }
-.light .story { --line: #1f9d2f; }
-.story::before { content: ""; position: absolute; top: 40px; bottom: 0; left: calc(50% - 1.5px); width: 3px; background: var(--line); }
-.story > * { position: relative; }
-/* The kayak crosses the same line that runs on down the page. */
-.stage.finish { border: 0; }
+.stage { box-sizing: border-box; overflow: hidden; border-radius: 10px; }
+.finish { position: relative; }
 .finish button { position: absolute; left: 12px; bottom: 12px; min-height: 32px; padding: 0 12px; border: 0; background: #041e27; color: #f3faf8; font-size: 14px; }
-.gap { display: grid; grid-template-columns: 1fr 1fr; width: 100%; max-width: 1120px; }
-.gap > div { grid-column: 2; display: flex; flex-direction: column; gap: 10px; padding: 72px 0 72px 40px; }
-.gap:nth-of-type(4n) > div { grid-column: 1; padding: 72px 40px 72px 0; }
-.gap p { max-width: 46ch; color: var(--ap-ink-muted); }
-.stage { box-sizing: border-box; width: 100%; max-width: 1120px; overflow: hidden; border: 1px solid var(--ap-line-200); border-radius: 10px; background: var(--ap-bg-100); }
-.stage.board { max-width: 880px; }
-.stage.ledger { max-width: 680px; }
-.ledger table { width: 100%; border-collapse: collapse; }
-.ledger :is(th, td) { padding: 10px 24px; text-align: left; } .ledger th { padding-top: 16px; color: var(--ap-ink-muted); font-size: 14px; font-weight: 500; }
-.ledger td { border-top: 1px solid var(--ap-line-100); } .ledger .n { font-family: var(--font-mono); }
-/* The finish being followed, in the line's colour. */
-.ledger .this td { font-weight: 600; } .ledger .this td:first-child { box-shadow: inset 4px 0 var(--line); }
 
-.film { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px 48px; padding-top: 88px; }
-.film > div { display: flex; flex-direction: column; gap: 12px; }
-/* The river's colours are the film's, the same in light and dark. */
-.river { display: block; width: 100%; height: auto; }
-.river .flow { fill: none; stroke: #f3faf8; stroke-width: 4; stroke-linecap: round; }
-.river .edge, .river .foam { fill: none; stroke: #f3faf8; stroke-width: 7; stroke-linecap: round; opacity: .4; }
-.river .line { stroke: #45d63c; stroke-width: 6; }
-.river .trail { fill: none; stroke: #ffcf33; stroke-width: 9; stroke-linejoin: round; opacity: .85; }
-.river .bar { stroke: #23b26b; stroke-width: 9; stroke-dasharray: 16 16; }
-.river text { fill: #f3faf8; font: 800 46px "Sofia Sans Extra Condensed Variable", sans-serif; text-anchor: middle; }
-.river .clock { fill: #ffcf33; font-size: 72px; text-anchor: start; font-variant-numeric: tabular-nums; }
+/* The drawing: one finish line, and a sport at a time crossing it. Its colours are the same in light and dark. */
+.course { display: block; width: 100%; height: auto; }
+.course[data-sport="water"] :is(.snow, .dirt), .course[data-sport="snow"] :is(.water, .dirt), .course[data-sport="dirt"] :is(.water, .snow) { display: none; }
+.course .flow { fill: none; stroke: #f3faf8; stroke-width: 4; stroke-linecap: round; }
+.course .edge, .course .foam { fill: none; stroke: #f3faf8; stroke-width: 7; stroke-linecap: round; opacity: .4; }
+.course .piste { fill: none; stroke: #c6d8e1; stroke-width: 5; stroke-linecap: round; }
+.course .path { fill: none; stroke: #b0845a; stroke-width: 130; } .course .rut { fill: none; stroke: #9c7049; stroke-width: 52; }
+.course .line { stroke: #45d63c; stroke-width: 6; } .course[data-sport="snow"] .line { stroke: #12992a; }
+.course .trail { fill: none; stroke: #ffcf33; stroke-width: 9; stroke-linejoin: round; opacity: .85; }
+.course[data-sport="snow"] .trail { stroke: #7fa3b5; stroke-width: 22; } .course[data-sport="dirt"] .trail { stroke: #5b3b22; stroke-width: 10; }
+.course .bar { stroke: #23b26b; stroke-width: 9; stroke-dasharray: 16 16; }
+.course text { fill: #f3faf8; font: 800 46px "Sofia Sans Extra Condensed Variable", sans-serif; text-anchor: middle; }
+.course .name { font-size: 58px; }
+.course .clock { fill: #ffcf33; font-size: 72px; text-anchor: start; font-variant-numeric: tabular-nums; }
 
-.parts { padding-top: 88px; }
-.parts .intro { margin-top: 8px; color: var(--ap-ink-muted); }
+/* How it fits together: uploaders, the ledger, timing programs, joined in the finish line's green. */
+.how { --line: #45d63c; padding-top: 88px; scroll-margin-top: 0; }
+.light .how { --line: #1f9d2f; }
+.intro { margin-top: 10px !important; color: var(--ap-ink-muted); font-size: 18px; }
+.arch { display: grid; grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr) 96px minmax(0, 1fr); margin-top: 40px; }
+.arch .col { display: grid; grid-row: 1 / span 3; grid-template-rows: subgrid; }
+.arch .join { grid-row: 3; width: 100%; height: 348px; } .arch .join path { fill: none; stroke: var(--line); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.arch .col > p { padding-bottom: 20px; color: var(--ap-ink-muted); font-size: 16px; }
+.arch ul { display: flex; flex-direction: column; gap: 12px; height: 348px; padding: 0; list-style: none; }
+.arch li { box-sizing: border-box; display: flex; flex: 1 1 0; flex-direction: column; justify-content: center; padding: 8px 18px; border: 1px solid var(--ap-line-200); border-radius: 8px; background: var(--ap-bg-100); font-weight: 600; line-height: 1.35; }
+.arch li.open { border-style: dashed; background: none; }
+.arch :is(li, .ledger) span { color: var(--ap-ink-muted); font-size: 15px; font-weight: 400; }
+.arch .ledger { box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 8px; height: 348px; padding: 24px; border: 3px solid var(--line); border-radius: 10px; background: var(--ap-bg-100); line-height: 1.45; }
+.arch .ledger b { font: 650 24px/1.2 var(--font-display); }
+
+.parts { padding-top: 48px; }
 .parts article { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 24px 56px; margin-top: 40px; padding-top: 32px; border-top: 1px solid var(--ap-line-200); }
 .parts article > div:first-child { display: flex; flex-direction: column; gap: 8px; } .parts article > div:first-child p { color: var(--ap-ink-muted); }
 .parts ul { padding: 0; list-style: none; }
@@ -72,14 +71,15 @@
 .get li:first-child { padding-top: 0; }
 .get span { color: var(--ap-ink-muted); font-size: 16px; }
 .what { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 40px; } .what b { display: block; }
-.pair { grid-column: 2; display: flex; gap: 32px; }
+.pair { display: flex; gap: 32px; }
 .pair > div { flex: 0 1 270px; } .pair img { box-sizing: border-box; border: 1px solid var(--ap-line-200); border-radius: 28px; }
 .pair figcaption { margin-top: 10px; color: var(--ap-ink-muted); font-size: 15px; text-align: center; }
+.sports { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 6px 40px; font-family: var(--font-display); font-size: 20px; font-weight: 600; }
+.any h3:not(:first-child) { margin-top: 32px; }
 .any { display: flex; flex-direction: column; gap: 22px; } .any img { box-sizing: border-box; border: 1px solid var(--ap-line-200); border-radius: 10px; }
 
 .band { margin-top: 96px; padding-block: 64px; background: var(--ap-bg-100); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 56px; } .two > div { display: flex; flex-direction: column; gap: 14px; }
-.new { display: grid; gap: 12px; padding-block: 72px; }
 
 .choose { overflow-x: auto; }
 .choose table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 16px; }
@@ -104,18 +104,16 @@
 
 @media (max-width: 860px) {
   .hero, .parts article, .two, .doc { grid-template-columns: minmax(0, 1fr); }
-  .hero { padding-block: 40px 36px; } .pair { grid-column: 1; }
-  .gap, .gap:nth-of-type(4n) { display: block; }
-  /* The line passes behind the words here, so they sit on the page's own background. */
-  .gap > div, .gap:nth-of-type(4n) > div { margin-block: 36px; padding: 10px 0; background: var(--ap-bg-000); }
+  .hero { padding-block: 40px 36px; }
+  /* The three parts one under another, with a plain line between them. */
+  .arch { display: block; } .arch .col { display: block; } .arch :is(ul, .ledger) { height: auto; }
+  .arch .join { display: block; width: 3px; height: 44px; margin: 14px auto; background: var(--line); } .arch .join path { display: none; }
 }
 @media (max-width: 640px) {
   .sw, .story { padding-inline: 16px; }
   .site { font-size: 16px; }
   .sbar .sw { padding-block: 6px; } .sbar nav { gap: 18px; width: 100%; } .sbar a { font-size: 14px; min-height: 40px; }
   .get li { grid-template-columns: minmax(0, 1fr); gap: 6px; } .get .btn { justify-self: start; }
-  .ledger :is(th, td) { padding-inline: 12px; font-size: 14px; }
+  .sports { grid-template-columns: repeat(2, auto); gap: 6px 24px; font-size: 18px; }
   .what { grid-template-columns: minmax(0, 1fr); } .pair { gap: 12px; }
-  /* A run sheet squeezed onto a phone can't be read: show its names and finish times at a readable size. */
-  .stage.shot:not(.board) { overflow-x: auto; } .stage.shot:not(.board) img { width: 860px; max-width: none; }
 }
