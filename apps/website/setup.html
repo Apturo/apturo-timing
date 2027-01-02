@@ -34,13 +34,26 @@
       <tr><th scope="row">Best for</th><td>Most clubs</td><td>Courses with no internet</td><td>Clubs with someone technical</td></tr>
       <tr><th scope="row">To install</th><td>Only an uploader for each timer</td><td>Node.js, pnpm and Docker on the laptop</td><td>A server with Postgres and HTTPS</td></tr>
       <tr><th scope="row">Signing in</th><td>An account with a passkey</td><td>None: people type their name</td><td>Accounts with passkeys</td></tr>
-      <tr><th scope="row">Online entries</th><td>Yes</td><td>Take them online, then download the race</td><td>Yes</td></tr>
+      <tr><th scope="row">Online entries, for canoe slalom</th><td>Yes</td><td>Take them online, then download the race</td><td>Yes</td></tr>
       <tr><th scope="row">Cost</th><td>Free</td><td>Free</td><td>Your server</td></tr>
     </tbody>
   </table>
 </section>
 
-<section class="sw doc" id="online"><h2>Run a slalom race on Apturo's hosting</h2>
+<section class="sw doc" id="online"><h2>Time any sport on Apturo's hosting</h2>
+<div>
+<p>This uses the ledger's race sheet and your own spreadsheet. For canoe slalom, use <a href="#slalom">Apturo Slalom</a> instead.</p>
+<ol class="steps">
+  <li><h3>Sign in</h3><p>Open <a href="https://ledger.apturo.app">ledger.apturo.app</a> and make an account with your email address. You sign in with a passkey (your fingerprint, face or phone), so there's no password.</p></li>
+  <li><h3>Connect your timers</h3><p>Put Apturo Uploader on each timer. For a phone, get it from the <a href="https://apps.apple.com/app/apturo-uploader/id6850446162">App Store</a> or <a href="https://play.google.com/store/apps/details?id=app.apturo.uploader">Google Play</a>. Choose Apturo as the ledger, then type the pairing code it shows into the ledger's <b>Uploaders</b> page.</p></li>
+  <li><h3>Say which timer is the start</h3><p>In <b>Sites</b>, add the place you race, and set up its start and finish. You do this once, and every race there can use it.</p></li>
+  <li><h3>Make the event</h3><p>In <b>Events</b>, make a new event at that site. Copy your start list from Excel, choose <b>Add to start list</b> and paste it.</p></li>
+  <li><h3>Race</h3><p>Choose <b>Make live</b>. Each start and finish lands on the sheet by itself, with the elapsed time worked out. Copy the times back into your spreadsheet for the results.</p></li>
+</ol>
+<p><a href="https://github.com/Apturo/apturo-timing/blob/main/docs/excel.md">The race sheet and Excel guide</a> covers all of this in detail.</p>
+</div></section>
+
+<section class="sw doc" id="slalom"><h2>Run a canoe slalom race on Apturo's hosting</h2>
 <div>
 <ol class="steps">
   <li><h3>Sign in</h3><p>Open <a href="https://slalom.apturo.app/#/events">the events list</a> and choose <b>Organisers sign in here</b> at the foot. If you're new, make an account there with your email address. You sign in with a passkey (your fingerprint, face or phone), so there's no password.</p></li>
@@ -51,7 +64,6 @@
   <li><h3>Race</h3><p>Check that each timer is ready. A phone stands on the line, looking along it across the course, with <b>Record</b> pressed. On the run sheet, choose <b>Make live</b>. Times land by themselves from then on, and the race's page shows results as they happen.</p></li>
 </ol>
 <p>When nobody has used it for a while the site goes to sleep, and the first visit takes about a minute. Uploaders keep every time meanwhile.</p>
-<p><b>Timing another sport?</b> Sign in at <a href="https://ledger.apturo.app">ledger.apturo.app</a> with the same account, pair your uploaders there, and follow <a href="https://github.com/Apturo/apturo-timing/blob/main/docs/excel.md">the race sheet and Excel guide</a>.</p>
 </div></section>
 
 <section class="sw doc" id="try"><h2>Try it without a race</h2>
