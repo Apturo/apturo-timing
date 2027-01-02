@@ -4,14 +4,14 @@ import { describe, expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
-const pages = ['index.html', 'slalom.html', 'setup.html'].map((name) => ({ name, html: readFileSync(root + name, 'utf8') }));
+const pages = ['index.html', 'race-sheet.html', 'slalom.html', 'setup.html'].map((name) => ({ name, html: readFileSync(root + name, 'utf8') }));
 const attrs = (html: string, re: RegExp) => [...html.matchAll(re)].map((m) => m[1]!);
 
 describe.each(pages)('$name', ({ html }) => {
   it('has no broken links within the site or into the repository', () => {
     for (const href of attrs(html, /href="([^"]+)"/g)) {
       if (href.startsWith('#')) expect(html, href).toContain(`id="${href.slice(1)}"`);
-      const page = /^\/([a-z]+\.html)?(?:#(.+))?$/.exec(href);
+      const page = /^\/([a-z-]+\.html)?(?:#(.+))?$/.exec(href);
       if (page) {
         const target = pages.find((p) => p.name === (page[1] ?? 'index.html'));
         expect(target, href).toBeTruthy();

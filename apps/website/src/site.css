@@ -1,4 +1,4 @@
-/* The website's pages (index.html, slalom.html and setup.html): plain HTML, in the slalom app's colours and type. */
+/* The website's pages (index.html, race-sheet.html, slalom.html and setup.html): plain HTML, in the slalom app's colours and type. */
 @import "@apturo-timing/slalom-web/src/style.css";
 
 .site { margin: 0; background: var(--ap-bg-000); color: var(--ap-ink); font-size: 17px; line-height: 1.6; }
@@ -81,11 +81,12 @@
 .get span a { color: var(--ap-blue); }
 .get span { color: var(--ap-ink-muted); font-size: 16px; }
 .what { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 40px; } .what b { display: block; }
+.wide img { box-sizing: border-box; border: 1px solid var(--ap-line-200); border-radius: 10px; }
 .detail { padding-top: 0; } .detail article > picture img { box-sizing: border-box; border: 1px solid var(--ap-line-200); border-radius: 10px; }
 .phone { max-width: 300px; } .phone img { box-sizing: border-box; border: 1px solid var(--ap-line-200); border-radius: 28px; }
 .sports { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 6px 40px; font-family: var(--font-display); font-size: 20px; font-weight: 600; }
 .any h3:not(:first-child) { margin-top: 32px; }
-.any h3[id], .get li[id], .parts article[id], .how h2, .doc { scroll-margin-top: 24px; }
+.get li[id], .parts article[id], .how h2, .doc { scroll-margin-top: 24px; }
 .any { display: flex; flex-direction: column; gap: 22px; } .any img { box-sizing: border-box; border: 1px solid var(--ap-line-200); border-radius: 10px; }
 
 .band { margin-top: 96px; padding-block: 64px; background: var(--ap-bg-100); }

@@ -103,7 +103,7 @@ export async function smokeWebsite(base, release, { f = fetch, log = console.log
   let seen = '';
   while ((seen = (await text('/release.txt')).trim()) !== release && Date.now() < until) await sleep(pollMs);
   if (seen !== release) problems.push(`release ${release} isn't there (last seen: ${seen.slice(0, 40) || 'no answer'})`);
-  for (const path of ['/', '/slalom.html', '/setup.html']) if (!(await text(path)).includes('Apturo')) problems.push(`${path} didn't load`);
+  for (const path of ['/', '/race-sheet.html', '/slalom.html', '/setup.html']) if (!(await text(path)).includes('Apturo')) problems.push(`${path} didn't load`);
   for (const p of problems) log(`Problem: ${p}`);
   if (!problems.length) log(`Release ${release} is there. Smoke test passed.`);
   return problems.length === 0;
