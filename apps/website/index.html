@@ -19,18 +19,19 @@
 <a class="skip" href="#main">Skip to the page</a>
 <header class="sbar"><div class="sw">
   <a class="sbrand" href="/"><svg viewBox="-110 -110 220 220" width="20" height="20" aria-hidden="true"><g fill="currentColor"><path d="M 0 -100 A 100 100 0 0 1 86.6 -50 L 32.9 -19 Z"/><path d="M 86.6 50 A 100 100 0 0 1 0 100 L 0 38 Z"/><path d="M 0 100 A 100 100 0 0 1 -86.6 50 L -32.9 19 Z"/><path d="M -86.6 50 A 100 100 0 0 1 -86.6 -50 L -32.9 -19 Z"/><path d="M -86.6 -50 A 100 100 0 0 1 0 -100 L 0 -38 Z"/><path d="M 86.6 -50 A 100 100 0 0 1 86.6 50 L 32.9 19 Z"/><circle r="15"/></g></svg><b>Apturo</b> Timing</a>
-  <nav aria-label="Apturo Timing"><a href="/" aria-current="page">How it works</a><a href="/setup.html">Get started</a><a href="https://slalom.apturo.app/#/events">Events</a><a href="https://github.com/Apturo/apturo-timing">GitHub</a></nav>
+  <nav aria-label="Apturo Timing"><a href="/" aria-current="page">How it works</a><button type="button" popovertarget="programs-menu">Timing programs</button><a href="/setup.html">Get started</a><a href="https://github.com/Apturo/apturo-timing">GitHub</a></nav>
+  <div id="programs-menu" class="menu" popover><a href="/#race-sheet"><b>Race sheet</b><span>Any sport, with Excel for the results</span></a><a href="/slalom.html"><b>Apturo Slalom</b><span>Canoe slalom, from entries to results</span></a><a href="/#your-sport"><b>Your sport</b><span>Build one, or ask for it</span></a></div>
 </div></header>
 <main id="main">
 <section class="sw hero">
   <h1>Race timing for sports that start one at a time</h1>
   <div class="lead">
     <p>Apturo Timing is free, open-source race timing. Use it for ski slalom, mountain bike downhill, cycling time trials, hill climbs, canoe slalom, or any sport where each competitor races the clock.</p>
-    <p class="acts"><a class="btn on" href="/setup.html">Run a race</a><a class="btn" href="https://slalom.apturo.app/#/events">Find a race to enter</a></p>
+    <p class="acts"><a class="btn on" href="/setup.html">Run a race</a><a class="btn" href="#how">See how it fits together</a></p>
   </div>
 </section>
 
-<div class="sw"><div class="stage finish"><svg class="course" id="course" data-sport="water" viewBox="360 12 1200 675" role="img" aria-label="A drawing of a finish line seen from above, with a phone in line with it. A kayaker, then a skier, then a mountain biker crosses the line, and the clock stops each time.">
+<div class="sw"><div class="stage finish"><svg class="course" id="course" data-sport="snow" viewBox="360 12 1200 675" role="img" aria-label="A drawing of a finish line seen from above, with a phone in line with it. A skier, then a mountain biker, then a kayaker crosses the line, and the clock stops each time.">
       <g class="water"><path fill="#0F6075" d="M0 0H1920V700H0Z"/>
       <g id="flow" class="flow"><path d="M-20 139 L90 145 L200 148 L310 149 L420 146 L530 140 L640 135 L750 131 L860 132 L970 135 L1080 141 L1190 146 L1300 149 L1410 148 L1520 144 L1630 139 L1740 133 L1850 131 L1960 132" stroke-dasharray="105 415" stroke-dashoffset="78" opacity="0.20"/><path d="M-20 187 L90 185 L200 180 L310 175 L420 170 L530 169 L640 171 L750 176 L860 182 L970 186 L1080 187 L1190 184 L1300 179 L1410 173 L1520 170 L1630 169 L1740 173 L1850 178 L1960 184" stroke-dasharray="62 458" stroke-dashoffset="279" opacity="0.16"/><path d="M-20 215 L90 210 L200 207 L310 208 L420 212 L530 218 L640 223 L750 225 L860 223 L970 219 L1080 213 L1190 209 L1300 207 L1410 209 L1520 214 L1630 220 L1740 224 L1850 225 L1960 222" stroke-dasharray="60 460" stroke-dashoffset="264" opacity="0.11"/><path d="M-20 245 L90 249 L200 254 L310 259 L420 263 L530 262 L640 259 L750 253 L860 248 L970 245 L1080 246 L1190 250 L1300 256 L1410 261 L1520 263 L1630 262 L1740 257 L1850 252 L1960 247" stroke-dasharray="124 396" stroke-dashoffset="36" opacity="0.11"/><path d="M-20 295 L90 300 L200 301 L310 298 L420 293 L530 288 L640 284 L750 283 L860 286 L970 291 L1080 297 L1190 300 L1300 301 L1410 297 L1520 292 L1630 286 L1740 283 L1850 284 L1960 288" stroke-dasharray="122 398" stroke-dashoffset="430" opacity="0.12"/><path d="M-20 338 L90 333 L200 328 L310 323 L420 321 L530 323 L640 327 L750 333 L860 338 L970 339 L1080 337 L1190 332 L1300 326 L1410 322 L1520 321 L1630 324 L1740 329 L1850 335 L1960 338" stroke-dasharray="88 432" stroke-dashoffset="326" opacity="0.25"/><path d="M-20 362 L90 359 L200 360 L310 363 L420 369 L530 374 L640 377 L750 376 L860 372 L970 366 L1080 361 L1190 359 L1300 360 L1410 365 L1520 371 L1630 375 L1740 377 L1850 375 L1960 370" stroke-dasharray="148 372" stroke-dashoffset="206" opacity="0.26"/><path d="M-20 400 L90 405 L200 410 L310 414 L420 415 L530 412 L640 406 L750 401 L860 397 L970 397 L1080 401 L1190 406 L1300 412 L1410 415 L1520 414 L1630 410 L1740 405 L1850 400 L1960 397" stroke-dasharray="58 462" stroke-dashoffset="446" opacity="0.15"/><path d="M-20 451 L90 453 L200 451 L310 447 L420 441 L530 436 L640 435 L750 437 L860 442 L970 448 L1080 452 L1190 453 L1300 450 L1410 445 L1520 439 L1630 436 L1740 435 L1850 439 L1960 444" stroke-dasharray="75 445" stroke-dashoffset="61" opacity="0.15"/><path d="M-20 487 L90 481 L200 476 L310 473 L420 474 L530 478 L640 484 L750 489 L860 491 L970 490 L1080 485 L1190 479 L1300 475 L1410 473 L1520 475 L1630 480 L1740 486 L1850 490 L1960 491" stroke-dasharray="189 331" stroke-dashoffset="94" opacity="0.19"/><path d="M-20 512 L90 511 L200 514 L310 520 L420 525 L530 529 L640 528 L750 525 L860 519 L970 514 L1080 511 L1190 512 L1300 516 L1410 521 L1520 527 L1630 529 L1740 528 L1850 523 L1960 518" stroke-dasharray="159 361" stroke-dashoffset="194" opacity="0.19"/><path d="M-20 556 L90 561 L200 566 L310 567 L420 565 L530 560 L640 554 L750 550 L860 549 L970 552 L1080 557 L1190 563 L1300 566 L1410 567 L1520 563 L1630 558 L1740 552 L1850 549 L1960 550" stroke-dasharray="61 459" stroke-dashoffset="31" opacity="0.13"/><path d="M-20 605 L90 604 L200 600 L310 594 L420 589 L530 587 L640 589 L750 593 L860 599 L970 603 L1080 605 L1190 603 L1300 598 L1410 592 L1520 588 L1630 587 L1740 590 L1850 595 L1960 600" stroke-dasharray="166 354" stroke-dashoffset="222" opacity="0.15"/></g>
       <path fill="#062B36" d="M-20-20L-20 112 L40 111 L100 109 L160 105 L220 100 L280 96 L340 93 L400 92 L460 92 L520 93 L580 94 L640 94 L700 93 L760 90 L820 85 L880 78 L940 71 L1000 64 L1060 59 L1120 56 L1180 57 L1240 60 L1300 65 L1360 72 L1420 79 L1480 85 L1540 90 L1600 93 L1660 93 L1720 93 L1780 92 L1840 91 L1900 91 L1960 93 L1940-20Z"/><path fill="#062B36" d="M-20 720L-20 616 L40 617 L100 617 L160 617 L220 615 L280 612 L340 606 L400 600 L460 595 L520 590 L580 587 L640 587 L700 590 L760 596 L820 603 L880 611 L940 618 L1000 625 L1060 628 L1120 630 L1180 630 L1240 629 L1300 627 L1360 625 L1420 625 L1480 627 L1540 629 L1600 633 L1660 636 L1720 638 L1780 638 L1840 635 L1900 630 L1960 623 L1940 720Z"/>
@@ -54,8 +55,8 @@
       <path id="line" class="line" d="M960 12V687"/>
       <g transform="translate(960 646)"><rect x="-34" y="-20" width="68" height="40" rx="9" fill="#041E27" stroke="#F3FAF8" stroke-width="4"/><circle r="8" fill="#F3FAF8"/></g>
       <g id="mover" transform="translate(960 340)"><g class="water"><path d="M-74 0Q-30-19 0-19 34-18 76 0 34 18 0 19-30 19-74 0Z" fill="#FFCF33" stroke="#041E27" stroke-width="3"/><ellipse cx="-4" rx="25" ry="12" fill="#041E27"/><g class="swing" transform="rotate(30)"><path d="M0-62V62" stroke="#041E27" stroke-width="6"/><ellipse cy="-64" rx="9" ry="21" fill="#F3FAF8"/><ellipse cy="64" rx="9" ry="21" fill="#F3FAF8"/></g><ellipse cx="-4" rx="12" ry="22" fill="#E5484D"/><circle r="13" fill="#F3FAF8" stroke="#041E27" stroke-width="2"/></g><g class="snow"><path d="M-66-13H58Q70-13 74-8M-66 13H58Q70 13 74 8" fill="none" stroke="#041E27" stroke-width="8" stroke-linecap="round"/><g class="swing"><path d="M14-22L-44-46M14 22L-44 46" stroke="#5A6B73" stroke-width="5" stroke-linecap="round"/><path d="M-2-14L16-24M-2 14L16 24" stroke="#E5484D" stroke-width="13" stroke-linecap="round"/></g><ellipse cx="-4" rx="17" ry="23" fill="#E5484D"/><circle cx="4" r="14" fill="#FFCF33" stroke="#041E27" stroke-width="2"/></g><g class="dirt"><path d="M-46 0H44" stroke="#FFCF33" stroke-width="9"/><path d="M-76 0H-30M34 0H80" stroke="#041E27" stroke-width="13" stroke-linecap="round"/><g class="swing" transform="translate(34 0)"><path d="M0-36V36" stroke="#041E27" stroke-width="8" stroke-linecap="round"/></g><path d="M-8-18L32-30M-8 18L32 30" stroke="#F0702B" stroke-width="12" stroke-linecap="round"/><ellipse cx="-12" rx="23" ry="22" fill="#F0702B"/><circle cx="8" r="15" fill="#F3FAF8" stroke="#041E27" stroke-width="2"/></g></g>
-      <rect x="390" y="40" width="400" height="100" rx="20" fill="#041E27"/><text id="sport" class="name" x="590" y="109">Canoe slalom</text>
-      <rect x="1130" y="40" width="400" height="100" rx="20" fill="#041E27"/><text id="clock" class="clock" x="1162" y="118">16:35:28.825</text>
+      <rect x="390" y="40" width="400" height="100" rx="20" fill="#041E27"/><text id="sport" class="name" x="590" y="109">Ski slalom</text>
+      <rect x="1130" y="40" width="400" height="100" rx="20" fill="#041E27"/><text id="clock" class="clock" x="1162" y="118">10:42:13.482</text>
     </svg><button type="button" id="still" hidden>Pause</button></div></div>
 
 <section class="sw how" aria-labelledby="how">
@@ -85,25 +86,17 @@
 
   <article id="ledger"><div><h2>The ledger</h2><p>It works for any sport where competitors start one at a time. It isn't for mass starts, such as a marathon.</p></div>
     <div class="any"><ul class="sports"><li>Ski slalom</li><li>Mountain bike downhill</li><li>Cycling time trials</li><li>Hill climbs</li><li>Canoe slalom</li><li>Rowing time trials</li></ul>
+    <h3 id="race-sheet">Race sheet</h3>
     <p>The ledger comes with a race sheet, so you can time any of these today. Paste a start list from Excel. The race sheet pairs each start with its finish, and you copy the elapsed times back into your own spreadsheet. It takes up to 1,000 competitors.</p>
     <picture><source srcset="./src/sheet-light.webp" media="(prefers-color-scheme: light)"><img src="./src/sheet-dark.webp" width="2240" height="1124" alt="The race sheet for a hill climb: each rider’s start, finish and elapsed time." loading="lazy"></picture>
     <p class="acts"><a class="btn" href="https://ledger.apturo.app">Open Apturo Ledger</a><a class="btn" href="https://github.com/Apturo/apturo-timing/blob/main/docs/excel.md">Race sheet and Excel guide</a></p></div></article>
 
-  <article id="programs"><div><h2>Timing programs</h2><p>A timing program knows one sport's rules: its penalties, its rounds and how it ranks people. Canoe slalom is the first.</p></div>
-    <div class="any"><h3>Apturo Slalom</h3>
-    <p>Runs a whole canoe slalom race, so you don't need Excel. Apturo hosts it, free.</p>
-    <picture><source srcset="./src/runsheet-light.webp" media="(prefers-color-scheme: light)"><img src="./src/runsheet-dark.webp" width="2240" height="1124" alt="The run sheet of a canoe slalom race: a row for each boat with its start, split and finish times, the penalty at each gate, total and rank." loading="lazy"></picture>
-    <ul class="what">
-      <li><b>Online entries</b> Each race gets a page and a QR code. Paddlers and parents enter there, and the app suggests classes by age.</li>
-      <li><b>Judging</b> Judges scan a code and tap 0, 2 or 50 for each gate on their own phones.</li>
-      <li><b>Live board</b> Everyone watching sees who's on the course, their splits and the places as they change.</li>
-      <li><b>Results</b> Best of two runs, combined runs, or heats, semi-finals and finals.</li>
-    </ul>
-    <figure class="pair"><div><picture><source srcset="./src/event-light.webp" media="(prefers-color-scheme: light)"><img src="./src/event-dark.webp" width="780" height="1688" alt="A race’s public page on a phone, with its results as they happen." loading="lazy"></picture><figcaption>A race's public page</figcaption></div><div><picture><source srcset="./src/judge-light.webp" media="(prefers-color-scheme: light)"><img src="./src/judge-dark.webp" width="780" height="1688" alt="A judge’s phone: the boats on the course, with 0, 2 and 50 to tap for each gate." loading="lazy"></picture><figcaption>A gate judge's phone</figcaption></div></figure>
-    <p class="acts"><a class="btn" href="https://slalom.apturo.app/">Open Apturo Slalom</a><a class="btn" href="https://www.youtube.com/watch?v=e2ip_FBfF9E&amp;list=PLbAxn-0mI6AA">Watch a slalom race in a minute</a></p>
-    <h3>Your sport</h3>
-    <p>Ski slalom, downhill or something else could have its own program too. Anyone can build one on the ledger, and the guide shows how. If you'd rather not build it, tell us what your sport needs.</p>
-    <p class="acts"><a class="btn" href="https://github.com/Apturo/apturo-timing/blob/main/docs/timing-programs.md">Build a timing program</a><a class="btn" href="https://github.com/Apturo/apturo-timing/issues/new/choose">Ask for your sport</a></p></div></article>
+  <article id="programs"><div><h2>Timing programs</h2><p>These turn the ledger's times into results. Use the race sheet for any sport, or a program made for yours.</p></div>
+    <ul class="get">
+      <li><b>Race sheet</b><span>For any sport. It pairs starts with finishes, and you work out the results in Excel. It's part of the ledger.</span><a class="btn" href="#race-sheet" aria-label="Race sheet: details">Details</a></li>
+      <li><b>Apturo Slalom</b><span>For canoe slalom. Online entries, judging, a live board and results, without Excel.</span><a class="btn" href="/slalom.html" aria-label="Apturo Slalom: details">Details</a></li>
+      <li id="your-sport"><b>Your sport</b><span>Ski slalom, downhill or something else could have its own program too, with its own rules. Anyone can <a href="https://github.com/Apturo/apturo-timing/blob/main/docs/timing-programs.md">build one on the ledger</a>, or you can tell us what your sport needs.</span><a class="btn" href="https://github.com/Apturo/apturo-timing/issues/new/choose">Ask for yours</a></li>
+    </ul></article>
 </section>
 
 <section class="band"><div class="sw two">
@@ -114,7 +107,7 @@
 </main>
 <footer class="sfoot"><div class="sw">
   <p>Apturo Timing is free and open source under the MIT licence. It's made by <a href="https://apturo.app/?utm_source=apturo-timing&amp;utm_medium=website&amp;utm_content=footer">Apturo</a>, the coaching marketplace for every sport.</p>
-  <nav aria-label="More"><a href="https://slalom.apturo.app/#/events">Events</a><a href="https://github.com/Apturo/apturo-timing">GitHub</a><a href="https://github.com/Apturo/apturo-timing/issues/new/choose">Report a problem</a><a href="https://slalom.apturo.app/#/privacy">Privacy</a></nav>
+  <nav aria-label="More"><a href="https://github.com/Apturo/apturo-timing">GitHub</a><a href="https://github.com/Apturo/apturo-timing/issues/new/choose">Report a problem</a><a href="https://ledger.apturo.app/#/privacy">Privacy</a></nav>
 </div></footer>
 <script type="module" src="/src/race.ts"></script>
 </body>
